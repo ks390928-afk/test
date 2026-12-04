@@ -89,11 +89,14 @@ namespace DxfScene.Core
 
         /// <summary>
         /// 벽 레이어의 선을 두 선 → 벽 1개 (실제 두께) 로 묶고, 짝이 없는 부분 (minRest 이상) 은 따로 돌려준다.
+        /// wallSeg / restSeg 를 주면 벽·나머지 조각마다 원래 선 번호를 채운다 (출처 레이어 표시용).
         /// </summary>
-        public static (List<OrientedRect> walls, List<(Vec2 a, Vec2 b)> rest) PairLines(List<Seg> segs, double minT, double maxT, double minOverlap, double minRest = 200)
+        public static (List<OrientedRect> walls, List<(Vec2 a, Vec2 b)> rest) PairLines(List<Seg> segs, double minT, double maxT, double minOverlap, double minRest = 200,
+                                                                                       List<int> wallSeg = null, List<int> restSeg = null)
         {
             var pairs = new List<(int a, int b)>();
             var walls = Detect(segs, minT, maxT, minOverlap, pairs);
+            if (wallSeg != null) foreach (var pr in pairs) wallSeg.Add(pr.a);
             // 선마다 짝으로 덮인 구간 (벽 사각형의 진행 방향 구간)
             var cover = new Dictionary<int, List<OrientedRect>>();
             for (int k = 0; k < walls.Count; k++)
@@ -106,7 +109,7 @@ namespace DxfScene.Core
             for (int i = 0; i < segs.Count; i++)
             {
                 var a = segs[i].A; var b = segs[i].B;
-                if (!cover.TryGetValue(i, out var cl)) { rest.Add((a, b)); continue; }
+                if (!cover.TryGetValue(i, out var cl)) { rest.Add((a, b)); restSeg?.Add(i); continue; }
                 double len = (b - a).Length;
                 if (len < 1e-9) continue;
                 var u = (b - a) * (1 / len);
@@ -123,10 +126,10 @@ namespace DxfScene.Core
                 double cur = 0;
                 foreach (var (s0, s1) in iv)
                 {
-                    if (s0 - cur >= minRest) rest.Add((a + u * cur, a + u * s0));
+                    if (s0 - cur >= minRest) { rest.Add((a + u * cur, a + u * s0)); restSeg?.Add(i); }
                     cur = Math.Max(cur, s1);
                 }
-                if (len - cur >= minRest) rest.Add((a + u * cur, b));
+                if (len - cur >= minRest) { rest.Add((a + u * cur, b)); restSeg?.Add(i); }
             }
             return (walls, rest);
         }

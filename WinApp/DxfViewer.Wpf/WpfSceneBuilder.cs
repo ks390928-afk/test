@@ -100,27 +100,67 @@ namespace DxfViewer.Wpf
         }
     }
 
+    /// <summary>
+    /// (층, 카테고리) 하나의 메시. 정점 번호 → 물체 대응을 함께 가짐 (3D 화면 클릭 선택용)
+    /// </summary>
+    public sealed class ScenePart
+    {
+        public Category Cat;
+        public List<SceneObject> All;    // 이 묶음의 모든 물체 (숨긴 것 포함)
+        public Model3D Model;            // 숨긴 물체를 뺀 모델 (모두 숨기면 null)
+        public MeshGeometry3D Mesh;
+        public int[] Starts;             // 보이는 물체마다 첫 정점 번호 (오름차순)
+        public SceneObject[] Objs;       // 보이는 물체
+
+        /// <summary>정점 번호 → 물체</summary>
+        public SceneObject Find(int vertex)
+        {
+            int i = Array.BinarySearch(Starts, vertex);
+            if (i < 0) i = ~i - 1;
+            return i >= 0 && i < Objs.Length ? Objs[i] : null;
+        }
+    }
+
     /// <summary>SceneModel → WPF 3D 모델 (층 × 카테고리별)</summary>
     public static class WpfSceneBuilder
     {
-        /// <summary>(층, 카테고리Id) → 모델. 백그라운드 스레드에서 호출 가능 (모두 Freeze)</summary>
-        public static Dictionary<(int floor, string cat), Model3D> BuildModels(SceneModel model)
+        /// <summary>(층, 카테고리Id) → 메시 묶음. 백그라운드 스레드에서 호출 가능 (모두 Freeze)</summary>
+        public static Dictionary<(int floor, string cat), ScenePart> BuildModels(SceneModel model)
         {
-            var result = new Dictionary<(int, string), Model3D>();
+            var result = new Dictionary<(int, string), ScenePart>();
             foreach (var fg in model.Objects.GroupBy(o => o.Floor))
                 foreach (var cg in fg.GroupBy(o => o.Cat))
                 {
                     var cat = cg.Key;
                     if (cat == null || cat.Id == "Label") continue;
-                    var mb = new WpfMeshBuilder();
-                    foreach (var o in cg) Add(mb, o);
-                    if (mb.VertexCount == 0) continue;
-                    var mat = MakeMaterial(cat);
-                    var gm = new GeometryModel3D(mb.ToMesh(), mat) { BackMaterial = mat };
-                    gm.Freeze();
-                    result[(fg.Key, cat.Id)] = gm;
+                    var part = BuildPart(cat, cg.ToList(), null);
+                    if (part.Model != null) result[(fg.Key, cat.Id)] = part;
                 }
             return result;
+        }
+
+        /// <summary>물체 목록 → 메시 (hidden 에 든 물체는 뺌)</summary>
+        public static ScenePart BuildPart(Category cat, List<SceneObject> all, ICollection<SceneObject> hidden)
+        {
+            var mb = new WpfMeshBuilder();
+            var starts = new List<int>();
+            var objs = new List<SceneObject>();
+            foreach (var o in all)
+            {
+                if (hidden != null && hidden.Contains(o)) continue;
+                int v = mb.VertexCount;
+                Add(mb, o);
+                if (mb.VertexCount > v) { starts.Add(v); objs.Add(o); }
+            }
+            var part = new ScenePart { Cat = cat, All = all, Starts = starts.ToArray(), Objs = objs.ToArray() };
+            if (mb.VertexCount == 0) return part;
+            var mesh = mb.ToMesh();
+            var mat = MakeMaterial(cat);
+            var gm = new GeometryModel3D(mesh, mat) { BackMaterial = mat };
+            gm.Freeze();
+            part.Model = gm;
+            part.Mesh = mesh;
+            return part;
         }
 
         static void Add(WpfMeshBuilder mb, SceneObject o)
@@ -153,11 +193,11 @@ namespace DxfViewer.Wpf
             return mg;
         }
 
-        /// <summary>떠 있는 문자 (층별 1개 그룹)</summary>
-        public static Dictionary<int, BillboardTextGroupVisual3D> BuildLabels(SceneModel model)
+        /// <summary>떠 있는 문자 (층별 1개 그룹). hidden 에 든 문자는 뺌</summary>
+        public static Dictionary<int, BillboardTextGroupVisual3D> BuildLabels(SceneModel model, ICollection<SceneObject> hidden = null)
         {
             var r = new Dictionary<int, BillboardTextGroupVisual3D>();
-            foreach (var fg in model.Objects.Where(o => o.Kind == ObjKind.Label).GroupBy(o => o.Floor))
+            foreach (var fg in model.Objects.Where(o => o.Kind == ObjKind.Label && (hidden == null || !hidden.Contains(o))).GroupBy(o => o.Floor))
             {
                 var items = fg.Select(o => new BillboardTextItem
                 {

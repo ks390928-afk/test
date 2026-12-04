@@ -1,8 +1,10 @@
 using System;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
+using System.Windows.Shapes;
 using HelixToolkit.Wpf;
 
 namespace DxfViewer.Wpf
@@ -11,45 +13,80 @@ namespace DxfViewer.Wpf
     /// 3D 뷰 마우스 조작 변경
     ///  - 왼쪽 드래그: 회전 (Z 축 기준 턴테이블)
     ///  - 왼쪽 + 오른쪽 버튼 드래그: 이동
-    /// 휠 확대·축소, 가운데 드래그 이동, 더블클릭, 수정 키 조합은 HelixToolkit 기본 동작 그대로.
+    ///  - 오른쪽 클릭 (움직이지 않음): RightClicked 이벤트 (숨기기 메뉴)
+    ///  - Shift + 왼쪽 드래그: 사각형 범위 선택 → BoxSelected 이벤트
+    /// 휠 확대·축소, 가운데 드래그 이동, 더블클릭, 그 밖의 수정 키 조합은 HelixToolkit 기본 동작 그대로.
     /// </summary>
     public sealed class ViewportMouseControl
     {
         const double RotateDegPerPixel = 0.4;   // 회전 감도 (도/픽셀)
+        const double ClickTolerance = 4;        // 이 픽셀 이상 움직이면 클릭이 아니라 드래그
 
         readonly HelixViewport3D _vp;
+        readonly Canvas _overlay;               // 범위 선택 사각형을 그릴 곳
         bool _dragging;
         Point _last;
+        Point _down;                            // 누른 위치
+        bool _rightOnly;                        // 오른쪽 버튼만 눌렀다 뗐는지 (클릭 판정)
+        bool _moved;
+        Rectangle _box;                         // 범위 선택 중인 사각형 (null = 선택 중 아님)
 
-        public ViewportMouseControl(HelixViewport3D vp)
+        /// <summary>오른쪽 클릭 위치 (뷰포트 기준)</summary>
+        public event Action<Point> RightClicked;
+        /// <summary>Shift + 드래그로 고른 사각형 (뷰포트 기준)</summary>
+        public event Action<Rect> BoxSelected;
+
+        public ViewportMouseControl(HelixViewport3D vp, Canvas overlay)
         {
             _vp = vp;
+            _overlay = overlay;
             // Preview 이벤트에서 먼저 처리해 Helix 의 오른쪽 드래그 회전 등을 막는다
             vp.PreviewMouseDown += OnDown;
             vp.PreviewMouseMove += OnMove;
             vp.PreviewMouseUp += OnUp;
-            vp.LostMouseCapture += (s, e) => _dragging = false;
+            vp.LostMouseCapture += (s, e) =>
+            {
+                _dragging = false;
+                if (_box != null) { _overlay.Children.Remove(_box); _box = null; }
+            };
         }
 
         void OnDown(object sender, MouseButtonEventArgs e)
         {
             if (e.ChangedButton != MouseButton.Left && e.ChangedButton != MouseButton.Right) return;
+            if (_box != null) { e.Handled = true; return; }
             if (!_dragging)
             {
-                // 수정 키 / 더블클릭 / 뷰 큐브·좌표축 위 클릭은 Helix 에 맡김
-                if (Keyboard.Modifiers != ModifierKeys.None || e.ClickCount > 1) return;
                 if (IsOnSubViewport(e.OriginalSource as DependencyObject)) return;
+                // Shift + 왼쪽: 범위 선택 시작
+                if (e.ChangedButton == MouseButton.Left && Keyboard.Modifiers == ModifierKeys.Shift && e.ClickCount == 1 && _overlay != null)
+                {
+                    _down = e.GetPosition(_vp);
+                    _box = new Rectangle { Stroke = Brushes.DodgerBlue, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 4, 2 }, Fill = new SolidColorBrush(Color.FromArgb(40, 30, 144, 255)) };
+                    PlaceBox(_down);
+                    _overlay.Children.Add(_box);
+                    _vp.CaptureMouse();
+                    e.Handled = true;
+                    return;
+                }
+                // 그 밖의 수정 키 / 더블클릭 / 뷰 큐브·좌표축 위 클릭은 Helix 에 맡김
+                if (Keyboard.Modifiers != ModifierKeys.None || e.ClickCount > 1) return;
                 _dragging = true;
-                _last = e.GetPosition(_vp);
+                _last = _down = e.GetPosition(_vp);
+                _rightOnly = e.ChangedButton == MouseButton.Right;
+                _moved = false;
                 _vp.CaptureMouse();
             }
+            else if (e.ChangedButton == MouseButton.Left) _rightOnly = false;
             e.Handled = true;
         }
 
         void OnMove(object sender, MouseEventArgs e)
         {
+            if (_box != null) { PlaceBox(e.GetPosition(_vp)); e.Handled = true; return; }
             if (!_dragging) return;
             var p = e.GetPosition(_vp);
+            if ((p - _down).Length >= ClickTolerance) _moved = true;
             var d = p - _last;
             _last = p;
             if (d.X == 0 && d.Y == 0) return;
@@ -63,13 +100,34 @@ namespace DxfViewer.Wpf
 
         void OnUp(object sender, MouseButtonEventArgs e)
         {
+            if (_box != null)
+            {
+                e.Handled = true;
+                if (e.ChangedButton != MouseButton.Left) return;
+                var r = new Rect(_down, e.GetPosition(_vp));
+                _overlay.Children.Remove(_box);
+                _box = null;
+                _vp.ReleaseMouseCapture();
+                if (r.Width >= ClickTolerance && r.Height >= ClickTolerance) BoxSelected?.Invoke(r);
+                return;
+            }
             if (!_dragging) return;
             e.Handled = true;
             if (e.LeftButton == MouseButtonState.Released && e.RightButton == MouseButtonState.Released)
             {
                 _dragging = false;
                 _vp.ReleaseMouseCapture();
+                // 오른쪽 버튼만, 거의 움직이지 않고 뗌 → 클릭
+                if (_rightOnly && !_moved && e.ChangedButton == MouseButton.Right) RightClicked?.Invoke(e.GetPosition(_vp));
             }
+        }
+
+        /// <summary>범위 선택 사각형을 누른 위치 ~ p 로</summary>
+        void PlaceBox(Point p)
+        {
+            var r = new Rect(_down, p);
+            Canvas.SetLeft(_box, r.X); Canvas.SetTop(_box, r.Y);
+            _box.Width = r.Width; _box.Height = r.Height;
         }
 
         /// <summary>뷰 큐브·좌표축 등 메인 뷰포트가 아닌 Viewport3D 위인지</summary>

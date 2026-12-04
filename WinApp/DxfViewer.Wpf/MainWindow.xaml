@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:h="http://helix-toolkit.org/wpf"
         Title="DXF / DWG 3D 뷰어" Width="1600" Height="950"
-        AllowDrop="True" Drop="Window_Drop" DragOver="Window_DragOver">
+        AllowDrop="True" Drop="Window_Drop" DragOver="Window_DragOver" PreviewKeyDown="Window_PreviewKeyDown">
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="400"/>
@@ -43,20 +43,28 @@
             <DockPanel x:Name="ViewPanel" Visibility="Collapsed" Margin="10,0,10,10">
                 <StackPanel DockPanel.Dock="Bottom">
                     <TextBlock TextWrapping="Wrap" Foreground="#555" Margin="0,6" FontSize="11"
-                               Text="왼쪽 드래그: 회전 / 왼쪽+오른쪽 드래그 (또는 가운데 드래그): 이동 / 휠: 확대·축소 / 더블클릭: 주시점"/>
+                               Text="왼쪽 드래그: 회전 / 왼쪽+오른쪽 드래그 (또는 가운데 드래그): 이동 / 휠: 확대·축소 / 더블클릭: 주시점&#x0a;오른쪽 클릭: 숨기기 메뉴 / Shift+드래그: 범위 선택 (완전히 들어간 물체) / Ctrl+Z: 되돌리기"/>
                     <Button x:Name="ExportButton" Content="Layout JSON 내보내기…" Click="Export_Click" Height="30" Margin="0,0,0,6" FontWeight="Bold"/>
                     <Button Content="층·안 다시 선택" Click="Reselect_Click"/>
                     <Button Content="규칙 다시 읽고 재분석" Click="Reload_Click"/>
                     <Button Content="전체 보기" Click="ZoomAll_Click"/>
                 </StackPanel>
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
+                <!-- 층 목록 + 요소 트리 (트리가 남은 높이를 채우고 스스로 스크롤) -->
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
                         <TextBlock Text="층" FontWeight="Bold" Margin="0,4"/>
                         <StackPanel x:Name="FloorToggles"/>
-                        <TextBlock Text="요소" FontWeight="Bold" Margin="0,10,0,4"/>
-                        <StackPanel x:Name="CategoryToggles"/>
+                        <TextBlock Text="요소" FontWeight="Bold" Margin="0,10,0,0"/>
+                        <TextBlock Text="▶ 를 펼치면 출처 (레이어·블록·형상·문자) 와 크기별로 묶어 보이기·숨기기. 오른쪽 클릭: 이것만 표시"
+                                   TextWrapping="Wrap" Foreground="#777" FontSize="11" Margin="0,0,0,4"/>
+                        <DockPanel x:Name="HiddenBar" Visibility="Collapsed" Margin="0,0,0,4">
+                            <Button Content="모두 표시" Click="ShowAll_Click" DockPanel.Dock="Right" Padding="6,0" Margin="4,0,0,0"/>
+                            <Button Content="되돌리기" Click="Undo_Click" DockPanel.Dock="Right" Padding="6,0"/>
+                            <TextBlock x:Name="HiddenText" VerticalAlignment="Center" Foreground="#C62828"/>
+                        </DockPanel>
                     </StackPanel>
-                </ScrollViewer>
+                    <TreeView x:Name="CategoryTree" BorderThickness="0" Background="Transparent"/>
+                </DockPanel>
             </DockPanel>
         </DockPanel>
 
@@ -68,6 +76,7 @@
                 <h:DefaultLights/>
                 <ModelVisual3D x:Name="SceneRoot"/>
             </h:HelixViewport3D>
+            <Canvas x:Name="SelectOverlay" IsHitTestVisible="False"/>
             <Grid x:Name="OverviewHost" Visibility="Collapsed" Background="White">
                 <Viewbox Stretch="Uniform" Margin="10">
                     <Grid>

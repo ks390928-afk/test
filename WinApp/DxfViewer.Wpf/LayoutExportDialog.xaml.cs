@@ -23,6 +23,7 @@ namespace DxfViewer.Wpf
         readonly string _drawingPath;
         readonly ICollection<int> _hiddenFloors;     // 메인 화면에서 숨긴 층
         readonly ICollection<string> _hiddenCats;    // 메인 화면에서 숨긴 카테고리
+        readonly ICollection<SceneObject> _hiddenObjs; // 메인 화면에서 하나씩 숨긴 물체 (출력 안 함)
         LayoutExportSettings _settings;
 
         // 화면 항목
@@ -40,14 +41,17 @@ namespace DxfViewer.Wpf
         /// <param name="hiddenCats">메인 화면에서 체크 해제된 카테고리</param>
         /// <param name="onFloor">층 체크 변경 시 호출 (메인 화면 표시 연동)</param>
         /// <param name="onCategory">요소 체크 변경 시 호출</param>
+        /// <param name="hiddenObjs">메인 화면에서 하나씩 숨긴 물체 (출력에서 제외)</param>
         public LayoutExportDialog(SceneModel model, RuleSet rules, string drawingPath, ICollection<int> hiddenFloors, ICollection<string> hiddenCats,
-                                  Action<int, bool> onFloor = null, Action<string, bool> onCategory = null, Action<string> onHighlight = null)
+                                  Action<int, bool> onFloor = null, Action<string, bool> onCategory = null, Action<string> onHighlight = null,
+                                  ICollection<SceneObject> hiddenObjs = null)
         {
             InitializeComponent();
             _onFloor = onFloor; _onCategory = onCategory; _onHighlight = onHighlight;
             _model = model; _rules = rules; _drawingPath = drawingPath;
             _hiddenFloors = hiddenFloors ?? new HashSet<int>();
             _hiddenCats = hiddenCats ?? new HashSet<string>();
+            _hiddenObjs = hiddenObjs;
             _settings = ExportSettingsStore.Load(rules);
             BuildFloorList();
             ShowSettings();
@@ -177,7 +181,7 @@ namespace DxfViewer.Wpf
             if (floors.Count == 0) { MessageText.Text = "층을 1개 이상 선택하세요"; return; }
 
             var now = DateTime.Now;
-            var doc = LayoutExporter.Build(_model, Path.GetFileName(_drawingPath), s, now, floors);
+            var doc = LayoutExporter.Build(_model, Path.GetFileName(_drawingPath), s, now, floors, _hiddenObjs);
             var counts = doc.CountByType();
             if (!counts.ContainsKey(91)) { MessageText.Text = "FLOOR 가 없습니다. 바닥 등 FLOOR 종류의 요소를 체크하세요"; return; }
 

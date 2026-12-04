@@ -40,6 +40,7 @@ namespace DxfScene.Core
             foreach (var g in shapes.GroupBy(s => s.Cat))
             {
                 var cat = g.Key;
+                int st = _model.Objects.Count;
                 switch (cat.Mode)
                 {
                     case BuildMode.Wall: BuildWalls(cat, g.ToList(), floor, elevation, S); break;
@@ -48,19 +49,27 @@ namespace DxfScene.Core
                     case BuildMode.Stair: break; // 아래에서 블록과 함께 처리
                     default: BuildSolids(cat, g.ToList(), floor, elevation, S, texts); break;
                 }
+                // 도형마다 출처를 못 붙인 것 (벽: 여러 선을 짝지음) 은 레이어 목록으로
+                var layers = g.Select(x => x.Layer).Distinct().ToList();
+                Tag(st, "레이어: " + layers[0] + (layers.Count > 1 ? $" 외 {layers.Count - 1}개" : ""));
             }
 
             // ---- 블록 ----
             foreach (var ins in inserts)
             {
                 if (ins.Cat.Mode == BuildMode.Stair) continue;
+                int st = _model.Objects.Count;
                 AddInsert(ins, floor, elevation, S);
+                Tag(st, "블록: " + ins.Block);
             }
 
             // ---- 계단 (도형 + 블록을 묶어서) ----
+            int stairStart = _model.Objects.Count;
             BuildStairs(shapes.Where(s => s.Cat.Mode == BuildMode.Stair).Select(s => s.Bounds)
                         .Concat(inserts.Where(i => i.Cat.Mode == BuildMode.Stair).Select(i => i.Rect.Bounds)).ToList(),
                         _rules.Categories.FirstOrDefault(c => c.Mode == BuildMode.Stair), floor, elevation, S);
+
+            Tag(stairStart, "레이어·블록");
 
             // ---- 형상 판별 + 벽 자동 추정 (평행선 쌍) ----
             BuildByShape(area, floor, elevation, S, before, texts);
@@ -69,7 +78,16 @@ namespace DxfScene.Core
             BuildFromTexts(texts, floor, elevation, S, before);
 
             // ---- 바닥판 ----
+            int slabStart = _model.Objects.Count;
             BuildSlab(floor, elevation, before);
+            Tag(slabStart, "자동 (영역 외곽)");
+        }
+
+        /// <summary>start 이후에 추가된 물체 중 출처가 없는 것에 출처를 붙임</summary>
+        void Tag(int start, string src)
+        {
+            for (int i = start; i < _model.Objects.Count; i++)
+                if (_model.Objects[i].Source == null) _model.Objects[i].Source = src;
         }
 
         // ------------------------------------------------------------
@@ -78,9 +96,9 @@ namespace DxfScene.Core
         void BuildWalls(Category cat, List<Shape> list, int floor, double elev, Func<Vec2, Vec2> S)
         {
             var lines = new List<Seg>(); // 도면 mm
-            void AddLines(List<Vec2> p, bool closed)
+            void AddLines(List<Vec2> p, bool closed, string layer)
             {
-                for (int i = 0; i < (closed ? p.Count : p.Count - 1); i++) lines.Add(new Seg { A = p[i], B = p[(i + 1) % p.Count] });
+                for (int i = 0; i < (closed ? p.Count : p.Count - 1); i++) lines.Add(new Seg { A = p[i], B = p[(i + 1) % p.Count], Layer = layer });
             }
             foreach (var s in list)
             {
@@ -93,23 +111,32 @@ namespace DxfScene.Core
                     // 얇은 닫힌 도형 = 벽 외곽선 → 돌출, 넓은 닫힌 도형 = 중심선 루프 → 변마다 벽
                     if (clean.Count >= 3 && perim > 0 && area / (perim / 2) < 0.6)
                     {
-                        if (area > 1e-4) AddPrism(cat, clean, floor, elev, cat.Height);
+                        if (area > 1e-4) AddPrism(cat, clean, floor, elev, cat.Height, "레이어: " + s.Layer);
                         continue;
                     }
-                    AddLines(s.Pts, true);
+                    AddLines(s.Pts, true, s.Layer);
                 }
-                else AddLines(s.Pts, s.Closed);
+                else AddLines(s.Pts, s.Closed, s.Layer);
             }
             // 나란한 두 선 (간격 50mm ~ wallPairMaxThickness) → 실제 두께의 벽 1개, 짝 없는 부분 → 기본 두께
-            var (walls, rest) = WallDetector.PairLines(lines, 50, _rules.WallPairMaxThickness, 300);
-            foreach (var w in walls)
+            var wallSeg = new List<int>(); var restSeg = new List<int>();
+            var (walls, rest) = WallDetector.PairLines(lines, 50, _rules.WallPairMaxThickness, 300, 200, wallSeg, restSeg);
+            for (int k = 0; k < walls.Count; k++)
+            {
+                var w = walls[k];
                 _model.Objects.Add(new SceneObject
                 {
                     Cat = cat, Kind = ObjKind.Box, Floor = floor, Base = elev, Height = cat.Height,
                     Rect = new OrientedRect { Center = S(w.Center), Width = w.Width * 0.001, Depth = w.Depth * 0.001, Rotation = w.Rotation },
+                    Source = "레이어: " + lines[wallSeg[k]].Layer,
                 });
-            foreach (var (a, b) in rest)
-                AddSegmentsAsBoxes(cat, new List<Vec2> { S(a), S(b) }, false, floor, elev, cat.Height, cat.Thickness);
+            }
+            for (int k = 0; k < rest.Count; k++)
+            {
+                int st = _model.Objects.Count;
+                AddSegmentsAsBoxes(cat, new List<Vec2> { S(rest[k].a), S(rest[k].b) }, false, floor, elev, cat.Height, cat.Thickness);
+                Tag(st, "레이어: " + lines[restSeg[k]].Layer);
+            }
         }
 
         // ------------------------------------------------------------
@@ -144,7 +171,7 @@ namespace DxfScene.Core
                         var c = S(h.Rect.Center);
                         if (existing.Any(c, h.Radius * 0.001, cat => cat.Mode == BuildMode.Door)) continue; // 블록 / 레이어로 찾은 문
                         var r = new OrientedRect { Center = c, Width = h.Rect.Width * 0.001, Depth = door.Thickness, Rotation = h.Rect.Rotation };
-                        _model.Objects.Add(new SceneObject { Cat = door, Kind = ObjKind.Box, Floor = floor, Base = elev + door.Elevation, Height = door.Height, Rect = r, Text = "형상: 문 열림" });
+                        _model.Objects.Add(new SceneObject { Cat = door, Kind = ObjKind.Box, Floor = floor, Base = elev + door.Elevation, Height = door.Height, Rect = r, Text = "형상: 문 열림", Source = "형상: 문 열림" });
                         existing.Add(r.Bounds, null, r, door);
                     }
                 }
@@ -160,7 +187,7 @@ namespace DxfScene.Core
                 var c = S(ld.Rect.Center);
                 if (existing.Any(c, 0.5, cat => cat.Mode == BuildMode.Stair) || found.Any(c, 0.5, cat => cat == stair)) continue; // 이미 있는 계단 / 겹쳐 그린 선
                 var r = new OrientedRect { Center = c, Width = (ld.Rect.Width + ld.Spacing) * 0.001, Depth = ld.Rect.Depth * 0.001, Rotation = ld.Rect.Rotation };
-                _model.Objects.Add(new SceneObject { Cat = stair, Kind = ObjKind.Stair, Floor = floor, Base = elev, Height = Math.Min(stair.Height, _rules.StoryHeight), Steps = ld.Segs.Count, Rect = r, Text = "형상: 계단" });
+                _model.Objects.Add(new SceneObject { Cat = stair, Kind = ObjKind.Stair, Floor = floor, Base = elev, Height = Math.Min(stair.Height, _rules.StoryHeight), Steps = ld.Segs.Count, Rect = r, Text = "형상: 계단", Source = "형상: 계단" });
                 found.Add(r.Bounds, null, r, stair);
             }
 
@@ -173,7 +200,7 @@ namespace DxfScene.Core
                     var r = new OrientedRect { Center = c, Width = r0.Width * 0.001, Depth = r0.Depth * 0.001, Rotation = r0.Rotation };
                     found.Add(r.Bounds, null, r, col);
                     if (existing.Any(c, 0.3, cat => cat == col)) continue;
-                    _model.Objects.Add(new SceneObject { Cat = col, Kind = ObjKind.Box, Floor = floor, Base = elev + col.Elevation, Height = col.Height, Rect = r, Text = "형상: 기둥" });
+                    _model.Objects.Add(new SceneObject { Cat = col, Kind = ObjKind.Box, Floor = floor, Base = elev + col.Elevation, Height = col.Height, Rect = r, Text = "형상: 기둥", Source = "형상: 기둥" });
                 }
 
             // 4) 벽 자동 추정 (평행선 쌍)
@@ -181,6 +208,7 @@ namespace DxfScene.Core
             var wallUsed = new HashSet<int>();
             BuildAutoWalls(segs, exclude, wallUsed, floor, elev, S, from);
             int wallEnd = _model.Objects.Count;
+            Tag(wallStart, "형상: 평행선 쌍");
 
             // 5) 설비: 닫힌 도형 → 이어진 선 덩어리
             var eq = _rules.Find("EquipmentAuto");
@@ -263,7 +291,7 @@ namespace DxfScene.Core
                     var b = Bounds2.Of(poly);
                     if (Skip(b.Center, poly)) continue;
                     double h = eq.UseSizeText ? HeightFromTexts(texts, poly, b, S) ?? eq.Height : eq.Height;
-                    AddPrism(eq, poly, floor, elev + eq.Elevation, h);
+                    AddPrism(eq, poly, floor, elev + eq.Elevation, h, "형상: 닫힌 도형");
                     found.Add(b, poly, null, eq);
                 }
 
@@ -280,7 +308,7 @@ namespace DxfScene.Core
                     var poly = r.Corners().ToList();
                     if (Skip(r.Center, poly)) continue;
                     double h = eq.UseSizeText ? HeightFromTexts(texts, poly, r.Bounds, S) ?? eq.Height : eq.Height;
-                    AddPrism(eq, poly, floor, elev + eq.Elevation, h);
+                    AddPrism(eq, poly, floor, elev + eq.Elevation, h, "형상: 선 덩어리");
                     found.Add(r.Bounds, null, r, eq);
                 }
             }
@@ -459,7 +487,11 @@ namespace DxfScene.Core
         void BuildFence(Category cat, List<Shape> list, int floor, double elev, Func<Vec2, Vec2> S)
         {
             foreach (var s in list)
+            {
+                int st = _model.Objects.Count;
                 AddSegmentsAsBoxes(cat, s.Pts.Select(S).ToList(), s.Closed, floor, elev + cat.Elevation, cat.Height, cat.Thickness);
+                Tag(st, "레이어: " + s.Layer);
+            }
         }
 
         void AddSegmentsAsBoxes(Category cat, List<Vec2> pts, bool closed, int floor, double baseZ, double h, double t)
@@ -486,17 +518,19 @@ namespace DxfScene.Core
             foreach (var s in list)
             {
                 var pts = s.Pts.Select(S).ToList();
+                int st = _model.Objects.Count;
                 if ((s.Closed || s.Filled) && pts.Count >= 3)
                 {
                     var clean = PolygonUtil.Clean(pts, 0.005);
                     if (clean.Count >= 3 && Math.Abs(PolygonUtil.SignedArea(clean)) > 0.01)
                     {
-                        _model.Objects.Add(new SceneObject { Cat = cat, Kind = ObjKind.Flat, Floor = floor, Poly = clean, Base = elev + cat.Elevation });
+                        _model.Objects.Add(new SceneObject { Cat = cat, Kind = ObjKind.Flat, Floor = floor, Poly = clean, Base = elev + cat.Elevation, Source = "레이어: " + s.Layer });
                         continue;
                     }
                 }
                 // 열린 선 → 바닥에 칠한 띠
                 AddSegmentsAsBoxes(cat, pts, s.Closed, floor, elev + cat.Elevation, 0.01, cat.Thickness);
+                Tag(st, "레이어: " + s.Layer);
             }
         }
 
@@ -506,7 +540,7 @@ namespace DxfScene.Core
         void BuildSolids(Category cat, List<Shape> list, int floor, double elev, Func<Vec2, Vec2> S, List<TextItem> texts)
         {
             // 닫힌 도형만 사용, 너무 작은 것 제외
-            var polys = new List<(List<Vec2> p, Bounds2 b, double a)>();
+            var polys = new List<(List<Vec2> p, Bounds2 b, double a, string layer)>();
             foreach (var s in list)
             {
                 if (!(s.Closed || s.Filled) || s.Pts.Count < 3) continue;
@@ -514,11 +548,11 @@ namespace DxfScene.Core
                 if (p.Count < 3) continue;
                 double a = Math.Abs(PolygonUtil.SignedArea(p));
                 if (a < 0.04) continue;
-                polys.Add((p, Bounds2.Of(p), a));
+                polys.Add((p, Bounds2.Of(p), a, s.Layer));
             }
             // 다른 도형 안에 들어간 도형은 제외 (같은 설비의 상세선)
             polys = polys.OrderByDescending(x => x.a).ToList();
-            var keep = new List<(List<Vec2> p, Bounds2 b, double a)>();
+            var keep = new List<(List<Vec2> p, Bounds2 b, double a, string layer)>();
             foreach (var x in polys)
             {
                 bool inside = polys.Count <= 4000 && keep.Any(k => k.b.Contains(x.b) && PolygonUtil.PointInPolygon(k.p, x.b.Center));
@@ -528,18 +562,19 @@ namespace DxfScene.Core
             {
                 double h = cat.Height;
                 if (cat.UseSizeText) h = HeightFromTexts(texts, k.p, k.b, S) ?? h;
-                AddPrism(cat, k.p, floor, elev + cat.Elevation, h);
+                AddPrism(cat, k.p, floor, elev + cat.Elevation, h, "레이어: " + k.layer);
             }
 
             // 선으로만 그린 물체: 닫힌 도형으로 덮이지 않은 선 덩어리 → 외접 사각형
             // (상자형 카테고리만. 기둥 레이어는 보조선이 섞이는 경우가 많아 제외)
             if (cat.Mode != BuildMode.Box || cat.Id == "Column") return;
             var segs = new List<(Vec2 a, Vec2 b)>();
+            var segLayer = new List<string>();
             foreach (var s in list)
             {
                 if (s.Closed || s.Filled) continue;
                 for (int i = 0; i + 1 < s.Pts.Count; i++)
-                    if ((s.Pts[i + 1] - s.Pts[i]).Length <= 15000) segs.Add((s.Pts[i], s.Pts[i + 1]));
+                    if ((s.Pts[i + 1] - s.Pts[i]).Length <= 15000) { segs.Add((s.Pts[i], s.Pts[i + 1])); segLayer.Add(s.Layer); }
             }
             if (segs.Count == 0) return;
             foreach (var g in ShapeDetector.LineClusters(segs))
@@ -552,7 +587,8 @@ namespace DxfScene.Core
                 if (keep.Any(k => (k.b.Contains(c) && PolygonUtil.PointInPolygon(k.p, c)) || InRect(r, k.b.Center, 0))) continue;
                 var poly = r.Corners().ToList();
                 double h = cat.UseSizeText ? HeightFromTexts(texts, poly, r.Bounds, S) ?? cat.Height : cat.Height;
-                AddPrism(cat, poly, floor, elev + cat.Elevation, h);
+                string layer = g.Segs.GroupBy(k => segLayer[k]).OrderByDescending(x => x.Count()).First().Key; // 가장 많은 레이어
+                AddPrism(cat, poly, floor, elev + cat.Elevation, h, "레이어: " + layer + " (선 덩어리)");
             }
         }
 
@@ -683,7 +719,7 @@ namespace DxfScene.Core
                     if (AlreadyCovered(cat, p, firstObj)) continue;
                     var ms = cat.MarkerSize;
                     var kind = cat.Shape == "cylinder" ? ObjKind.Cylinder : cat.Shape == "tree" ? ObjKind.Tree : ObjKind.Box;
-                    _model.Objects.Add(new SceneObject { Cat = cat, Kind = kind, Floor = floor, Base = elev, Height = ms[2], Rect = new OrientedRect { Center = p, Width = ms[0], Depth = ms[1] }, Text = s });
+                    _model.Objects.Add(new SceneObject { Cat = cat, Kind = kind, Floor = floor, Base = elev, Height = ms[2], Rect = new OrientedRect { Center = p, Width = ms[0], Depth = ms[1] }, Text = s, Source = "문자: " + s });
                     continue;
                 }
 
@@ -697,13 +733,13 @@ namespace DxfScene.Core
                     if (a >= 0.5 && b >= 0.5 && a <= 300 && b <= 300)
                     {
                         var r = new OrientedRect { Center = p, Width = a, Depth = b };
-                        _model.Objects.Add(new SceneObject { Cat = zone, Kind = ObjKind.Flat, Floor = floor, Poly = r.Corners().ToList(), Base = elev + zone.Elevation, Text = s });
+                        _model.Objects.Add(new SceneObject { Cat = zone, Kind = ObjKind.Flat, Floor = floor, Poly = r.Corners().ToList(), Base = elev + zone.Elevation, Text = s, Source = "문자: 크기 표기" });
                     }
                 }
 
                 // 3) 실명/설비명 라벨 (숫자만인 문자, 너무 긴 문자 제외)
                 if (label != null && s.Length >= 2 && s.Length <= 40 && !NumericRx.IsMatch(s))
-                    labels.Add(new SceneObject { Cat = label, Kind = ObjKind.Label, Floor = floor, Base = elev + label.Height, Rect = new OrientedRect { Center = p }, Text = s, TextSize = t.Height * 0.001 });
+                    labels.Add(new SceneObject { Cat = label, Kind = ObjKind.Label, Floor = floor, Base = elev + label.Height, Rect = new OrientedRect { Center = p }, Text = s, TextSize = t.Height * 0.001, Source = "문자" });
             }
             // 큰 문자 위주로 최대 400개
             foreach (var l in labels.OrderByDescending(l => l.TextSize).Take(400))
@@ -779,9 +815,9 @@ namespace DxfScene.Core
         }
 
         // ------------------------------------------------------------
-        void AddPrism(Category cat, List<Vec2> p, int floor, double baseZ, double h)
+        void AddPrism(Category cat, List<Vec2> p, int floor, double baseZ, double h, string source = null)
         {
-            _model.Objects.Add(new SceneObject { Cat = cat, Kind = ObjKind.Prism, Floor = floor, Poly = p, Base = baseZ, Height = h });
+            _model.Objects.Add(new SceneObject { Cat = cat, Kind = ObjKind.Prism, Floor = floor, Poly = p, Base = baseZ, Height = h, Source = source });
         }
 
         static double Perimeter(List<Vec2> p, bool closed)

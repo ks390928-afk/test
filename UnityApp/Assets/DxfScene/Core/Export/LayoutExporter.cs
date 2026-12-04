@@ -52,7 +52,8 @@ namespace DxfScene.Core.Export
         class FloorInfo { public int SceneFloor, Number; public Bounds2 Rect; public Category Cat; }
 
         /// <param name="floors">출력할 층 (장면 층 번호). null 이면 전체</param>
-        public static LayoutDocument Build(SceneModel model, string projectName, LayoutExportSettings s, DateTime savedAt, ICollection<int> floors = null)
+        /// <param name="exclude">출력하지 않을 물체 (화면에서 하나씩 숨긴 것). null 이면 없음</param>
+        public static LayoutDocument Build(SceneModel model, string projectName, LayoutExportSettings s, DateTime savedAt, ICollection<int> floors = null, ICollection<SceneObject> exclude = null)
         {
             var doc = new LayoutDocument { Project = projectName, SaveDateTime = savedAt };
             var typeIds = new Dictionary<int, int>();
@@ -62,6 +63,7 @@ namespace DxfScene.Core.Export
             // 출력 대상
             var objs = model.Objects.Where(o => o.Cat != null && o.Kind != ObjKind.Label &&
                                                 (floors == null || floors.Contains(o.Floor)) &&
+                                                (exclude == null || !exclude.Contains(o)) &&
                                                 s.IsEnabled(o.Cat)).ToList();
             LayoutType T(SceneObject o) => s.TypeOf(o.Cat);
 

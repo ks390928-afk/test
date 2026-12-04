@@ -5,6 +5,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
@@ -31,13 +33,20 @@ namespace DxfViewer.Wpf
         readonly Dictionary<Region, TextBox> _offX = new Dictionary<Region, TextBox>(), _offY = new Dictionary<Region, TextBox>();
         readonly Dictionary<int, Region> _chosen = new Dictionary<int, Region>();
 
-        // 3D 표시 상태: (층, 카테고리) → 비주얼
+        // 3D 표시 상태: (층, 카테고리) → 비주얼 / 메시 묶음
         readonly Dictionary<(int floor, string cat), ModelVisual3D> _parts = new Dictionary<(int, string), ModelVisual3D>();
+        readonly Dictionary<(int floor, string cat), ScenePart> _partData = new Dictionary<(int, string), ScenePart>();
+        readonly Dictionary<MeshGeometry3D, ScenePart> _pick = new Dictionary<MeshGeometry3D, ScenePart>(); // 클릭한 메시 → 물체 찾기
         readonly Dictionary<int, BillboardTextGroupVisual3D> _labels = new Dictionary<int, BillboardTextGroupVisual3D>();
         readonly HashSet<int> _hiddenFloors = new HashSet<int>();
         readonly HashSet<string> _hiddenCats = new HashSet<string>();
         readonly Dictionary<int, CheckBox> _floorToggle = new Dictionary<int, CheckBox>();     // 왼쪽 패널 층 체크
-        readonly Dictionary<string, CheckBox> _catToggle = new Dictionary<string, CheckBox>(); // 왼쪽 패널 요소 체크
+        readonly List<TreeNode> _treeNodes = new List<TreeNode>();                            // 왼쪽 패널 요소 트리
+
+        // 하나씩 숨긴 물체 (트리 묶음 / 3D 화면 선택). 되돌리기용으로 이전 상태를 쌓아 둠
+        readonly HashSet<SceneObject> _hiddenObjs = new HashSet<SceneObject>();
+        readonly List<(HashSet<SceneObject> objs, HashSet<string> cats)> _undo = new List<(HashSet<SceneObject>, HashSet<string>)>();
+        const int MaxUndo = 30;
         LayoutExportDialog _exportDlg; // 열려 있는 내보내기 창 (체크 연동)
 
         // 강조 (내보내기 창에서 종류 콤보를 연 카테고리를 노란색으로 점멸)
@@ -56,7 +65,9 @@ namespace DxfViewer.Wpf
         public MainWindow()
         {
             InitializeComponent();
-            _mouse = new ViewportMouseControl(Viewport); // 왼쪽 드래그 회전, 왼쪽+오른쪽 드래그 이동
+            _mouse = new ViewportMouseControl(Viewport, SelectOverlay); // 왼쪽 드래그 회전, 왼쪽+오른쪽 드래그 이동
+            _mouse.RightClicked += OnViewRightClick;                    // 오른쪽 클릭: 숨기기 메뉴
+            _mouse.BoxSelected += OnBoxSelected;                        // Shift+드래그: 범위 선택
             Loaded += (s, e) =>
             {
                 // 명령줄 인수로 파일 지정 가능: DxfViewer.exe "C:\a.dxf"
@@ -285,7 +296,7 @@ namespace DxfViewer.Wpf
             var sel = new Dictionary<int, Region>(_chosen);
             if (sel.Count == 0 && _builder.Regions.Count == 1) sel[_builder.Regions[0].EffectiveFloor ?? 1] = _builder.Regions[0];
             ShowMode("busy");
-            Dictionary<(int, string), Model3D> models = null;
+            Dictionary<(int, string), ScenePart> models = null;
             try
             {
                 await Task.Run(() =>
@@ -312,15 +323,18 @@ namespace DxfViewer.Wpf
             _hlCat = null; _hlTimer?.Stop(); _hlVisuals.Clear();
             SceneRoot.Children.Clear();
             _parts.Clear(); _labels.Clear(); _hiddenFloors.Clear(); _hiddenCats.Clear();
+            _partData.Clear(); _pick.Clear(); _hiddenObjs.Clear(); _undo.Clear();
+            _treeNodes.Clear(); _catObjs.Clear(); CategoryTree.Items.Clear();
         }
 
-        void ShowScene(Dictionary<(int, string), Model3D> models)
+        void ShowScene(Dictionary<(int, string), ScenePart> models)
         {
             ClearScene();
             foreach (var kv in models)
             {
-                var v = new ModelVisual3D { Content = kv.Value };
-                _parts[kv.Key] = v;
+                _parts[kv.Key] = new ModelVisual3D { Content = kv.Value.Model };
+                _partData[kv.Key] = kv.Value;
+                _pick[kv.Value.Mesh] = kv.Value;
             }
             foreach (var kv in WpfSceneBuilder.BuildLabels(_model)) _labels[kv.Key] = kv.Value;
             foreach (var c in _rules.Categories) if (!c.Visible) _hiddenCats.Add(c.Id);
@@ -397,7 +411,7 @@ namespace DxfViewer.Wpf
         void BuildViewToggles()
         {
             FloorToggles.Children.Clear();
-            _floorToggle.Clear(); _catToggle.Clear();
+            _floorToggle.Clear();
             foreach (var f in _model.Floors)
             {
                 var cb = new CheckBox { Content = $"{FloorName(f.Floor)}  (영역 #{f.Region.Index})", IsChecked = true, Margin = new Thickness(0, 1, 0, 1) };
@@ -407,21 +421,8 @@ namespace DxfViewer.Wpf
                 FloorToggles.Children.Add(cb);
                 _floorToggle[fl] = cb;
             }
-            CategoryToggles.Children.Clear();
-            var counts = _model.CountByCategory();
-            foreach (var c in _rules.Categories)
-            {
-                if (!counts.TryGetValue(c.Id, out int n)) continue;
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 1) };
-                row.Children.Add(new Rectangle { Width = 12, Height = 12, Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c.Color)), Margin = new Thickness(0, 0, 6, 0) });
-                var cb = new CheckBox { Content = $"{c.Name} ({n})", IsChecked = !_hiddenCats.Contains(c.Id) };
-                string id = c.Id;
-                cb.Checked += (s, e) => { _hiddenCats.Remove(id); ApplyVisibility(); _exportDlg?.SyncCategory(id, true); };
-                cb.Unchecked += (s, e) => { _hiddenCats.Add(id); ApplyVisibility(); _exportDlg?.SyncCategory(id, false); };
-                row.Children.Add(cb);
-                _catToggle[id] = cb;
-                CategoryToggles.Children.Add(row);
-            }
+            BuildCategoryTree();
+            UpdateHiddenInfo();
         }
 
         void ZoomAll()
@@ -443,7 +444,7 @@ namespace DxfViewer.Wpf
             if (_model == null) return;
             if (_exportDlg != null) { _exportDlg.Activate(); return; }
             // 모달리스 창: 연 채로 3D 화면을 돌려 보며 체크 가능. 체크는 왼쪽 패널과 양방향 연동
-            _exportDlg = new LayoutExportDialog(_model, _rules, _path, _hiddenFloors, _hiddenCats, SetFloorVisible, SetCategoryVisible, HighlightCategory) { Owner = this };
+            _exportDlg = new LayoutExportDialog(_model, _rules, _path, _hiddenFloors, _hiddenCats, SetFloorVisible, SetCategoryVisible, HighlightCategory, _hiddenObjs) { Owner = this };
             _exportDlg.Exported += msg => SetStatus(msg);
             _exportDlg.Closed += (s, a) => { _exportDlg = null; HighlightCategory(null); };
             _exportDlg.Show();
@@ -460,9 +461,306 @@ namespace DxfViewer.Wpf
         /// <summary>요소 표시 ON/OFF (내보내기 창에서 호출) → 왼쪽 패널 체크도 변경</summary>
         void SetCategoryVisible(string id, bool on)
         {
-            if (_catToggle.TryGetValue(id, out var cb)) { cb.IsChecked = on; return; }
+            if (_hiddenCats.Contains(id) == !on) return;
             if (on) _hiddenCats.Remove(id); else _hiddenCats.Add(id);
             ApplyVisibility();
+            RefreshTree();
+        }
+
+        // ------------------------------------------------------------
+        // 요소 트리 (카테고리 → 출처 → 크기) 와 물체 하나씩 숨기기
+        // ------------------------------------------------------------
+
+        /// <summary>트리 한 줄 (카테고리 또는 그 안의 묶음)</summary>
+        sealed class TreeNode
+        {
+            public Category Cat;
+            public bool IsCategory;
+            public string Label;
+            public List<SceneObject> Objs;
+            public CheckBox Check;
+            public TextBlock Text;
+        }
+
+        // 카테고리 Id → 그 카테고리의 모든 물체
+        readonly Dictionary<string, List<SceneObject>> _catObjs = new Dictionary<string, List<SceneObject>>();
+
+        void BuildCategoryTree()
+        {
+            CategoryTree.Items.Clear();
+            _treeNodes.Clear();
+            _catObjs.Clear();
+            foreach (var g in _model.Objects.Where(o => o.Cat != null).GroupBy(o => o.Cat.Id)) _catObjs[g.Key] = g.ToList();
+            foreach (var c in _rules.Categories)
+            {
+                if (!_catObjs.TryGetValue(c.Id, out var objs)) continue;
+                var item = MakeTreeItem(new TreeNode { Cat = c, IsCategory = true, Label = c.Name, Objs = objs }, c.Color);
+                foreach (var g in ObjectGrouper.Group(objs)) AddGroupItem(item, c, g);
+                CategoryTree.Items.Add(item);
+            }
+            RefreshTree();
+        }
+
+        void AddGroupItem(TreeViewItem parent, Category c, ObjGroup g)
+        {
+            var item = MakeTreeItem(new TreeNode { Cat = c, Label = g.Label, Objs = g.Objs }, null);
+            foreach (var ch in g.Children) AddGroupItem(item, c, ch);
+            parent.Items.Add(item);
+        }
+
+        TreeViewItem MakeTreeItem(TreeNode node, string color)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            if (color != null)
+                row.Children.Add(new Rectangle { Width = 12, Height = 12, Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)), Margin = new Thickness(0, 0, 6, 0) });
+            node.Text = new TextBlock(); // 레이어 이름의 '_' 가 단축키로 바뀌지 않게 TextBlock 사용
+            node.Check = new CheckBox { Content = node.Text, VerticalAlignment = VerticalAlignment.Center };
+            // 클릭 전 상태로 판단: 켜짐 → 끔, 꺼짐·일부 → 모두 켬
+            node.Check.Click += (s, e) => OnTreeCheck(node, NodeState(node) != true);
+            row.Children.Add(node.Check);
+            _treeNodes.Add(node);
+
+            var menu = new ContextMenu();
+            menu.Items.Add(Item(node.IsCategory ? "이 요소만 표시" : "이 묶음만 표시", () => ShowOnly(node.Objs)));
+            menu.Items.Add(Item("모두 표시", ShowAll));
+            return new TreeViewItem { Header = row, ContextMenu = menu, Padding = new Thickness(0, 1, 0, 1) };
+        }
+
+        /// <summary>켜짐 true / 꺼짐 false / 일부만 보임 null</summary>
+        bool? NodeState(TreeNode n)
+        {
+            if (_hiddenCats.Contains(n.Cat.Id)) return false;
+            int hid = _hiddenObjs.Count == 0 ? 0 : n.Objs.Count(_hiddenObjs.Contains);
+            return hid == 0 ? true : hid == n.Objs.Count ? false : (bool?)null;
+        }
+
+        void OnTreeCheck(TreeNode n, bool on)
+        {
+            string id = n.Cat.Id;
+            Change(() =>
+            {
+                if (n.IsCategory)
+                {
+                    if (!on) _hiddenCats.Add(id);
+                    else if (!_hiddenCats.Remove(id)) _hiddenObjs.ExceptWith(n.Objs); // 일부만 보이던 요소 → 모두 보이게
+                }
+                else if (!on) _hiddenObjs.UnionWith(n.Objs);
+                else
+                {
+                    // 꺼져 있던 요소의 묶음을 켜면 그 묶음만 보이게
+                    if (_hiddenCats.Remove(id))
+                    {
+                        var keep = new HashSet<SceneObject>(n.Objs);
+                        _hiddenObjs.UnionWith(_catObjs[id].Where(o => !keep.Contains(o)));
+                    }
+                    _hiddenObjs.ExceptWith(n.Objs);
+                }
+            });
+        }
+
+        /// <summary>트리 체크 상태와 개수 (보이는 수/전체) 갱신</summary>
+        void RefreshTree()
+        {
+            foreach (var n in _treeNodes)
+            {
+                var st = NodeState(n);
+                n.Check.IsChecked = st;
+                int hid = _hiddenObjs.Count == 0 ? 0 : n.Objs.Count(_hiddenObjs.Contains);
+                n.Text.Text = hid > 0 && st != false ? $"{n.Label} ({n.Objs.Count - hid}/{n.Objs.Count})" : $"{n.Label} ({n.Objs.Count})";
+            }
+        }
+
+        void UpdateHiddenInfo()
+        {
+            HiddenBar.Visibility = _hiddenObjs.Count > 0 || _undo.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            HiddenText.Text = _hiddenObjs.Count > 0 ? $"하나씩 숨긴 물체 {_hiddenObjs.Count:N0}개 (내보내기에서도 제외)" : "";
+        }
+
+        /// <summary>숨김 상태 바꾸기: 바뀌기 전 상태를 되돌리기용으로 쌓고 표시 갱신</summary>
+        void Change(Action act)
+        {
+            var objs = new HashSet<SceneObject>(_hiddenObjs);
+            var cats = new HashSet<string>(_hiddenCats);
+            act();
+            if (objs.SetEquals(_hiddenObjs) && cats.SetEquals(_hiddenCats)) { RefreshTree(); return; }
+            _undo.Add((objs, cats));
+            if (_undo.Count > MaxUndo) _undo.RemoveAt(0);
+            ApplyChange(objs, cats);
+        }
+
+        /// <summary>이전 상태와 비교해 바뀐 (층, 카테고리) 메시만 다시 만들고 화면·트리·내보내기 창 갱신</summary>
+        void ApplyChange(HashSet<SceneObject> beforeObjs, HashSet<string> beforeCats)
+        {
+            var changed = new HashSet<SceneObject>(beforeObjs);
+            changed.SymmetricExceptWith(_hiddenObjs);
+            foreach (var key in changed.Where(o => o.Cat != null).Select(o => (o.Floor, o.Cat.Id)).Distinct().ToList())
+            {
+                if (!_partData.TryGetValue(key, out var old)) continue;
+                var np = WpfSceneBuilder.BuildPart(old.Cat, old.All, _hiddenObjs);
+                if (old.Mesh != null) _pick.Remove(old.Mesh);
+                if (np.Mesh != null) _pick[np.Mesh] = np;
+                _partData[key] = np;
+                _parts[key].Content = np.Model;
+            }
+            if (changed.Any(o => o.Kind == ObjKind.Label))
+            {
+                _labels.Clear();
+                foreach (var kv in WpfSceneBuilder.BuildLabels(_model, _hiddenObjs)) _labels[kv.Key] = kv.Value;
+            }
+            foreach (var id in beforeCats.Union(_hiddenCats).ToList())
+                if (beforeCats.Contains(id) != _hiddenCats.Contains(id)) _exportDlg?.SyncCategory(id, !_hiddenCats.Contains(id));
+            ApplyVisibility();
+            RefreshTree();
+            UpdateHiddenInfo();
+        }
+
+        void Undo()
+        {
+            if (_undo.Count == 0) return;
+            var (objs, cats) = _undo[_undo.Count - 1];
+            _undo.RemoveAt(_undo.Count - 1);
+            var beforeObjs = new HashSet<SceneObject>(_hiddenObjs);
+            var beforeCats = new HashSet<string>(_hiddenCats);
+            _hiddenObjs.Clear(); _hiddenObjs.UnionWith(objs);
+            _hiddenCats.Clear(); _hiddenCats.UnionWith(cats);
+            ApplyChange(beforeObjs, beforeCats);
+        }
+
+        /// <summary>하나씩 숨긴 것을 모두 보이고, 요소도 처음 상태로 (문자 등 기본 숨김 요소는 그대로)</summary>
+        void ShowAll() => Change(() =>
+        {
+            _hiddenObjs.Clear();
+            foreach (var c in _rules.Categories) if (c.Visible) _hiddenCats.Remove(c.Id);
+        });
+
+        /// <summary>주어진 물체만 보이게 (다른 요소는 끄고, 같은 요소 안의 나머지는 숨김)</summary>
+        void ShowOnly(IEnumerable<SceneObject> objs)
+        {
+            var keep = new HashSet<SceneObject>(objs);
+            var cats = new HashSet<string>(keep.Where(o => o.Cat != null).Select(o => o.Cat.Id));
+            Change(() =>
+            {
+                foreach (var id in _catObjs.Keys)
+                {
+                    if (!cats.Contains(id)) { _hiddenCats.Add(id); continue; }
+                    _hiddenCats.Remove(id);
+                    foreach (var o in _catObjs[id]) if (keep.Contains(o)) _hiddenObjs.Remove(o); else _hiddenObjs.Add(o);
+                }
+            });
+        }
+
+        void ShowAll_Click(object sender, RoutedEventArgs e) => ShowAll();
+        void Undo_Click(object sender, RoutedEventArgs e) => Undo();
+
+        void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            // Ctrl+Z: 숨기기 되돌리기 (입력 칸에서는 원래 동작)
+            if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && ViewPanel.Visibility == Visibility.Visible && !(e.OriginalSource is TextBox))
+            {
+                Undo();
+                e.Handled = true;
+            }
+        }
+
+        // ------------------------------------------------------------
+        // 3D 화면에서 고르기 (오른쪽 클릭 / Shift+드래그)
+        // ------------------------------------------------------------
+
+        /// <summary>화면 위치의 물체 (반투명 요소보다 불투명 요소 우선). 없으면 null</summary>
+        SceneObject PickAt(Point p)
+        {
+            var vp3 = Viewport.Viewport;
+            var q = Viewport.TranslatePoint(p, vp3);
+            var hits = new List<(double d, SceneObject o)>();
+            VisualTreeHelper.HitTest(vp3, null, r =>
+            {
+                if (r is RayMeshGeometry3DHitTestResult h && _pick.TryGetValue(h.MeshHit, out var part) && part.Find(h.VertexIndex1) is SceneObject o)
+                    hits.Add((h.DistanceToRayOrigin, o));
+                return HitTestResultBehavior.Continue;
+            }, new PointHitTestParameters(q));
+            if (hits.Count == 0) return null;
+            hits.Sort((a, b) => a.d.CompareTo(b.d));
+            foreach (var h in hits) if (h.o.Cat.Alpha >= 0.99) return h.o;
+            return hits[0].o;
+        }
+
+        void OnViewRightClick(Point p)
+        {
+            if (_model == null) return;
+            var menu = new ContextMenu { PlacementTarget = Viewport, Placement = PlacementMode.MousePoint };
+            var o = PickAt(p);
+            if (o != null)
+            {
+                var same = _catObjs[o.Cat.Id].Where(x => ObjectGrouper.Same(o, x)).ToList();
+                var src = _catObjs[o.Cat.Id].Where(x => x.Source == o.Source).ToList();
+                int Vis(List<SceneObject> l) => l.Count(x => !_hiddenObjs.Contains(x));
+                string size = ObjectGrouper.SizeKey(o);
+                menu.Items.Add(new MenuItem { Header = new TextBlock { Text = $"{o.Cat.Name} · {o.Source ?? "기타"}" + (size != null ? " · " + size : ""), FontWeight = FontWeights.Bold }, IsEnabled = false });
+                menu.Items.Add(new Separator());
+                menu.Items.Add(Item("이것 숨기기", () => Change(() => _hiddenObjs.Add(o))));
+                if (same.Count > 1) menu.Items.Add(Item($"같은 것 모두 숨기기 ({Vis(same):N0}개)", () => Change(() => _hiddenObjs.UnionWith(same))));
+                if (src.Count > same.Count) menu.Items.Add(Item($"같은 출처 모두 숨기기 ({Vis(src):N0}개)", () => Change(() => _hiddenObjs.UnionWith(src))));
+                menu.Items.Add(Item($"이 요소 ({o.Cat.Name}) 숨기기", () => Change(() => _hiddenCats.Add(o.Cat.Id))));
+                menu.Items.Add(Item(same.Count > 1 ? $"같은 것만 표시 ({same.Count:N0}개)" : "이것만 표시", () => ShowOnly(same)));
+            }
+            AddUndoItems(menu);
+            if (menu.Items.Count > 0) menu.IsOpen = true;
+        }
+
+        void OnBoxSelected(Rect r)
+        {
+            if (_model == null) return;
+            var vp3 = Viewport.Viewport;
+            var rect = new Rect(Viewport.TranslatePoint(r.TopLeft, vp3), Viewport.TranslatePoint(r.BottomRight, vp3));
+            var m = Viewport3DHelper.GetTotalTransform(vp3); // 장면 좌표 → 화면 좌표
+            var sel = new List<SceneObject>();
+            foreach (var kv in _partData)
+            {
+                if (_hiddenFloors.Contains(kv.Key.floor) || _hiddenCats.Contains(kv.Key.cat)) continue;
+                foreach (var o in kv.Value.Objs) if (InsideScreenRect(o, m, rect)) sel.Add(o);
+            }
+            var menu = new ContextMenu { PlacementTarget = Viewport, Placement = PlacementMode.MousePoint };
+            if (sel.Count == 0)
+                menu.Items.Add(new MenuItem { Header = new TextBlock { Text = "범위 안에 완전히 들어간 물체가 없습니다" }, IsEnabled = false });
+            else
+            {
+                string summary = string.Join(" · ", sel.GroupBy(o => o.Cat.Name).OrderByDescending(g => g.Count()).Take(4).Select(g => $"{g.Key} {g.Count():N0}"));
+                menu.Items.Add(new MenuItem { Header = new TextBlock { Text = $"선택 {sel.Count:N0}개: {summary}", FontWeight = FontWeights.Bold }, IsEnabled = false });
+                menu.Items.Add(new Separator());
+                menu.Items.Add(Item("선택한 것 숨기기", () => Change(() => _hiddenObjs.UnionWith(sel))));
+                menu.Items.Add(Item("선택한 것만 표시", () => ShowOnly(sel)));
+            }
+            AddUndoItems(menu);
+            menu.IsOpen = true;
+        }
+
+        /// <summary>물체의 바닥·윗면 꼭짓점이 모두 화면 사각형 안에 있는지</summary>
+        static bool InsideScreenRect(SceneObject o, Matrix3D m, Rect r)
+        {
+            IList<Vec2> pts = o.Kind == ObjKind.Prism || o.Kind == ObjKind.Flat ? o.Poly : o.Rect.Corners();
+            if (pts == null || pts.Count == 0) return false;
+            foreach (double z in new[] { o.Base, o.Base + o.Height })
+                foreach (var p in pts)
+                {
+                    var s = m.Transform(new Point3D(p.X, p.Y, z));
+                    if (double.IsNaN(s.X) || !r.Contains(new Point(s.X, s.Y))) return false;
+                }
+            return true;
+        }
+
+        void AddUndoItems(ContextMenu menu)
+        {
+            if (_undo.Count == 0 && _hiddenObjs.Count == 0) return;
+            if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+            if (_undo.Count > 0) menu.Items.Add(Item("되돌리기 (Ctrl+Z)", Undo));
+            menu.Items.Add(Item("모두 표시", ShowAll));
+        }
+
+        static MenuItem Item(string text, Action act)
+        {
+            var mi = new MenuItem { Header = new TextBlock { Text = text } };
+            mi.Click += (s, e) => act();
+            return mi;
         }
 
         void Reselect_Click(object sender, RoutedEventArgs e)

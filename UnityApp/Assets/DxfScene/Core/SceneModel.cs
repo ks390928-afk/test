@@ -28,6 +28,7 @@ namespace DxfScene.Core
         public double Height;        // m
         public int Steps;            // 계단 단수
         public string Text;          // Label 문자 / 원본 블록명 등
+        public string Source;        // 출처 (레이어·블록·형상 판별·문자) — 화면에서 묶어 보이기·숨기기용
         public double TextSize;      // Label 글자 높이 (m)
     }
 
