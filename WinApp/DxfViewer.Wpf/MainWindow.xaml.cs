@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using DxfScene.Core;
 using HelixToolkit.Wpf;
 using Microsoft.Win32;
@@ -38,6 +39,13 @@ namespace DxfViewer.Wpf
         readonly Dictionary<int, CheckBox> _floorToggle = new Dictionary<int, CheckBox>();     // 왼쪽 패널 층 체크
         readonly Dictionary<string, CheckBox> _catToggle = new Dictionary<string, CheckBox>(); // 왼쪽 패널 요소 체크
         LayoutExportDialog _exportDlg; // 열려 있는 내보내기 창 (체크 연동)
+
+        // 강조 (내보내기 창에서 종류 콤보를 연 카테고리를 노란색으로 점멸)
+        string _hlCat;
+        bool _hlOn;
+        DispatcherTimer _hlTimer;
+        readonly List<(ModelVisual3D v, Model3D orig, Model3D hl)> _hlVisuals = new List<(ModelVisual3D, Model3D, Model3D)>();
+        static readonly Material HighlightMaterial = MakeHighlightMaterial();
 
         // 개요도 좌표 변환용
         Bounds2 _ovBounds;
@@ -298,6 +306,7 @@ namespace DxfViewer.Wpf
         void ClearScene()
         {
             _exportDlg?.Close(); // 장면이 바뀌면 내보내기 창도 닫음
+            _hlCat = null; _hlTimer?.Stop(); _hlVisuals.Clear();
             SceneRoot.Children.Clear();
             _parts.Clear(); _labels.Clear(); _hiddenFloors.Clear(); _hiddenCats.Clear();
         }
@@ -321,11 +330,65 @@ namespace DxfViewer.Wpf
         void ApplyVisibility()
         {
             SceneRoot.Children.Clear();
+            _hlVisuals.Clear();
             var order = _rules.Categories.Select((c, i) => (c, i)).ToDictionary(x => x.c.Id, x => (x.c.Alpha < 0.99 ? 1000 : 0) + x.i);
             foreach (var kv in _parts.OrderBy(k => order.TryGetValue(k.Key.cat, out var o) ? o : 0))
-                if (!_hiddenFloors.Contains(kv.Key.floor) && !_hiddenCats.Contains(kv.Key.cat)) SceneRoot.Children.Add(kv.Value);
+            {
+                if (_hiddenFloors.Contains(kv.Key.floor)) continue;
+                if (kv.Key.cat == _hlCat) continue; // 강조 대상은 맨 뒤에 따로 (숨김 상태여도 표시)
+                if (!_hiddenCats.Contains(kv.Key.cat)) SceneRoot.Children.Add(kv.Value);
+            }
+            foreach (var kv in _parts.Where(k => k.Key.cat == _hlCat && !_hiddenFloors.Contains(k.Key.floor)))
+            {
+                var orig = (Model3D)kv.Value.Content;
+                var hl = MakeHighlightModel(orig);
+                var v = new ModelVisual3D { Content = _hlOn ? hl : orig };
+                _hlVisuals.Add((v, orig, hl));
+                SceneRoot.Children.Add(v);
+            }
             foreach (var kv in _labels)
                 if (!_hiddenFloors.Contains(kv.Key) && !_hiddenCats.Contains("Label")) SceneRoot.Children.Add(kv.Value);
+        }
+
+        /// <summary>카테고리 강조 시작 (null 이면 종료). 0.4초 간격으로 노란색 ↔ 원래 색 점멸</summary>
+        void HighlightCategory(string id)
+        {
+            if (_hlCat == id) return;
+            _hlCat = id;
+            _hlOn = true;
+            if (id == null) _hlTimer?.Stop();
+            else
+            {
+                if (_hlTimer == null)
+                {
+                    _hlTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+                    _hlTimer.Tick += (s, e) =>
+                    {
+                        _hlOn = !_hlOn;
+                        foreach (var h in _hlVisuals) h.v.Content = _hlOn ? h.hl : h.orig;
+                    };
+                }
+                _hlTimer.Start();
+            }
+            ApplyVisibility();
+        }
+
+        // 같은 메시에 강조 재질만 바꾼 모델
+        static Model3D MakeHighlightModel(Model3D orig)
+        {
+            if (!(orig is GeometryModel3D gm)) return orig;
+            var m = new GeometryModel3D(gm.Geometry, HighlightMaterial) { BackMaterial = HighlightMaterial };
+            m.Freeze();
+            return m;
+        }
+
+        static Material MakeHighlightMaterial()
+        {
+            var mg = new MaterialGroup();
+            mg.Children.Add(new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(255, 235, 59))));
+            mg.Children.Add(new EmissiveMaterial(new SolidColorBrush(Color.FromRgb(255, 160, 0)))); // 어두운 면도 밝게
+            mg.Freeze();
+            return mg;
         }
 
         void BuildViewToggles()
@@ -377,9 +440,9 @@ namespace DxfViewer.Wpf
             if (_model == null) return;
             if (_exportDlg != null) { _exportDlg.Activate(); return; }
             // 모달리스 창: 연 채로 3D 화면을 돌려 보며 체크 가능. 체크는 왼쪽 패널과 양방향 연동
-            _exportDlg = new LayoutExportDialog(_model, _rules, _path, _hiddenFloors, _hiddenCats, SetFloorVisible, SetCategoryVisible) { Owner = this };
+            _exportDlg = new LayoutExportDialog(_model, _rules, _path, _hiddenFloors, _hiddenCats, SetFloorVisible, SetCategoryVisible, HighlightCategory) { Owner = this };
             _exportDlg.Exported += msg => SetStatus(msg);
-            _exportDlg.Closed += (s, a) => _exportDlg = null;
+            _exportDlg.Closed += (s, a) => { _exportDlg = null; HighlightCategory(null); };
             _exportDlg.Show();
         }
 

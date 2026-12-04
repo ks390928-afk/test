@@ -31,6 +31,7 @@ namespace DxfViewer.Wpf
 
         readonly Action<int, bool> _onFloor;       // 층 체크 변경 → 메인 화면 표시
         readonly Action<string, bool> _onCategory; // 요소 체크 변경 → 메인 화면 표시
+        readonly Action<string> _onHighlight;      // 종류 콤보를 연 카테고리 → 메인 화면에서 점멸 (null = 해제)
 
         /// <summary>저장 완료 (결과 문구)</summary>
         public event Action<string> Exported;
@@ -40,10 +41,10 @@ namespace DxfViewer.Wpf
         /// <param name="onFloor">층 체크 변경 시 호출 (메인 화면 표시 연동)</param>
         /// <param name="onCategory">요소 체크 변경 시 호출</param>
         public LayoutExportDialog(SceneModel model, RuleSet rules, string drawingPath, ICollection<int> hiddenFloors, ICollection<string> hiddenCats,
-                                  Action<int, bool> onFloor = null, Action<string, bool> onCategory = null)
+                                  Action<int, bool> onFloor = null, Action<string, bool> onCategory = null, Action<string> onHighlight = null)
         {
             InitializeComponent();
-            _onFloor = onFloor; _onCategory = onCategory;
+            _onFloor = onFloor; _onCategory = onCategory; _onHighlight = onHighlight;
             _model = model; _rules = rules; _drawingPath = drawingPath;
             _hiddenFloors = hiddenFloors ?? new HashSet<int>();
             _hiddenCats = hiddenCats ?? new HashSet<string>();
@@ -117,6 +118,10 @@ namespace DxfViewer.Wpf
                 string id = c.Id;
                 check.Checked += (s, e) => _onCategory?.Invoke(id, true);
                 check.Unchecked += (s, e) => _onCategory?.Invoke(id, false);
+                // 콤보를 연 동안: 이 행을 노란 배경으로, 3D 화면에서는 해당 요소를 점멸
+                var normalBg = row.Background;
+                combo.DropDownOpened += (s, e) => { row.Background = new SolidColorBrush(Color.FromRgb(255, 241, 118)); _onHighlight?.Invoke(id); };
+                combo.DropDownClosed += (s, e) => { row.Background = normalBg; _onHighlight?.Invoke(null); };
             }
             Color_TextChanged(null, null);
         }
