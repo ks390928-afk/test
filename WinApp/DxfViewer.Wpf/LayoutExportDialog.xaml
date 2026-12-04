@@ -76,7 +76,7 @@
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
                     <Button Content="모두 선택" Padding="8,2" Margin="0,0,6,0" Click="CheckAll_Click"/>
                     <Button Content="모두 해제" Padding="8,2" Click="UncheckAll_Click"/>
-                    <TextBlock Text="  FLOOR · DOOR · CONVEYOR 이외는 기본 WALL" Foreground="#777" VerticalAlignment="Center"/>
+                    <TextBlock Text="  설비 관련은 MACHINE, 그 밖은 기본 WALL" Foreground="#777" VerticalAlignment="Center"/>
                 </StackPanel>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel x:Name="CategoryPanel"/>

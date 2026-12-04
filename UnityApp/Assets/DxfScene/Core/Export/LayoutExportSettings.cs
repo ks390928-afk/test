@@ -118,9 +118,17 @@ namespace DxfScene.Core.Export
             return l.Count == 3 ? new LayoutColor(l[0], l[1], l[2]) : def;
         }
 
-        /// <summary>사용자 설정 파일용 JSON</summary>
-        public string ToJson()
+        /// <summary>
+        /// 사용자 설정 파일용 JSON.
+        /// baseline (규칙 파일 기본값) 을 주면 종류/체크는 기본값과 다른 것만 저장 → 규칙 파일 변경이 반영됨
+        /// </summary>
+        public string ToJson(LayoutExportSettings baseline = null)
         {
+            // 기본값과 같은 항목은 저장하지 않음
+            var types = Types.Where(kv => baseline == null || BaseType(baseline, kv.Key) != kv.Value)
+                             .ToDictionary(kv => kv.Key, kv => kv.Value);
+            var enabled = Enabled.Where(kv => baseline == null || BaseEnabled(baseline, kv.Key) != kv.Value)
+                                 .ToDictionary(kv => kv.Key, kv => kv.Value);
             string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
             string C(LayoutColor c) => $"[{N(c.R)}, {N(c.G)}, {N(c.B)}]";
             var sb = new StringBuilder();
@@ -132,18 +140,20 @@ namespace DxfScene.Core.Export
             sb.Append($"  \"wallColor\": {C(WallColor)},\n");
             sb.Append($"  \"machineModel\": {LayoutJson.Quote(MachineModel)},\n");
             sb.Append($"  \"doorModel\": {LayoutJson.Quote(DoorModel)},\n");
-            sb.Append($"  \"defaultType\": \"{LayoutTypes.ToName(DefaultType)}\",\n");
             sb.Append("  \"types\": {");
-            sb.Append(string.Join(",", Types.OrderBy(k => k.Key, StringComparer.Ordinal)
+            sb.Append(string.Join(",", types.OrderBy(k => k.Key, StringComparer.Ordinal)
                 .Select(kv => $"\n    {LayoutJson.Quote(kv.Key)}: \"{LayoutTypes.ToName(kv.Value)}\"")));
-            sb.Append(Types.Count > 0 ? "\n  },\n" : "},\n");
+            sb.Append(types.Count > 0 ? "\n  },\n" : "},\n");
             sb.Append("  \"enabled\": {");
-            sb.Append(string.Join(",", Enabled.OrderBy(k => k.Key, StringComparer.Ordinal)
+            sb.Append(string.Join(",", enabled.OrderBy(k => k.Key, StringComparer.Ordinal)
                 .Select(kv => $"\n    {LayoutJson.Quote(kv.Key)}: {(kv.Value ? "true" : "false")}")));
-            sb.Append(Enabled.Count > 0 ? "\n  }\n" : "}\n");
+            sb.Append(enabled.Count > 0 ? "\n  }\n" : "}\n");
             sb.Append("}\n");
             return sb.ToString();
         }
+
+        static LayoutType BaseType(LayoutExportSettings b, string id) => b.Types.TryGetValue(id, out var t) ? t : b.DefaultType;
+        static bool BaseEnabled(LayoutExportSettings b, string id) => !b.Enabled.TryGetValue(id, out var e) || e;
 
         public static LayoutExportSettings FromJson(LayoutExportSettings baseSettings, string json)
         {

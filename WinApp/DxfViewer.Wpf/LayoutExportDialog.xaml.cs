@@ -139,7 +139,7 @@ namespace DxfViewer.Wpf
 
             // 설정은 다음 번을 위해 저장
             _settings = s;
-            try { ExportSettingsStore.Save(s); } catch { /* 설정 저장 실패는 무시 */ }
+            try { ExportSettingsStore.Save(s, _rules); } catch { /* 설정 저장 실패는 무시 */ }
 
             var dlg = new SaveFileDialog
             {
@@ -227,10 +227,11 @@ namespace DxfViewer.Wpf
             return s;
         }
 
-        public static void Save(LayoutExportSettings s)
+        /// <summary>규칙 파일 기본값과 다른 종류/체크만 저장</summary>
+        public static void Save(LayoutExportSettings s, RuleSet rules)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
-            File.WriteAllText(FilePath, s.ToJson(), new UTF8Encoding(false));
+            File.WriteAllText(FilePath, s.ToJson(LayoutExportSettings.FromRules(rules)), new UTF8Encoding(false));
         }
     }
 }

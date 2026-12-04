@@ -53,9 +53,9 @@
 
 - **층**: 출력할 층을 체크.
 - **요소**: 인식된 카테고리별로 출력 여부를 체크하고 종류 (FLOOR / WALL / DOOR / CONVEYOR / MACHINE) 를 선택.
-  기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, **그 밖은 모두 WALL** 입니다. 도로·주차장·구역·수목·미분류 블록은 처음에 체크 해제되어 있습니다.
+  기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 설비 관련 (설비·랙·차량) → MACHINE, **그 밖은 모두 WALL** 입니다. 도로·주차장·구역·수목·미분류 블록은 처음에 체크 해제되어 있습니다.
 - **출력 설정**: FLOOR 높이, WALL 높이·두께, FLOOR/WALL 색 (R,G,B 0~1), DOOR/MACHINE 모델명.
-- 설정은 `%AppData%\DxfViewer\LayoutExportSettings.json` 에 저장되어 다음에도 사용됩니다. "기본값으로" 는 `DxfRules.json` 의 `layoutExport` 값으로 되돌립니다.
+- 설정은 `%AppData%\DxfViewer\LayoutExportSettings.json` 에 저장되어 다음에도 사용됩니다 (종류·체크는 규칙 파일 기본값과 다른 것만 저장). "기본값으로" 는 `DxfRules.json` 의 `layoutExport` 값으로 되돌립니다.
 - 파일 이름 기본값: `<도면명>_YYMMDDhhmmss_Layout.json`
 
 출력 형식 (Dxf2Json `frontend/src/layoutExport.ts` 와 동일):
@@ -81,7 +81,8 @@
   "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
   "machineModel": "M/01/5AM_0", "doorModel": "A/03/ACC600000",
   "defaultType": "WALL",                       // 지정 없는 카테고리
-  "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE" },
+  "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
+             "Equipment": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE" },
   "disabled": [ "Road", "Parking", "Zone", "Tree", "Unknown" ]   // 처음에 체크 해제
 }
 ```

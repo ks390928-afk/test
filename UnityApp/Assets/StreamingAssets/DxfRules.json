@@ -25,13 +25,15 @@
   },
   // Layout JSON 출력 (Dxf2Json 형식) 기본 설정. 화면의 [Layout JSON 내보내기] 설정에서 변경 가능
   //  types: 카테고리 Id → 종류 (FLOOR / WALL / DOOR / CONVEYOR / MACHINE / NONE), 지정 없으면 defaultType
+  //         설비 관련 (설비·랙·차량) 은 MACHINE
   //  disabled: 처음에 체크를 해제해 둘 카테고리
   "layoutExport": {
     "floorHeight": 8, "wallHeight": 3, "wallThickness": 0.1,
     "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
     "machineModel": "M/01/5AM_0", "doorModel": "A/03/ACC600000",
     "defaultType": "WALL",
-    "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE" },
+    "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
+               "Equipment": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE" },
     "disabled": [ "Road", "Parking", "Zone", "Tree", "Unknown" ]
   },
   "categories": [
