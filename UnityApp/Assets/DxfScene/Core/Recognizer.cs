@@ -209,9 +209,14 @@ namespace DxfScene.Core
                                 foreach (int i in l) if (b.Contains(textPts[i]) && PolygonUtil.PointInPolygon(poly, textPts[i])) n++;
                     return n;
                 }
-                // 큰 도형 (100㎡ 이상) 인데 30m 안에 벽이 거의 없으면 건물 밖의 외형·주차장·도면 틀로 보고 제외
-                bool Isolated(List<Vec2> poly) =>
-                    Math.Abs(PolygonUtil.SignedArea(poly)) >= 100 && walls.Count(Bounds2.Of(poly).Center, 30, 5) < 5;
+                // 큰 도형 (100㎡ 이상) 인데 30m 안에 (그 도형 밖의, 길이 3m 이상) 벽이 거의 없으면 건물 밖의 외형·주차장·도면 틀로 보고 제외
+                //  도형 안의 상세선으로 만든 추정 벽 (나중에 지워짐) 과 짧은 벽 조각은 세지 않음
+                bool Isolated(List<Vec2> poly)
+                {
+                    if (Math.Abs(PolygonUtil.SignedArea(poly)) < 100) return false;
+                    var pb = Bounds2.Of(poly).Expand(0.5);
+                    return walls.Count(pb.Center, 30, 5, b => !pb.Contains(b.Center) && Math.Max(b.Width, b.Height) >= 3) < 5;
+                }
                 bool Skip(Vec2 c, List<Vec2> poly) =>
                     found.Any(c, 0, null) || existing.Any(c, 0, null) || IsRoom(poly, walls) || TextsIn(poly) >= 6 || Isolated(poly);
 
@@ -316,7 +321,7 @@ namespace DxfScene.Core
             }
 
             /// <summary>점에서 margin 안에 범위가 걸치는 물체 수 (limit 에 이르면 중단)</summary>
-            public int Count(Vec2 p, double margin, int limit)
+            public int Count(Vec2 p, double margin, int limit, Func<Bounds2, bool> filter = null)
             {
                 var seen = new HashSet<int>();
                 int n = 0;
@@ -326,7 +331,7 @@ namespace DxfScene.Core
                     {
                         if (!_g.TryGetValue(x * 1000003L + y, out var l)) continue;
                         foreach (int id in l)
-                            if (seen.Add(id) && _items[id].b.Intersects(q) && ++n >= limit) return n;
+                            if (seen.Add(id) && _items[id].b.Intersects(q) && (filter == null || filter(_items[id].b)) && ++n >= limit) return n;
                     }
                 return n;
             }
