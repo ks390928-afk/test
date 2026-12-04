@@ -73,6 +73,8 @@ namespace DxfViewer.Wpf
             MachineSizeBox.Text = Num(s.MachineModelSize);
             BoxModelBox.Text = s.BoxModel;
             BoxSizeBox.Text = string.Join(", ", s.BoxModelSize.Select(Num));
+            DisplayColorCheck.IsChecked = s.UseDisplayColor;
+            DisplayColor_Changed(null, null);
 
             // 장면에 있는 카테고리만 (문자 라벨은 형태가 없어 제외)
             CategoryPanel.Children.Clear();
@@ -130,6 +132,7 @@ namespace DxfViewer.Wpf
             var bv = new double[3];
             if (bs.Length != 3 || !Enumerable.Range(0, 3).All(i => TryPositive(bs[i], out bv[i]))) { error = "BOX 모델 크기는 0보다 큰 숫자 3개 (X,Y,Z) 로 입력하세요"; return null; }
             s.BoxModelSize = bv;
+            s.UseDisplayColor = DisplayColorCheck.IsChecked == true;
             foreach (var kv in _catRows)
             {
                 s.Enabled[kv.Key] = kv.Value.check.IsChecked == true;
@@ -185,6 +188,15 @@ namespace DxfViewer.Wpf
 
         void CheckAll_Click(object sender, RoutedEventArgs e) { foreach (var r in _catRows.Values) r.check.IsChecked = true; }
         void UncheckAll_Click(object sender, RoutedEventArgs e) { foreach (var r in _catRows.Values) r.check.IsChecked = false; }
+
+        // 표시 색 사용 시 고정 색 입력은 비활성
+        void DisplayColor_Changed(object sender, RoutedEventArgs e)
+        {
+            if (FloorColorBox == null || WallColorBox == null) return;
+            bool fixedColor = DisplayColorCheck.IsChecked != true;
+            FloorColorBox.IsEnabled = fixedColor;
+            WallColorBox.IsEnabled = fixedColor;
+        }
 
         // 색 견본 갱신
         void Color_TextChanged(object sender, TextChangedEventArgs e)

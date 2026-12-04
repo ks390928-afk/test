@@ -49,7 +49,7 @@ namespace DxfScene.Core.Export
     {
         public const double ThinWallMax = 0.6; // 이 두께 이하의 벽 도형은 중심선 1개로 출력 (m)
 
-        class FloorInfo { public int SceneFloor, Number; public Bounds2 Rect; }
+        class FloorInfo { public int SceneFloor, Number; public Bounds2 Rect; public Category Cat; }
 
         /// <param name="floors">출력할 층 (장면 층 번호). null 이면 전체</param>
         public static LayoutDocument Build(SceneModel model, string projectName, LayoutExportSettings s, DateTime savedAt, ICollection<int> floors = null)
@@ -71,7 +71,7 @@ namespace DxfScene.Core.Export
                 {
                     var b = Bounds2.Empty;
                     foreach (var o in g) b.Add(BoundsOf(o));
-                    return new FloorInfo { SceneFloor = g.Key, Number = i + 1, Rect = b };
+                    return new FloorInfo { SceneFloor = g.Key, Number = i + 1, Rect = b, Cat = g.First().Cat };
                 }).Where(f => f.Rect.Valid).ToList();
             for (int i = 0; i < floorInfos.Count; i++) floorInfos[i].Number = i + 1;
             var floorByScene = floorInfos.ToDictionary(f => f.SceneFloor);
@@ -92,31 +92,36 @@ namespace DxfScene.Core.Export
                 {
                     Type = 91, Id = NextId(91), Group = 4, Name = $"FLR_{f.Number:00}", Floor = f.Number,
                     Pz = (f.Number - 1) * s.FloorHeight, Qx = f.Rect.Width, Qy = f.Rect.Height,
-                    Cr = s.FloorColor.R, Cg = s.FloorColor.G, Cb = s.FloorColor.B,
                 });
+                var fc = s.UseDisplayColor ? HexColor(f.Cat.Color) : s.FloorColor;
+                var fe = doc.Elements[doc.Elements.Count - 1];
+                fe.Cr = fc.R; fe.Cg = fc.G; fe.Cb = fc.B;
             }
 
-            // ---- WALL: 층별로 닫힌 외곽 → 연결된 중심선 순 ----
-            var wallFloors = new List<int>();
-            var closedByFloor = new Dictionary<int, List<List<Vec2>>>();
-            var linesByFloor = new Dictionary<int, List<(Vec2, Vec2)>>();
+            // ---- WALL: (층, 색) 별로 닫힌 외곽 → 연결된 중심선 순 ----
+            //  표시 색 사용 시 카테고리 (벽 / 자동 추정 벽 / 창 …) 마다 따로 연결
+            var wallGroups = new List<(int no, LayoutColor col)>();
+            var closedBy = new Dictionary<(int, LayoutColor), List<List<Vec2>>>();
+            var linesBy = new Dictionary<(int, LayoutColor), List<(Vec2, Vec2)>>();
             foreach (var o in objs.Where(o => T(o) == LayoutType.Wall))
             {
-                int no = FloorNo(o);
-                if (!closedByFloor.ContainsKey(no))
+                var key = (FloorNo(o), s.UseDisplayColor ? HexColor(o.Cat.Color) : s.WallColor);
+                if (!closedBy.ContainsKey(key))
                 {
-                    wallFloors.Add(no);
-                    closedByFloor[no] = new List<List<Vec2>>();
-                    linesByFloor[no] = new List<(Vec2, Vec2)>();
+                    wallGroups.Add(key);
+                    closedBy[key] = new List<List<Vec2>>();
+                    linesBy[key] = new List<(Vec2, Vec2)>();
                 }
                 WallGeometry(o, out var closed, out var line);
-                if (closed != null) closedByFloor[no].Add(closed);
-                else if (line.HasValue) linesByFloor[no].Add(line.Value);
+                if (closed != null) closedBy[key].Add(closed);
+                else if (line.HasValue) linesBy[key].Add(line.Value);
             }
-            foreach (int no in wallFloors)
+            foreach (var key in wallGroups)
             {
+                int no = key.no;
+                var wc = key.col;
                 var c = FloorCenter(no);
-                foreach (var path in closedByFloor[no].Concat(WallLayout.MergeConnected(linesByFloor[no])))
+                foreach (var path in closedBy[key].Concat(WallLayout.MergeConnected(linesBy[key])))
                 {
                     var rel = path.Select(p => p - c).ToList();
                     var e = Add(new LayoutElement
@@ -124,7 +129,7 @@ namespace DxfScene.Core.Export
                         Type = 43, Id = NextId(43), Group = 2, Name = "WALL", Floor = no,
                         Px = rel[0].X, Py = rel[0].Y, Qx = rel[1].X, Qy = rel[1].Y,
                         Mx = s.WallThickness, My = s.WallHeight, Mz = 0,
-                        Cr = s.WallColor.R, Cg = s.WallColor.G, Cb = s.WallColor.B,
+                        Cr = wc.R, Cg = wc.G, Cb = wc.B,
                     });
                     SetExtraPoints(e, rel);
                 }

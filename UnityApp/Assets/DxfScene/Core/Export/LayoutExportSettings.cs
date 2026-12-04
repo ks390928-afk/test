@@ -61,13 +61,14 @@ namespace DxfScene.Core.Export
         public string DoorModel = "A/03/ACC600000";
         public double MachineModelSize = 2.8;                  // MACHINE 모델 원래 크기 (Qx/Qy = 크기 / 이 값)
         public string BoxModel = "W/01/Box____00_0";
-        public double[] BoxModelSize = { 1, 0.36, 1 };          // BOX 모델 원래 크기 X,Y,Z (Q = 크기 / 이 값)
+        public double[] BoxModelSize = { 1, 1, 0.36 };          // BOX 모델 원래 크기 X, Y(평면), Z(높이) (Q = 크기 / 이 값)
+        public bool UseDisplayColor = true;                     // FLOOR/WALL 색에 3D 표시 색 사용 (false 면 FloorColor/WallColor)
         public LayoutType DefaultType = LayoutType.Wall;       // 지정 없는 카테고리의 종류
         public Dictionary<string, LayoutType> Types = new Dictionary<string, LayoutType>();  // 카테고리 Id → 종류
         public Dictionary<string, bool> Enabled = new Dictionary<string, bool>();           // 카테고리 Id → 출력 여부
 
         /// <summary>사용자 설정 파일 버전 (종류 기본값이 바뀌면 올림)</summary>
-        public const int FileVersion = 3;
+        public const int FileVersion = 4;
 
         public LayoutType TypeOf(Category c)
         {
@@ -111,6 +112,7 @@ namespace DxfScene.Core.Export
             DoorModel = d.GetStr("doorModel", DoorModel);
             MachineModelSize = d.GetNum("machineModelSize", MachineModelSize);
             BoxModel = d.GetStr("boxModel", BoxModel);
+            UseDisplayColor = d.GetBool("useDisplayColor", UseDisplayColor);
             var bs = d.GetNumList("boxModelSize");
             if (bs.Count == 3 && bs.TrueForAll(v => v > 0)) BoxModelSize = bs.ToArray();
             DefaultType = LayoutTypes.Parse(d.GetStr("defaultType", null), DefaultType);
@@ -150,6 +152,7 @@ namespace DxfScene.Core.Export
             Put(b != null && b.FloorHeight != FloorHeight, "floorHeight", N(FloorHeight));
             Put(b != null && b.WallHeight != WallHeight, "wallHeight", N(WallHeight));
             Put(b != null && b.WallThickness != WallThickness, "wallThickness", N(WallThickness));
+            Put(b != null && b.UseDisplayColor != UseDisplayColor, "useDisplayColor", UseDisplayColor ? "true" : "false");
             Put(b != null && !b.FloorColor.Equals(FloorColor), "floorColor", C(FloorColor));
             Put(b != null && !b.WallColor.Equals(WallColor), "wallColor", C(WallColor));
             Put(b != null && b.MachineModel != MachineModel, "machineModel", LayoutJson.Quote(MachineModel));
@@ -179,9 +182,11 @@ namespace DxfScene.Core.Export
         {
             var s = baseSettings.Clone();
             var d = MiniJson.Parse(json) as Dictionary<string, object>;
-            // 이전 버전 파일은 모든 값을 저장했으므로, 기본값이 바뀐 항목 (종류/체크/BOX 모델) 은 무시
-            if (d != null && d.GetNum("version", 1) < FileVersion)
-                foreach (var k in new[] { "types", "enabled", "boxModel", "boxModelSize" }) d.Remove(k);
+            // 이전 버전 파일에서 기본값이 바뀐 항목은 무시
+            double ver = d.GetNum("version", 1);
+            if (d != null && ver < 3)
+                foreach (var k in new[] { "types", "enabled", "boxModel" }) d.Remove(k);
+            if (d != null && ver < 4) d.Remove("boxModelSize"); // (1, 0.36, 1) → (1, 1, 0.36) 축 순서 수정
             s.Apply(d);
             return s;
         }

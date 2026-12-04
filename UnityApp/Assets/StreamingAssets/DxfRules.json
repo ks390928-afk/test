@@ -32,7 +32,8 @@
     "floorHeight": 8, "wallHeight": 3, "wallThickness": 0.1,
     "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
     "machineModel": "M/01/5AM_0", "machineModelSize": 2.8, "doorModel": "A/03/ACC600000",
-    "boxModel": "W/01/Box____00_0", "boxModelSize": [ 1, 0.36, 1 ],
+    "boxModel": "W/01/Box____00_0", "boxModelSize": [ 1, 1, 0.36 ],  // X, Y(평면), Z(높이)
+    "useDisplayColor": true,  // FLOOR/WALL 색 = 3D 표시 색 (false 면 floorColor / wallColor)
     "defaultType": "BOX",
     "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
                "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "WALL",
