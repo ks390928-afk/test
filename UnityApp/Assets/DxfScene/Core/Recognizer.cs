@@ -227,7 +227,7 @@ namespace DxfScene.Core
                 {
                     if (g.Segs.Count < _rules.ShapeEquipMinSegs) continue;
                     var r0 = g.Rect;
-                    if (r0.Depth < minS || r0.Width > maxS) continue;
+                    if (r0.Depth < minS || r0.Width > maxS || r0.Width > r0.Depth * 8) continue; // 가늘고 긴 것 (배관·선) 제외
                     double wallLen = g.Segs.Where(k => wallUsed.Contains(clIdx[k])).Sum(k => (cl[k].b - cl[k].a).Length);
                     if (wallLen > g.Length * 0.5) continue;
                     var r = new OrientedRect { Center = S(r0.Center), Width = r0.Width * 0.001, Depth = r0.Depth * 0.001, Rotation = r0.Rotation };
@@ -484,6 +484,7 @@ namespace DxfScene.Core
             {
                 var r0 = g.Rect;
                 if (g.Segs.Count < 3 || r0.Depth < 200 || r0.Width > 20000) continue; // 너무 큰 덩어리는 여러 물체가 이어진 것
+                if (r0.Width > r0.Depth * 8) continue; // 배관·선 같은 가늘고 긴 것
                 var r = new OrientedRect { Center = S(r0.Center), Width = r0.Width * 0.001, Depth = r0.Depth * 0.001, Rotation = r0.Rotation };
                 var c = r.Center;
                 if (keep.Any(k => (k.b.Contains(c) && PolygonUtil.PointInPolygon(k.p, c)) || InRect(r, k.b.Center, 0))) continue;
