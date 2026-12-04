@@ -22,6 +22,9 @@ namespace DxfScene.Core
 
         public Recognizer(FlatDrawing d, RuleSet rules, SceneModel model) { _d = d; _rules = rules; _model = model; }
 
+        /// <summary>판별 과정 기록 (CLI 디버그용, 보통 null)</summary>
+        public static Action<string> Trace;
+
         /// <summary>한 영역을 한 층으로 변환</summary>
         public void BuildFloor(Region region, int floor, double elevation, Vec2 originMm)
         {
@@ -209,25 +212,61 @@ namespace DxfScene.Core
                                 foreach (int i in l) if (b.Contains(textPts[i]) && PolygonUtil.PointInPolygon(poly, textPts[i])) n++;
                     return n;
                 }
-                // 큰 도형 (100㎡ 이상) 인데 30m 안에 (그 도형 밖의, 길이 3m 이상) 벽이 거의 없으면 건물 밖의 외형·주차장·도면 틀로 보고 제외
-                //  도형 안의 상세선으로 만든 추정 벽 (나중에 지워짐) 과 짧은 벽 조각은 세지 않음
+                // 후보를 먼저 모은다 (고립 판정에서 서로 겹친 큰 후보끼리 안쪽 선을 '주위 벽'으로 세지 않도록)
+                // 5-1 후보) 닫힌 도형 (다른 도형 안에 든 것 제외). 해치·원 제외 (원은 축 번호·수목 등의 기호인 경우가 많음)
+                var cand = Enumerable.Range(0, loose.Count).Where(i => loose[i].Type != "HATCH" && loose[i].Type != "CIRCLE");
+                var tiles = new List<int>();
+                var closed = new List<List<Vec2>>();
+                foreach (int i in ShapeDetector.OuterClosed(loose, cand, minS, maxS, tiles))
+                {
+                    var poly = PolygonUtil.Clean(loose[i].Pts.Select(S).ToList(), 0.005);
+                    if (poly.Count >= 3) closed.Add(poly);
+                }
+                // 5-2 후보) 서로 이어진 선 덩어리 (벽으로 쓰인 선이 절반 이상이면 벽 무리로 보고 제외)
+                var cl = new List<(Vec2 a, Vec2 b)>();
+                var clIdx = new List<int>();
+                for (int i = 0; i < segs.Count; i++)
+                {
+                    if (exclude.Contains(i) || (segs[i].B - segs[i].A).Length > maxS) continue;
+                    cl.Add((segs[i].A, segs[i].B)); clIdx.Add(i);
+                }
+                var clusters = new List<OrientedRect>();
+                foreach (var g in ShapeDetector.LineClusters(cl))
+                {
+                    if (g.Segs.Count < _rules.ShapeEquipMinSegs) continue;
+                    var r0 = g.Rect;
+                    if (r0.Depth < minS || r0.Width > maxS || r0.Width > r0.Depth * 8) continue; // 가늘고 긴 것 (배관·선) 제외
+                    double wallLen = g.Segs.Where(k => wallUsed.Contains(clIdx[k])).Sum(k => (cl[k].b - cl[k].a).Length);
+                    if (wallLen > g.Length * 0.5) continue;
+                    clusters.Add(new OrientedRect { Center = S(r0.Center), Width = r0.Width * 0.001, Depth = r0.Depth * 0.001, Rotation = r0.Rotation });
+                }
+
+                // 큰 도형 (100㎡ 이상) 인데 30m 안에 (그 도형 밖의, 길이 1m 이상) 벽이 5개 미만이면 건물 밖의 외형·주차장·도면 틀로 보고 제외
+                //  도형 안의 추정 벽과, 이 도형과 일부만 겹치는 다른 큰 후보 안의 추정 벽은 나중에 지워지므로 세지 않음
+                const double BigArea = 100;
+                var big = new List<Bounds2>();
+                foreach (var poly in closed.Concat(clusters.Select(r => r.Corners().ToList())))
+                    if (Math.Abs(PolygonUtil.SignedArea(poly)) >= BigArea && !IsRoom(poly, walls) && TextsIn(poly) < 6) big.Add(Bounds2.Of(poly));
+                var autoWall = _rules.Find("WallAuto");
                 bool Isolated(List<Vec2> poly)
                 {
-                    if (Math.Abs(PolygonUtil.SignedArea(poly)) < 100) return false;
+                    double ar = Math.Abs(PolygonUtil.SignedArea(poly));
+                    if (ar < BigArea) return false;
                     var pb = Bounds2.Of(poly).Expand(0.5);
-                    return walls.Count(pb.Center, 30, 5, b => !pb.Contains(b.Center) && Math.Max(b.Width, b.Height) >= 3) < 5;
+                    var ov = big.Where(o => o.Intersects(pb) && !o.Expand(1.0).Contains(pb)).Select(o => o.Expand(0.5)).ToList();
+                    bool Counts(Bounds2 b, Category c) =>
+                        Math.Max(b.Width, b.Height) >= 1 && !pb.Contains(b.Center) && (c != autoWall || !ov.Any(o => o.Contains(b.Center)));
+                    int n = walls.Count(pb.Center, 30, 5, Counts);
+                    Trace?.Invoke($"isolated? c=({pb.Center.X:F1},{pb.Center.Y:F1}) {pb.Width - 1:F1}x{pb.Height - 1:F1} {ar:F0}m2 overlapBig={ov.Count} " +
+                                  $"walls30={walls.Count(pb.Center, 30, int.MaxValue)} counted={walls.Count(pb.Center, 30, int.MaxValue, Counts)} → {(n < 5 ? "제외" : "유지")}");
+                    return n < 5;
                 }
                 bool Skip(Vec2 c, List<Vec2> poly) =>
                     found.Any(c, 0, null) || existing.Any(c, 0, null) || IsRoom(poly, walls) || TextsIn(poly) >= 6 || Isolated(poly);
 
-                // 5-1) 닫힌 도형 (다른 도형 안에 든 것 제외)
-                // 해치·원 제외 (원은 축 번호·수목 등의 기호인 경우가 많음)
-                var cand = Enumerable.Range(0, loose.Count).Where(i => loose[i].Type != "HATCH" && loose[i].Type != "CIRCLE");
-                var tiles = new List<int>();
-                foreach (int i in ShapeDetector.OuterClosed(loose, cand, minS, maxS, tiles))
+                // 5-1) 닫힌 도형
+                foreach (var poly in closed)
                 {
-                    var poly = PolygonUtil.Clean(loose[i].Pts.Select(S).ToList(), 0.005);
-                    if (poly.Count < 3) continue;
                     var b = Bounds2.Of(poly);
                     if (Skip(b.Center, poly)) continue;
                     double h = eq.UseSizeText ? HeightFromTexts(texts, poly, b, S) ?? eq.Height : eq.Height;
@@ -242,22 +281,9 @@ namespace DxfScene.Core
                     pattern.Add(Bounds2.Of(tp), tp, null, null);
                 }
 
-                // 5-2) 서로 이어진 선 덩어리 (벽으로 쓰인 선이 절반 이상이면 벽 무리로 보고 제외)
-                var cl = new List<(Vec2 a, Vec2 b)>();
-                var clIdx = new List<int>();
-                for (int i = 0; i < segs.Count; i++)
+                // 5-2) 선 덩어리
+                foreach (var r in clusters)
                 {
-                    if (exclude.Contains(i) || (segs[i].B - segs[i].A).Length > maxS) continue;
-                    cl.Add((segs[i].A, segs[i].B)); clIdx.Add(i);
-                }
-                foreach (var g in ShapeDetector.LineClusters(cl))
-                {
-                    if (g.Segs.Count < _rules.ShapeEquipMinSegs) continue;
-                    var r0 = g.Rect;
-                    if (r0.Depth < minS || r0.Width > maxS || r0.Width > r0.Depth * 8) continue; // 가늘고 긴 것 (배관·선) 제외
-                    double wallLen = g.Segs.Where(k => wallUsed.Contains(clIdx[k])).Sum(k => (cl[k].b - cl[k].a).Length);
-                    if (wallLen > g.Length * 0.5) continue;
-                    var r = new OrientedRect { Center = S(r0.Center), Width = r0.Width * 0.001, Depth = r0.Depth * 0.001, Rotation = r0.Rotation };
                     var poly = r.Corners().ToList();
                     if (Skip(r.Center, poly)) continue;
                     double h = eq.UseSizeText ? HeightFromTexts(texts, poly, r.Bounds, S) ?? eq.Height : eq.Height;
@@ -321,7 +347,7 @@ namespace DxfScene.Core
             }
 
             /// <summary>점에서 margin 안에 범위가 걸치는 물체 수 (limit 에 이르면 중단)</summary>
-            public int Count(Vec2 p, double margin, int limit, Func<Bounds2, bool> filter = null)
+            public int Count(Vec2 p, double margin, int limit, Func<Bounds2, Category, bool> filter = null)
             {
                 var seen = new HashSet<int>();
                 int n = 0;
@@ -331,7 +357,7 @@ namespace DxfScene.Core
                     {
                         if (!_g.TryGetValue(x * 1000003L + y, out var l)) continue;
                         foreach (int id in l)
-                            if (seen.Add(id) && _items[id].b.Intersects(q) && (filter == null || filter(_items[id].b)) && ++n >= limit) return n;
+                            if (seen.Add(id) && _items[id].b.Intersects(q) && (filter == null || filter(_items[id].b, _items[id].cat)) && ++n >= limit) return n;
                     }
                 return n;
             }
