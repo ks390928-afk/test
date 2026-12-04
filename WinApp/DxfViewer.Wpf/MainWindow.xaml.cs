@@ -35,6 +35,9 @@ namespace DxfViewer.Wpf
         readonly Dictionary<int, BillboardTextGroupVisual3D> _labels = new Dictionary<int, BillboardTextGroupVisual3D>();
         readonly HashSet<int> _hiddenFloors = new HashSet<int>();
         readonly HashSet<string> _hiddenCats = new HashSet<string>();
+        readonly Dictionary<int, CheckBox> _floorToggle = new Dictionary<int, CheckBox>();     // 왼쪽 패널 층 체크
+        readonly Dictionary<string, CheckBox> _catToggle = new Dictionary<string, CheckBox>(); // 왼쪽 패널 요소 체크
+        LayoutExportDialog _exportDlg; // 열려 있는 내보내기 창 (체크 연동)
 
         // 개요도 좌표 변환용
         Bounds2 _ovBounds;
@@ -294,6 +297,7 @@ namespace DxfViewer.Wpf
 
         void ClearScene()
         {
+            _exportDlg?.Close(); // 장면이 바뀌면 내보내기 창도 닫음
             SceneRoot.Children.Clear();
             _parts.Clear(); _labels.Clear(); _hiddenFloors.Clear(); _hiddenCats.Clear();
         }
@@ -327,13 +331,15 @@ namespace DxfViewer.Wpf
         void BuildViewToggles()
         {
             FloorToggles.Children.Clear();
+            _floorToggle.Clear(); _catToggle.Clear();
             foreach (var f in _model.Floors)
             {
                 var cb = new CheckBox { Content = $"{FloorName(f.Floor)}  (영역 #{f.Region.Index})", IsChecked = true, Margin = new Thickness(0, 1, 0, 1) };
                 int fl = f.Floor;
-                cb.Checked += (s, e) => { _hiddenFloors.Remove(fl); ApplyVisibility(); };
-                cb.Unchecked += (s, e) => { _hiddenFloors.Add(fl); ApplyVisibility(); };
+                cb.Checked += (s, e) => { _hiddenFloors.Remove(fl); ApplyVisibility(); _exportDlg?.SyncFloor(fl, true); };
+                cb.Unchecked += (s, e) => { _hiddenFloors.Add(fl); ApplyVisibility(); _exportDlg?.SyncFloor(fl, false); };
                 FloorToggles.Children.Add(cb);
+                _floorToggle[fl] = cb;
             }
             CategoryToggles.Children.Clear();
             var counts = _model.CountByCategory();
@@ -344,9 +350,10 @@ namespace DxfViewer.Wpf
                 row.Children.Add(new Rectangle { Width = 12, Height = 12, Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c.Color)), Margin = new Thickness(0, 0, 6, 0) });
                 var cb = new CheckBox { Content = $"{c.Name} ({n})", IsChecked = !_hiddenCats.Contains(c.Id) };
                 string id = c.Id;
-                cb.Checked += (s, e) => { _hiddenCats.Remove(id); ApplyVisibility(); };
-                cb.Unchecked += (s, e) => { _hiddenCats.Add(id); ApplyVisibility(); };
+                cb.Checked += (s, e) => { _hiddenCats.Remove(id); ApplyVisibility(); _exportDlg?.SyncCategory(id, true); };
+                cb.Unchecked += (s, e) => { _hiddenCats.Add(id); ApplyVisibility(); _exportDlg?.SyncCategory(id, false); };
                 row.Children.Add(cb);
+                _catToggle[id] = cb;
                 CategoryToggles.Children.Add(row);
             }
         }
@@ -368,8 +375,28 @@ namespace DxfViewer.Wpf
         void Export_Click(object sender, RoutedEventArgs e)
         {
             if (_model == null) return;
-            var dlg = new LayoutExportDialog(_model, _rules, _path, _hiddenFloors, _hiddenCats) { Owner = this };
-            if (dlg.ShowDialog() == true) SetStatus(dlg.ResultMessage);
+            if (_exportDlg != null) { _exportDlg.Activate(); return; }
+            // 모달리스 창: 연 채로 3D 화면을 돌려 보며 체크 가능. 체크는 왼쪽 패널과 양방향 연동
+            _exportDlg = new LayoutExportDialog(_model, _rules, _path, _hiddenFloors, _hiddenCats, SetFloorVisible, SetCategoryVisible) { Owner = this };
+            _exportDlg.Exported += msg => SetStatus(msg);
+            _exportDlg.Closed += (s, a) => _exportDlg = null;
+            _exportDlg.Show();
+        }
+
+        /// <summary>층 표시 ON/OFF (내보내기 창에서 호출) → 왼쪽 패널 체크도 변경</summary>
+        void SetFloorVisible(int fl, bool on)
+        {
+            if (_floorToggle.TryGetValue(fl, out var cb)) { cb.IsChecked = on; return; } // 체크 이벤트에서 표시 갱신
+            if (on) _hiddenFloors.Remove(fl); else _hiddenFloors.Add(fl);
+            ApplyVisibility();
+        }
+
+        /// <summary>요소 표시 ON/OFF (내보내기 창에서 호출) → 왼쪽 패널 체크도 변경</summary>
+        void SetCategoryVisible(string id, bool on)
+        {
+            if (_catToggle.TryGetValue(id, out var cb)) { cb.IsChecked = on; return; }
+            if (on) _hiddenCats.Remove(id); else _hiddenCats.Add(id);
+            ApplyVisibility();
         }
 
         void Reselect_Click(object sender, RoutedEventArgs e)

@@ -29,14 +29,21 @@ namespace DxfViewer.Wpf
         readonly Dictionary<int, CheckBox> _floorChecks = new Dictionary<int, CheckBox>();
         readonly Dictionary<string, (CheckBox check, ComboBox type)> _catRows = new Dictionary<string, (CheckBox, ComboBox)>();
 
-        /// <summary>저장 후 결과 문구 (메인 화면 상태 표시용)</summary>
-        public string ResultMessage { get; private set; }
+        readonly Action<int, bool> _onFloor;       // 층 체크 변경 → 메인 화면 표시
+        readonly Action<string, bool> _onCategory; // 요소 체크 변경 → 메인 화면 표시
+
+        /// <summary>저장 완료 (결과 문구)</summary>
+        public event Action<string> Exported;
 
         /// <param name="hiddenFloors">메인 화면에서 체크 해제된 층 (처음 체크 상태에 반영)</param>
         /// <param name="hiddenCats">메인 화면에서 체크 해제된 카테고리</param>
-        public LayoutExportDialog(SceneModel model, RuleSet rules, string drawingPath, ICollection<int> hiddenFloors, ICollection<string> hiddenCats)
+        /// <param name="onFloor">층 체크 변경 시 호출 (메인 화면 표시 연동)</param>
+        /// <param name="onCategory">요소 체크 변경 시 호출</param>
+        public LayoutExportDialog(SceneModel model, RuleSet rules, string drawingPath, ICollection<int> hiddenFloors, ICollection<string> hiddenCats,
+                                  Action<int, bool> onFloor = null, Action<string, bool> onCategory = null)
         {
             InitializeComponent();
+            _onFloor = onFloor; _onCategory = onCategory;
             _model = model; _rules = rules; _drawingPath = drawingPath;
             _hiddenFloors = hiddenFloors ?? new HashSet<int>();
             _hiddenCats = hiddenCats ?? new HashSet<string>();
@@ -56,6 +63,9 @@ namespace DxfViewer.Wpf
             {
                 var cb = new CheckBox { Content = $"{FloorName(f.Floor)} (영역 #{f.Region.Index})", IsChecked = !_hiddenFloors.Contains(f.Floor), Margin = new Thickness(0, 2, 16, 2) };
                 _floorChecks[f.Floor] = cb;
+                int fl = f.Floor;
+                cb.Checked += (s, e) => _onFloor?.Invoke(fl, true);
+                cb.Unchecked += (s, e) => _onFloor?.Invoke(fl, false);
                 FloorPanel.Children.Add(cb);
             }
         }
@@ -104,6 +114,9 @@ namespace DxfViewer.Wpf
                 row.Children.Add(check);
                 CategoryPanel.Children.Add(row);
                 _catRows[c.Id] = (check, combo);
+                string id = c.Id;
+                check.Checked += (s, e) => _onCategory?.Invoke(id, true);
+                check.Unchecked += (s, e) => _onCategory?.Invoke(id, false);
             }
             Color_TextChanged(null, null);
         }
@@ -174,8 +187,8 @@ namespace DxfViewer.Wpf
             }
             catch (Exception ex) { MessageText.Text = "저장 실패: " + ex.Message; return; }
 
-            ResultMessage = $"저장: {Path.GetFileName(dlg.FileName)}  ({Summary(counts)})";
-            DialogResult = true;
+            Exported?.Invoke($"저장: {Path.GetFileName(dlg.FileName)}  ({Summary(counts)})");
+            Close();
         }
 
         void Reset_Click(object sender, RoutedEventArgs e)
@@ -184,6 +197,20 @@ namespace DxfViewer.Wpf
             ShowSettings();
             foreach (var kv in _floorChecks) kv.Value.IsChecked = !_hiddenFloors.Contains(kv.Key);
             MessageText.Text = "";
+        }
+
+        void Cancel_Click(object sender, RoutedEventArgs e) => Close();
+
+        /// <summary>메인 화면에서 층 체크가 바뀜 → 이 창의 체크에 반영 (같은 값이면 이벤트 없음)</summary>
+        public void SyncFloor(int floor, bool on)
+        {
+            if (_floorChecks.TryGetValue(floor, out var cb)) cb.IsChecked = on;
+        }
+
+        /// <summary>메인 화면에서 요소 체크가 바뀜 → 이 창의 체크에 반영</summary>
+        public void SyncCategory(string id, bool on)
+        {
+            if (_catRows.TryGetValue(id, out var r)) r.check.IsChecked = on;
         }
 
         void CheckAll_Click(object sender, RoutedEventArgs e) { foreach (var r in _catRows.Values) r.check.IsChecked = true; }
