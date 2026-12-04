@@ -1,0 +1,87 @@
+<Window x:Class="DxfViewer.Wpf.LayoutExportDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Layout JSON 내보내기" Width="640" Height="760" MinWidth="520" MinHeight="560"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <DockPanel Margin="12">
+        <!-- 설명 -->
+        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,8"
+                   Text="출력할 요소를 체크하고 종류를 고르세요. 형식은 Dxf2Json 의 Layout.json 과 같습니다 (좌표 m, 각 FLOOR 중심 기준). FLOOR 가 1개 이상 필요합니다."/>
+
+        <!-- 아래 버튼 -->
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button DockPanel.Dock="Left" Content="기본값으로" Width="90" Click="Reset_Click"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="내보내기…" Width="100" Height="30" Margin="0,0,8,0" IsDefault="True" FontWeight="Bold" Click="Export_Click"/>
+                <Button Content="취소" Width="80" IsCancel="True"/>
+            </StackPanel>
+            <TextBlock x:Name="MessageText" Foreground="#C62828" TextWrapping="Wrap" VerticalAlignment="Center" Margin="8,0"/>
+        </DockPanel>
+
+        <!-- 출력 설정 -->
+        <GroupBox DockPanel.Dock="Bottom" Header="출력 설정" Margin="0,8,0,0" Padding="6">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.Resources>
+                    <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="0,3,6,3"/></Style>
+                    <Style TargetType="TextBox"><Setter Property="Margin" Value="0,3"/></Style>
+                </Grid.Resources>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="FLOOR 높이 (m)" ToolTip="Type 91 Pz = (FLOOR 번호 - 1) × 높이"/>
+                <TextBox Grid.Row="0" Grid.Column="1" x:Name="FloorHeightBox"/>
+                <TextBlock Grid.Row="0" Grid.Column="3" Text="FLOOR 색 (R,G,B)" ToolTip="0~1"/>
+                <DockPanel Grid.Row="0" Grid.Column="4">
+                    <Border x:Name="FloorSwatch" DockPanel.Dock="Right" Width="20" Height="18" Margin="4,0,0,0" BorderBrush="Gray" BorderThickness="1"/>
+                    <TextBox x:Name="FloorColorBox" TextChanged="Color_TextChanged"/>
+                </DockPanel>
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="WALL 높이 (m)" ToolTip="Type 43 My"/>
+                <TextBox Grid.Row="1" Grid.Column="1" x:Name="WallHeightBox"/>
+                <TextBlock Grid.Row="1" Grid.Column="3" Text="WALL 색 (R,G,B)" ToolTip="0~1"/>
+                <DockPanel Grid.Row="1" Grid.Column="4">
+                    <Border x:Name="WallSwatch" DockPanel.Dock="Right" Width="20" Height="18" Margin="4,0,0,0" BorderBrush="Gray" BorderThickness="1"/>
+                    <TextBox x:Name="WallColorBox" TextChanged="Color_TextChanged"/>
+                </DockPanel>
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="WALL 두께 (m)" ToolTip="Type 43 Mx"/>
+                <TextBox Grid.Row="2" Grid.Column="1" x:Name="WallThicknessBox"/>
+                <TextBlock Grid.Row="2" Grid.Column="3" Text="DOOR 모델" ToolTip="DOOR (Type 22) 의 Name"/>
+                <TextBox Grid.Row="2" Grid.Column="4" x:Name="DoorModelBox"/>
+
+                <TextBlock Grid.Row="3" Grid.Column="3" Text="MACHINE 모델" ToolTip="MACHINE (Type 22) 의 Name"/>
+                <TextBox Grid.Row="3" Grid.Column="4" x:Name="MachineModelBox"/>
+            </Grid>
+        </GroupBox>
+
+        <!-- 층 -->
+        <GroupBox DockPanel.Dock="Top" Header="층" Padding="6">
+            <WrapPanel x:Name="FloorPanel"/>
+        </GroupBox>
+
+        <!-- 요소 (카테고리별 체크 + 종류) -->
+        <GroupBox Header="요소" Margin="0,8,0,0" Padding="6">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                    <Button Content="모두 선택" Padding="8,2" Margin="0,0,6,0" Click="CheckAll_Click"/>
+                    <Button Content="모두 해제" Padding="8,2" Click="UncheckAll_Click"/>
+                    <TextBlock Text="  FLOOR · DOOR · CONVEYOR 이외는 기본 WALL" Foreground="#777" VerticalAlignment="Center"/>
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="CategoryPanel"/>
+                </ScrollViewer>
+            </DockPanel>
+        </GroupBox>
+    </DockPanel>
+</Window>

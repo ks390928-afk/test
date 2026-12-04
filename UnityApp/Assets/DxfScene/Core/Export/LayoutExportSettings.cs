@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+
+namespace DxfScene.Core.Export
+{
+    /// <summary>
+    /// Layout JSON 의 요소 종류.
+    /// 새 종류(PILLAR, 크레인, 문자 …)는 여기에 추가하고 LayoutExporter 에 출력 처리를 추가한다.
+    /// </summary>
+    public enum LayoutType
+    {
+        None,      // 출력 안 함
+        Floor,     // Type 91
+        Wall,      // Type 43
+        Door,      // Type 22 (문 모델)
+        Conveyor,  // Type 12 (+ 층별 Type 82)
+        Machine,   // Type 22 (장비 모델)
+    }
+
+    public static class LayoutTypes
+    {
+        /// <summary>설정 화면에서 고를 수 있는 종류 (None 제외)</summary>
+        public static readonly LayoutType[] Selectable = { LayoutType.Floor, LayoutType.Wall, LayoutType.Door, LayoutType.Conveyor, LayoutType.Machine };
+
+        public static string ToName(LayoutType t) => t.ToString().ToUpperInvariant();
+
+        public static LayoutType Parse(string s, LayoutType def)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return def;
+            s = s.Trim().ToUpperInvariant();
+            if (s == "CONVEYER") return LayoutType.Conveyor; // 철자 차이 허용
+            foreach (LayoutType t in Enum.GetValues(typeof(LayoutType)))
+                if (ToName(t) == s) return t;
+            return def;
+        }
+    }
+
+    /// <summary>RGB (0~1)</summary>
+    public struct LayoutColor
+    {
+        public double R, G, B;
+        public LayoutColor(double r, double g, double b) { R = r; G = g; B = b; }
+    }
+
+    /// <summary>
+    /// Layout JSON 출력 설정. 기본값은 Dxf2Json 과 같다.
+    /// 적용 순서: 코드 기본값 → DxfRules.json 의 "layoutExport" → 사용자 설정 파일
+    /// </summary>
+    public class LayoutExportSettings
+    {
+        public double FloorHeight = 8.0;       // Type 91 Pz = (층 번호 - 1) × 높이
+        public double WallHeight = 3.0;        // Type 43 My
+        public double WallThickness = 0.1;     // Type 43 Mx
+        public LayoutColor FloorColor = new LayoutColor(0.71, 0.81, 0.48);
+        public LayoutColor WallColor = new LayoutColor(0.91, 0.51, 0.10);
+        public string MachineModel = "M/01/5AM_0";
+        public string DoorModel = "A/03/ACC600000";
+        public LayoutType DefaultType = LayoutType.Wall;       // 지정 없는 카테고리의 종류
+        public Dictionary<string, LayoutType> Types = new Dictionary<string, LayoutType>();  // 카테고리 Id → 종류
+        public Dictionary<string, bool> Enabled = new Dictionary<string, bool>();           // 카테고리 Id → 출력 여부
+
+        public LayoutType TypeOf(Category c)
+        {
+            if (c == null) return LayoutType.None;
+            return Types.TryGetValue(c.Id, out var t) ? t : DefaultType;
+        }
+
+        public bool IsEnabled(Category c)
+        {
+            if (c == null || TypeOf(c) == LayoutType.None) return false;
+            return !Enabled.TryGetValue(c.Id, out var e) || e;
+        }
+
+        public LayoutExportSettings Clone()
+        {
+            var s = (LayoutExportSettings)MemberwiseClone();
+            s.Types = new Dictionary<string, LayoutType>(Types);
+            s.Enabled = new Dictionary<string, bool>(Enabled);
+            return s;
+        }
+
+        /// <summary>규칙 파일의 layoutExport 섹션으로 기본값 생성</summary>
+        public static LayoutExportSettings FromRules(RuleSet rules)
+        {
+            var s = new LayoutExportSettings();
+            if (rules?.LayoutExport != null) s.Apply(rules.LayoutExport);
+            return s;
+        }
+
+        /// <summary>JSON 객체 값으로 덮어쓰기 (없는 항목은 유지)</summary>
+        public void Apply(Dictionary<string, object> d)
+        {
+            if (d == null) return;
+            FloorHeight = d.GetNum("floorHeight", FloorHeight);
+            WallHeight = d.GetNum("wallHeight", WallHeight);
+            WallThickness = d.GetNum("wallThickness", WallThickness);
+            FloorColor = Color(d, "floorColor", FloorColor);
+            WallColor = Color(d, "wallColor", WallColor);
+            MachineModel = d.GetStr("machineModel", MachineModel);
+            DoorModel = d.GetStr("doorModel", DoorModel);
+            DefaultType = LayoutTypes.Parse(d.GetStr("defaultType", null), DefaultType);
+            // "types": { "Slab": "FLOOR", ... }
+            if (d.TryGetValue("types", out var to) && to is Dictionary<string, object> td)
+                foreach (var kv in td) Types[kv.Key] = LayoutTypes.Parse(kv.Value as string, DefaultType);
+            // "disabled": [ "Road", ... ] → 기본 체크 해제
+            foreach (var id in d.GetStrList("disabled")) Enabled[id] = false;
+            // "enabled": { "Wall": true, ... } (사용자 설정 저장용)
+            if (d.TryGetValue("enabled", out var eo) && eo is Dictionary<string, object> ed)
+                foreach (var kv in ed) if (kv.Value is bool b) Enabled[kv.Key] = b;
+        }
+
+        static LayoutColor Color(Dictionary<string, object> d, string k, LayoutColor def)
+        {
+            var l = d.GetNumList(k);
+            return l.Count == 3 ? new LayoutColor(l[0], l[1], l[2]) : def;
+        }
+
+        /// <summary>사용자 설정 파일용 JSON</summary>
+        public string ToJson()
+        {
+            string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
+            string C(LayoutColor c) => $"[{N(c.R)}, {N(c.G)}, {N(c.B)}]";
+            var sb = new StringBuilder();
+            sb.Append("{\n");
+            sb.Append($"  \"floorHeight\": {N(FloorHeight)},\n");
+            sb.Append($"  \"wallHeight\": {N(WallHeight)},\n");
+            sb.Append($"  \"wallThickness\": {N(WallThickness)},\n");
+            sb.Append($"  \"floorColor\": {C(FloorColor)},\n");
+            sb.Append($"  \"wallColor\": {C(WallColor)},\n");
+            sb.Append($"  \"machineModel\": {LayoutJson.Quote(MachineModel)},\n");
+            sb.Append($"  \"doorModel\": {LayoutJson.Quote(DoorModel)},\n");
+            sb.Append($"  \"defaultType\": \"{LayoutTypes.ToName(DefaultType)}\",\n");
+            sb.Append("  \"types\": {");
+            sb.Append(string.Join(",", Types.OrderBy(k => k.Key, StringComparer.Ordinal)
+                .Select(kv => $"\n    {LayoutJson.Quote(kv.Key)}: \"{LayoutTypes.ToName(kv.Value)}\"")));
+            sb.Append(Types.Count > 0 ? "\n  },\n" : "},\n");
+            sb.Append("  \"enabled\": {");
+            sb.Append(string.Join(",", Enabled.OrderBy(k => k.Key, StringComparer.Ordinal)
+                .Select(kv => $"\n    {LayoutJson.Quote(kv.Key)}: {(kv.Value ? "true" : "false")}")));
+            sb.Append(Enabled.Count > 0 ? "\n  }\n" : "}\n");
+            sb.Append("}\n");
+            return sb.ToString();
+        }
+
+        public static LayoutExportSettings FromJson(LayoutExportSettings baseSettings, string json)
+        {
+            var s = baseSettings.Clone();
+            s.Apply(MiniJson.Parse(json) as Dictionary<string, object>);
+            return s;
+        }
+    }
+}

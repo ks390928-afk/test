@@ -19,7 +19,7 @@ namespace DxfScene.EditorTools
             if (PlayerSettings.GetApiCompatibilityLevel(target) != ApiCompatibilityLevel.NET_Unity_4_8)
             {
                 PlayerSettings.SetApiCompatibilityLevel(target, ApiCompatibilityLevel.NET_Unity_4_8);
-                Debug.Log("[DxfScene] API 互換レベルを .NET Framework に設定しました");
+                Debug.Log("[DxfScene] API 호환 수준을 .NET Framework 로 설정했습니다");
             }
             if (PlayerSettings.productName != "DxfViewer")
             {

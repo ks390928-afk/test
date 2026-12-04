@@ -58,7 +58,7 @@ namespace DxfViewer.Wpf
         // ------------------------------------------------------------
         void Open_Click(object sender, RoutedEventArgs e)
         {
-            var dlg = new OpenFileDialog { Filter = "CAD 図面 (*.dxf;*.dwg)|*.dxf;*.dwg|すべて (*.*)|*.*" };
+            var dlg = new OpenFileDialog { Filter = "CAD 도면 (*.dxf;*.dwg)|*.dxf;*.dwg|모든 파일 (*.*)|*.*" };
             if (dlg.ShowDialog(this) == true) StartLoad(dlg.FileName);
         }
 
@@ -84,7 +84,7 @@ namespace DxfViewer.Wpf
             {
                 _rules = RuleSet.LoadFile(System.IO.Path.Combine(AppContext.BaseDirectory, "DxfRules.json"));
             }
-            catch (Exception ex) { ErrorText.Text = "ルールファイルの読込に失敗: " + ex.Message; return; }
+            catch (Exception ex) { ErrorText.Text = "규칙 파일 읽기 실패: " + ex.Message; return; }
 
             ClearScene();
             ShowMode("busy");
@@ -95,17 +95,17 @@ namespace DxfViewer.Wpf
             }
             catch (Exception ex)
             {
-                ErrorText.Text = "読込エラー: " + ex.Message;
+                ErrorText.Text = "읽기 오류: " + ex.Message;
                 ShowMode("start");
                 return;
             }
             _builder = b;
-            SetStatus($"領域 {b.Regions.Count} 個を検出 (図形 {b.Drawing.EntityCount:N0} 個)");
-            if (b.Regions.Count == 0) { ErrorText.Text = "図形が見つかりませんでした"; ShowMode("start"); return; }
+            SetStatus($"영역 {b.Regions.Count}개 검출 (도형 {b.Drawing.EntityCount:N0}개)");
+            if (b.Regions.Count == 0) { ErrorText.Text = "도형을 찾을 수 없습니다"; ShowMode("start"); return; }
 
             BuildSetupUi();
             DrawOverview();
-            // 迷う所がなければ (領域1つで階も分かる) すぐに生成
+            // 고를 것이 없으면 (영역 1개 + 층도 인식) 바로 생성
             if (b.Regions.Count == 1 && b.Regions[0].Floor.HasValue) await DoBuild();
             else ShowMode("setup");
         }
@@ -119,8 +119,8 @@ namespace DxfViewer.Wpf
             ViewPanel.Visibility = mode == "view" ? Visibility.Visible : Visibility.Collapsed;
             OverviewHost.Visibility = mode == "setup" ? Visibility.Visible : Visibility.Collapsed;
             HintText.Visibility = mode == "start" ? Visibility.Visible : Visibility.Collapsed;
-            if (mode == "busy") { HintText.Text = "処理中…"; HintText.Visibility = Visibility.Visible; }
-            else HintText.Text = "DXF / DWG ファイルを開くか、ここにドラッグ＆ドロップしてください";
+            if (mode == "busy") { HintText.Text = "처리 중…"; HintText.Visibility = Visibility.Visible; }
+            else HintText.Text = "DXF / DWG 파일을 열거나 여기로 끌어다 놓으세요";
         }
 
         // ------------------------------------------------------------
@@ -135,18 +135,18 @@ namespace DxfViewer.Wpf
                 var box = new Border { BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1), Padding = new Thickness(6), Margin = new Thickness(0, 3, 0, 3), Background = Brushes.White };
                 var sp = new StackPanel();
                 var inc = new CheckBox { Content = $"#{r.Index}", IsChecked = r.Include, FontWeight = FontWeights.Bold };
-                string det = r.Floor.HasValue && r.FloorLabel != null ? $"階: 「{Short(r.FloorLabel)}」" : r.AltLabel != null ? "" : "階: 自動認識できず";
-                if (r.AltLabel != null) det += $"  案: 「{Short(r.AltLabel)}」";
+                string det = r.Floor.HasValue && r.FloorLabel != null ? $"층: “{Short(r.FloorLabel)}”" : r.AltLabel != null ? "" : "층: 자동 인식 실패";
+                if (r.AltLabel != null) det += $"  안: “{Short(r.AltLabel)}”";
                 var head = new DockPanel();
                 head.Children.Add(inc);
                 head.Children.Add(new TextBlock { Text = "  " + det, Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap });
                 sp.Children.Add(head);
 
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
-                row.Children.Add(new TextBlock { Text = "階", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+                row.Children.Add(new TextBlock { Text = "층", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
                 var fb = new TextBox { Width = 50, Text = r.Floor.HasValue ? FloorName(r.Floor.Value) : "" };
                 row.Children.Add(fb);
-                row.Children.Add(new TextBlock { Text = "  ずれ補正 X", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+                row.Children.Add(new TextBlock { Text = "  위치 보정 X", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
                 var ox = new TextBox { Width = 45, Text = "0" };
                 row.Children.Add(ox);
                 row.Children.Add(new TextBlock { Text = " Y", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
@@ -182,13 +182,13 @@ namespace DxfViewer.Wpf
             AltList.Children.Clear();
             foreach (var kv in cands.Where(k => k.Value.Count > 1))
             {
-                AltList.Children.Add(new TextBlock { Text = $"{FloorName(kv.Key)} の案を選択", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 6, 0, 2) });
+                AltList.Children.Add(new TextBlock { Text = $"{FloorName(kv.Key)} 안 선택", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 6, 0, 2) });
                 foreach (var r in kv.Value)
                 {
                     var rb = new RadioButton
                     {
                         GroupName = "alt" + kv.Key,
-                        Content = r.AltLabel != null ? $"#{r.Index} 「{Short(r.AltLabel)}」" : $"#{r.Index}",
+                        Content = r.AltLabel != null ? $"#{r.Index} “{Short(r.AltLabel)}”" : $"#{r.Index}",
                         IsChecked = _chosen[kv.Key] == r,
                         Margin = new Thickness(8, 1, 0, 1),
                     };
@@ -199,7 +199,7 @@ namespace DxfViewer.Wpf
             }
 
             var need = _builder.NeedFloorInput();
-            SetupWarning.Text = need.Count > 0 ? $"階が未入力の領域があります: {string.Join(", ", need.Select(r => "#" + r.Index))}" : "";
+            SetupWarning.Text = need.Count > 0 ? $"층이 입력되지 않은 영역이 있습니다: {string.Join(", ", need.Select(r => "#" + r.Index))}" : "";
             BuildButton.IsEnabled = need.Count == 0 && _chosen.Count > 0;
             DrawOverviewFrames();
         }
@@ -277,13 +277,13 @@ namespace DxfViewer.Wpf
                 await Task.Run(() =>
                 {
                     _model = _builder.Build(sel, s => SetStatus(s));
-                    SetStatus("メッシュ作成中…");
+                    SetStatus("메시 생성 중…");
                     models = WpfSceneBuilder.BuildModels(_model);
                 });
             }
             catch (Exception ex)
             {
-                ErrorText.Text = "生成エラー: " + ex.Message;
+                ErrorText.Text = "생성 오류: " + ex.Message;
                 ShowMode("setup");
                 return;
             }
@@ -329,7 +329,7 @@ namespace DxfViewer.Wpf
             FloorToggles.Children.Clear();
             foreach (var f in _model.Floors)
             {
-                var cb = new CheckBox { Content = $"{FloorName(f.Floor)}  (領域 #{f.Region.Index})", IsChecked = true, Margin = new Thickness(0, 1, 0, 1) };
+                var cb = new CheckBox { Content = $"{FloorName(f.Floor)}  (영역 #{f.Region.Index})", IsChecked = true, Margin = new Thickness(0, 1, 0, 1) };
                 int fl = f.Floor;
                 cb.Checked += (s, e) => { _hiddenFloors.Remove(fl); ApplyVisibility(); };
                 cb.Unchecked += (s, e) => { _hiddenFloors.Add(fl); ApplyVisibility(); };
@@ -363,6 +363,14 @@ namespace DxfViewer.Wpf
         }
 
         void ZoomAll_Click(object sender, RoutedEventArgs e) => ZoomAll();
+
+        // Layout JSON 내보내기 (Dxf2Json 형식)
+        void Export_Click(object sender, RoutedEventArgs e)
+        {
+            if (_model == null) return;
+            var dlg = new LayoutExportDialog(_model, _rules, _path) { Owner = this };
+            if (dlg.ShowDialog() == true) SetStatus(dlg.ResultMessage);
+        }
 
         void Reselect_Click(object sender, RoutedEventArgs e)
         {

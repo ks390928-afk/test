@@ -44,7 +44,7 @@ namespace DxfScene.Runtime
 
         const int OFN_FILEMUSTEXIST = 0x00001000, OFN_PATHMUSTEXIST = 0x00000800, OFN_NOCHANGEDIR = 0x00000008, OFN_EXPLORER = 0x00080000;
 
-        public static string OpenCadFile(string title = "DXF / DWG ファイルを開く")
+        public static string OpenCadFile(string title = "DXF / DWG 파일 열기")
         {
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             const int max = 4096;
@@ -56,7 +56,7 @@ namespace DxfScene.Runtime
                 {
                     lStructSize = Marshal.SizeOf(typeof(OpenFileName)),
                     hwndOwner = GetActiveWindow(),
-                    lpstrFilter = "CAD 図面 (*.dxf;*.dwg)\0*.dxf;*.dwg\0DXF (*.dxf)\0*.dxf\0DWG (*.dwg)\0*.dwg\0すべて (*.*)\0*.*\0\0",
+                    lpstrFilter = "CAD 도면 (*.dxf;*.dwg)\0*.dxf;*.dwg\0DXF (*.dxf)\0*.dxf\0DWG (*.dwg)\0*.dwg\0모든 파일 (*.*)\0*.*\0\0",
                     nFilterIndex = 1,
                     lpstrFile = buf,
                     nMaxFile = max,

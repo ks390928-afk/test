@@ -1,0 +1,360 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+
+namespace DxfScene.Core.Export
+{
+    /// <summary>Layout JSON 의 요소 하나 (Dxf2Json 과 같은 항목). null 항목은 출력하지 않음</summary>
+    public class LayoutElement
+    {
+        public int No, Type, Id;
+        public string Name = "", SubName = "";
+        public int Floor;
+        public int Layer = -1;
+        public int Group;
+        public double Px, Py, Pz, Qx, Qy, Qz;
+        public double? Mx = 0, My = 0, Mz = 0;
+        public double Rz;
+        public double Cr, Cg, Cb;
+        public double Ix, Iy, Iz;
+        public double Ox, Oy, Oz;
+        // 종류에 따라 추가되는 항목
+        public double? Rx, Ry, Wx, Wy, Wz;
+        public string Points;
+    }
+
+    /// <summary>Layout JSON 문서</summary>
+    public class LayoutDocument
+    {
+        public string Project;
+        public string LayoutEditorVersion = "WebDxf v0.00";
+        public int JsonVersion = 2;
+        public DateTime SaveDateTime;
+        public List<LayoutElement> Elements = new List<LayoutElement>();
+
+        /// <summary>종류별 개수 (Type 번호 → 개수)</summary>
+        public Dictionary<int, int> CountByType() =>
+            Elements.Where(e => e.Type != 0).GroupBy(e => e.Type).ToDictionary(g => g.Key, g => g.Count());
+    }
+
+    /// <summary>
+    /// 인식 결과(SceneModel) → Layout JSON.
+    /// 형식은 Dxf2Json (frontend/src/layoutExport.ts buildLayoutJson) 과 동일:
+    ///  [0] 헤더 → FLOOR(91) → WALL(43) → MACHINE(22) → CONVEYOR(82/12) → DOOR(22)
+    ///  좌표는 m, 소속 FLOOR 중심을 (0,0) 으로 한 상대 좌표
+    /// </summary>
+    public static class LayoutExporter
+    {
+        public const double ThinWallMax = 0.6; // 이 두께 이하의 벽 도형은 중심선 1개로 출력 (m)
+
+        class FloorInfo { public int SceneFloor, Number; public Bounds2 Rect; }
+
+        /// <param name="floors">출력할 층 (장면 층 번호). null 이면 전체</param>
+        public static LayoutDocument Build(SceneModel model, string projectName, LayoutExportSettings s, DateTime savedAt, ICollection<int> floors = null)
+        {
+            var doc = new LayoutDocument { Project = projectName, SaveDateTime = savedAt };
+            var typeIds = new Dictionary<int, int>();
+            int NextId(int type) { typeIds.TryGetValue(type, out int n); typeIds[type] = ++n; return n; }
+            LayoutElement Add(LayoutElement e) { e.No = doc.Elements.Count; doc.Elements.Add(e); return e; }
+
+            // 출력 대상
+            var objs = model.Objects.Where(o => o.Cat != null && o.Kind != ObjKind.Label &&
+                                                (floors == null || floors.Contains(o.Floor)) &&
+                                                s.IsEnabled(o.Cat)).ToList();
+            LayoutType T(SceneObject o) => s.TypeOf(o.Cat);
+
+            // ---- FLOOR: 장면 층마다 FLOOR 종류 물체의 외접 사각형 (아래층부터 1, 2, …) ----
+            var floorInfos = objs.Where(o => T(o) == LayoutType.Floor).GroupBy(o => o.Floor).OrderBy(g => g.Key)
+                .Select((g, i) =>
+                {
+                    var b = Bounds2.Empty;
+                    foreach (var o in g) b.Add(BoundsOf(o));
+                    return new FloorInfo { SceneFloor = g.Key, Number = i + 1, Rect = b };
+                }).Where(f => f.Rect.Valid).ToList();
+            for (int i = 0; i < floorInfos.Count; i++) floorInfos[i].Number = i + 1;
+            var floorByScene = floorInfos.ToDictionary(f => f.SceneFloor);
+            int FloorNo(SceneObject o) => floorByScene.TryGetValue(o.Floor, out var f) ? f.Number : 0;
+            Vec2 FloorCenter(int no) => no > 0 ? floorInfos[no - 1].Rect.Center : new Vec2(0, 0);
+
+            // [0] 헤더
+            Add(new LayoutElement
+            {
+                Type = 0, Id = 0, Name = projectName, Floor = floorInfos.Count,
+                Mx = floorInfos.Count > 0 ? floorInfos.Max(f => f.Rect.Width) : 0,
+                My = floorInfos.Count > 0 ? floorInfos.Max(f => f.Rect.Height) : 0,
+            });
+
+            foreach (var f in floorInfos)
+            {
+                Add(new LayoutElement
+                {
+                    Type = 91, Id = NextId(91), Group = 4, Name = $"FLR_{f.Number:00}", Floor = f.Number,
+                    Pz = (f.Number - 1) * s.FloorHeight, Qx = f.Rect.Width, Qy = f.Rect.Height,
+                    Cr = s.FloorColor.R, Cg = s.FloorColor.G, Cb = s.FloorColor.B,
+                });
+            }
+
+            // ---- WALL: 층별로 닫힌 외곽 → 연결된 중심선 순 ----
+            var wallFloors = new List<int>();
+            var closedByFloor = new Dictionary<int, List<List<Vec2>>>();
+            var linesByFloor = new Dictionary<int, List<(Vec2, Vec2)>>();
+            foreach (var o in objs.Where(o => T(o) == LayoutType.Wall))
+            {
+                int no = FloorNo(o);
+                if (!closedByFloor.ContainsKey(no))
+                {
+                    wallFloors.Add(no);
+                    closedByFloor[no] = new List<List<Vec2>>();
+                    linesByFloor[no] = new List<(Vec2, Vec2)>();
+                }
+                WallGeometry(o, out var closed, out var line);
+                if (closed != null) closedByFloor[no].Add(closed);
+                else if (line.HasValue) linesByFloor[no].Add(line.Value);
+            }
+            foreach (int no in wallFloors)
+            {
+                var c = FloorCenter(no);
+                foreach (var path in closedByFloor[no].Concat(WallLayout.MergeConnected(linesByFloor[no])))
+                {
+                    var rel = path.Select(p => p - c).ToList();
+                    var e = Add(new LayoutElement
+                    {
+                        Type = 43, Id = NextId(43), Group = 2, Name = "WALL", Floor = no,
+                        Px = rel[0].X, Py = rel[0].Y, Qx = rel[1].X, Qy = rel[1].Y,
+                        Mx = s.WallThickness, My = s.WallHeight, Mz = 0,
+                        Cr = s.WallColor.R, Cg = s.WallColor.G, Cb = s.WallColor.B,
+                    });
+                    SetExtraPoints(e, rel);
+                }
+            }
+
+            // ---- MACHINE: 외접 사각형 중심 / 크기 ----
+            foreach (var o in objs.Where(o => T(o) == LayoutType.Machine))
+            {
+                var b = BoundsOf(o);
+                if (!b.Valid) continue;
+                int no = FloorNo(o);
+                var p = b.Center - FloorCenter(no);
+                Add(new LayoutElement
+                {
+                    Type = 22, Id = NextId(22), Name = (s.MachineModel ?? "").Trim(), Floor = no,
+                    Px = p.X, Py = p.Y, Qx = b.Width / 2.8, Qy = b.Height / 2.8, Qz = 1,
+                    Mx = b.Width, My = b.Height, Mz = 0, Rz = 180,
+                });
+            }
+
+            // ---- CONVEYOR: 층별 영역 → 중심선 경로. 층의 첫 경로 앞에 Type 82 ----
+            foreach (var g in objs.Where(o => T(o) == LayoutType.Conveyor).GroupBy(FloorNo))
+            {
+                int no = g.Key;
+                var c = FloorCenter(no);
+                var regions = g.Select(BoundsOf).Where(b => b.Valid).ToList();
+                var paths = ConveyorLayout.FilterShort(ConveyorLayout.MergeNearby(ConveyorLayout.BuildPaths(regions)));
+                for (int i = 0; i < paths.Count; i++)
+                {
+                    var rel = paths[i].Points.Select(p => p - c).ToList();
+                    double mx = Math.Min(paths[i].Width, 1);
+                    var q = rel.Count > 1 ? rel[1] : new Vec2(0, 0);
+                    if (no > 0 && i == 0)
+                    {
+                        Add(new LayoutElement
+                        {
+                            Type = 82, Id = NextId(82), Layer = 1, Name = "CONVEYOR", Floor = no,
+                            Qx = q.X, Qy = q.Y, Mx = null, My = null, Mz = null,
+                            Rx = mx, Ry = 1, Rz = 1, Ix = 0.2, Ox = 1, Oy = 1, Oz = 0,
+                            Cr = 0, Cg = 0.5, Cb = 0, Wx = 0.67, Wy = 0.68, Wz = 0.66,
+                        });
+                    }
+                    var e = Add(new LayoutElement
+                    {
+                        Type = 12, Id = NextId(12), Layer = 1, Name = "CONVEYOR", Floor = no,
+                        Px = rel[0].X, Py = rel[0].Y, Qx = q.X, Qy = q.Y,
+                        Mx = mx, My = 1, Mz = 1, Ix = 0.2, Ox = 1, Oy = 1,
+                        Cr = 0, Cg = 0.5, Cb = 0, Wx = 0.67, Wy = 0.68, Wz = 0.66,
+                    });
+                    SetExtraPoints(e, rel);
+                }
+            }
+
+            // ---- DOOR: 문 중심 위치에 문 모델 ----
+            foreach (var o in objs.Where(o => T(o) == LayoutType.Door))
+            {
+                var b = BoundsOf(o);
+                if (!b.Valid) continue;
+                int no = FloorNo(o);
+                var p = (o.Poly == null ? o.Rect.Center : b.Center) - FloorCenter(no);
+                Add(new LayoutElement
+                {
+                    Type = 22, Id = NextId(22), Group = 3, Name = s.DoorModel, Floor = no,
+                    Px = p.X, Py = p.Y, Qx = 1, Qy = 1, Qz = 1,
+                });
+            }
+
+            return doc;
+        }
+
+        /// <summary>세 번째 이후 점 → Oz(개수) / Points("x,y,0,0,…")</summary>
+        static void SetExtraPoints(LayoutElement e, List<Vec2> pts)
+        {
+            if (pts.Count <= 2) { e.Oz = 0; e.Points = null; return; }
+            e.Oz = pts.Count - 2;
+            e.Points = string.Join(",", pts.Skip(2).Select(p => $"{LayoutJson.Num(p.X)},{LayoutJson.Num(p.Y)},0,0"));
+        }
+
+        static Bounds2 BoundsOf(SceneObject o) => o.Poly != null ? Bounds2.Of(o.Poly) : o.Rect.Bounds;
+
+        /// <summary>
+        /// 벽으로 출력할 형태 결정
+        ///  - 벽/울타리/띠 같은 얇은 것 → 중심선 1개 (다른 벽과 끝점 연결)
+        ///  - 설비 등 면적이 있는 것 → 닫힌 외곽선
+        /// </summary>
+        static void WallGeometry(SceneObject o, out List<Vec2> closed, out (Vec2, Vec2)? line)
+        {
+            closed = null; line = null;
+            var mode = o.Cat.Mode;
+            bool linear = mode == BuildMode.Wall || mode == BuildMode.Fence || mode == BuildMode.Flat || mode == BuildMode.Window;
+            if (o.Poly != null)
+            {
+                var r = MinAreaRect(o.Poly);
+                double area = Math.Abs(PolygonUtil.SignedArea(o.Poly));
+                if (linear && r.Depth <= ThinWallMax && area >= r.Width * r.Depth * 0.8) { line = CenterLine(r); return; }
+                closed = WallLayout.ClosedPath(o.Poly);
+                if (closed == null) line = CenterLine(r);
+                return;
+            }
+            var rect = o.Rect;
+            if (rect.Depth > rect.Width) rect = new OrientedRect { Center = rect.Center, Width = rect.Depth, Depth = rect.Width, Rotation = rect.Rotation + Math.PI / 2 };
+            if (linear && o.Kind == ObjKind.Box && rect.Depth <= ThinWallMax) { line = CenterLine(rect); return; }
+            closed = WallLayout.ClosedPath(rect.Corners());
+            if (closed == null) line = CenterLine(rect);
+        }
+
+        /// <summary>긴 변 방향 중심선 (Width ≥ Depth 인 사각형)</summary>
+        static (Vec2, Vec2) CenterLine(OrientedRect r)
+        {
+            var ux = new Vec2(Math.Cos(r.Rotation), Math.Sin(r.Rotation)) * (r.Width * 0.5);
+            return (r.Center - ux, r.Center + ux);
+        }
+
+        /// <summary>최소 면적 외접 사각형 (Width ≥ Depth)</summary>
+        public static OrientedRect MinAreaRect(IList<Vec2> pts)
+        {
+            var hull = PolygonUtil.ConvexHull(pts.ToList());
+            var best = new OrientedRect { Center = Bounds2.Of(pts).Center, Width = Bounds2.Of(pts).Width, Depth = Bounds2.Of(pts).Height };
+            double bestArea = double.MaxValue;
+            for (int i = 0; i < hull.Count; i++)
+            {
+                var d = hull[(i + 1) % hull.Count] - hull[i];
+                if (d.Length < 1e-9) continue;
+                double ang = Math.Atan2(d.Y, d.X), c = Math.Cos(ang), sn = Math.Sin(ang);
+                double x0 = double.MaxValue, x1 = double.MinValue, y0 = double.MaxValue, y1 = double.MinValue;
+                foreach (var p in hull)
+                {
+                    double lx = p.X * c + p.Y * sn, ly = -p.X * sn + p.Y * c;
+                    x0 = Math.Min(x0, lx); x1 = Math.Max(x1, lx); y0 = Math.Min(y0, ly); y1 = Math.Max(y1, ly);
+                }
+                double a = (x1 - x0) * (y1 - y0);
+                if (a >= bestArea) continue;
+                bestArea = a;
+                double mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+                best = new OrientedRect { Center = new Vec2(mx * c - my * sn, mx * sn + my * c), Width = x1 - x0, Depth = y1 - y0, Rotation = ang };
+            }
+            if (best.Depth > best.Width)
+                best = new OrientedRect { Center = best.Center, Width = best.Depth, Depth = best.Width, Rotation = best.Rotation + Math.PI / 2 };
+            return best;
+        }
+    }
+
+    /// <summary>Layout JSON 문자열 출력 (JSON.stringify(…, 2) 와 같은 모양, 숫자는 소수 3자리)</summary>
+    public static class LayoutJson
+    {
+        /// <summary>소수 3자리 반올림 숫자 (JavaScript Number(v.toFixed(3)) 와 같은 표기)</summary>
+        public static string Num(double v)
+        {
+            if (double.IsNaN(v) || double.IsInfinity(v)) return "0";
+            double r = Math.Round(v, 3, MidpointRounding.AwayFromZero);
+            if (r == 0) return "0"; // -0 방지
+            return r.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        public static string Quote(string s)
+        {
+            var sb = new StringBuilder("\"");
+            foreach (char ch in s ?? "")
+            {
+                switch (ch)
+                {
+                    case '"': sb.Append("\\\""); break;
+                    case '\\': sb.Append("\\\\"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    case '\b': sb.Append("\\b"); break;
+                    case '\f': sb.Append("\\f"); break;
+                    default:
+                        if (ch < 0x20) sb.Append("\\u").Append(((int)ch).ToString("x4"));
+                        else sb.Append(ch);
+                        break;
+                }
+            }
+            return sb.Append('"').ToString();
+        }
+
+        public static string Serialize(LayoutDocument doc)
+        {
+            var sb = new StringBuilder();
+            sb.Append("{\n");
+            sb.Append($"  \"Project\": {Quote(doc.Project)},\n");
+            sb.Append($"  \"LayoutEditorVersion\": {Quote(doc.LayoutEditorVersion)},\n");
+            sb.Append($"  \"JsonVersion\": {doc.JsonVersion},\n");
+            sb.Append($"  \"SaveDateTime\": {Quote(doc.SaveDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff", CultureInfo.InvariantCulture))},\n");
+            if (doc.Elements.Count == 0) sb.Append("  \"e\": []\n");
+            else
+            {
+                sb.Append("  \"e\": [\n");
+                for (int i = 0; i < doc.Elements.Count; i++)
+                {
+                    WriteElement(sb, doc.Elements[i]);
+                    sb.Append(i + 1 < doc.Elements.Count ? ",\n" : "\n");
+                }
+                sb.Append("  ]\n");
+            }
+            sb.Append("}");
+            return sb.ToString();
+        }
+
+        static void WriteElement(StringBuilder sb, LayoutElement e)
+        {
+            var f = new List<string>();
+            void N(string k, double v) => f.Add($"\"{k}\": {Num(v)}");
+            void O(string k, double? v) { if (v.HasValue) N(k, v.Value); }
+            f.Add($"\"No\": {e.No}");
+            f.Add($"\"Type\": {e.Type}");
+            f.Add($"\"Id\": {e.Id}");
+            f.Add($"\"Name\": {Quote(e.Name)}");
+            f.Add($"\"SubName\": {Quote(e.SubName)}");
+            f.Add($"\"Floor\": {e.Floor}");
+            f.Add($"\"Layer\": {e.Layer}");
+            f.Add($"\"Group\": {e.Group}");
+            N("Px", e.Px); N("Py", e.Py); N("Pz", e.Pz);
+            N("Qx", e.Qx); N("Qy", e.Qy); N("Qz", e.Qz);
+            O("Mx", e.Mx); O("My", e.My); O("Mz", e.Mz);
+            N("Rz", e.Rz);
+            N("Cr", e.Cr); N("Cg", e.Cg); N("Cb", e.Cb);
+            N("Ix", e.Ix); N("Iy", e.Iy); N("Iz", e.Iz);
+            N("Ox", e.Ox); N("Oy", e.Oy); N("Oz", e.Oz);
+            O("Rx", e.Rx); O("Ry", e.Ry);
+            O("Wx", e.Wx); O("Wy", e.Wy); O("Wz", e.Wz);
+            if (e.Points != null) f.Add($"\"Points\": {Quote(e.Points)}");
+            sb.Append("    {\n      ");
+            sb.Append(string.Join(",\n      ", f));
+            sb.Append("\n    }");
+        }
+
+        /// <summary>기본 파일 이름: &lt;도면명&gt;_YYMMDDhhmmss_Layout.json</summary>
+        public static string DefaultFileName(string drawingPath, DateTime t) =>
+            $"{System.IO.Path.GetFileNameWithoutExtension(drawingPath)}_{t:yyMMddHHmmss}_Layout.json";
+    }
+}

@@ -66,6 +66,7 @@ namespace DxfScene.Core
         public List<Regex> IgnoreLayers = new List<Regex>();
         public List<Regex> RoomLabelLayers = new List<Regex>(); // 비어있으면 모든 문자 후보
         public List<Category> Categories = new List<Category>();
+        public Dictionary<string, object> LayoutExport; // Layout JSON 출력 기본 설정 (원본 JSON 객체)
 
         public Category Find(string id) => Categories.Find(c => c.Id == id);
 
@@ -120,6 +121,8 @@ namespace DxfScene.Core
             rs.AltLabels = Rx(g.GetStrList("alternativeLabels"));
             rs.IgnoreLayers = Rx(g.GetStrList("ignoreLayers"));
             rs.RoomLabelLayers = Rx(g.GetStrList("roomLabelLayers"));
+
+            rs.LayoutExport = root.TryGetValue("layoutExport", out var le) ? le as Dictionary<string, object> : null;
 
             if (root.TryGetValue("categories", out var co) && co is List<object> cl)
             {

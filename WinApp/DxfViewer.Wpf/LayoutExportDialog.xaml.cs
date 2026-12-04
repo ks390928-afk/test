@@ -1,0 +1,236 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using DxfScene.Core;
+using DxfScene.Core.Export;
+using Microsoft.Win32;
+
+namespace DxfViewer.Wpf
+{
+    /// <summary>
+    /// Layout JSON 내보내기 대화상자: 층/요소 선택 + 종류 지정 + 출력 설정 → 파일 저장
+    /// </summary>
+    public partial class LayoutExportDialog : Window
+    {
+        readonly SceneModel _model;
+        readonly RuleSet _rules;
+        readonly string _drawingPath;
+        LayoutExportSettings _settings;
+
+        // 화면 항목
+        readonly Dictionary<int, CheckBox> _floorChecks = new Dictionary<int, CheckBox>();
+        readonly Dictionary<string, (CheckBox check, ComboBox type)> _catRows = new Dictionary<string, (CheckBox, ComboBox)>();
+
+        /// <summary>저장 후 결과 문구 (메인 화면 상태 표시용)</summary>
+        public string ResultMessage { get; private set; }
+
+        public LayoutExportDialog(SceneModel model, RuleSet rules, string drawingPath)
+        {
+            InitializeComponent();
+            _model = model; _rules = rules; _drawingPath = drawingPath;
+            _settings = ExportSettingsStore.Load(rules);
+            BuildFloorList();
+            ShowSettings();
+        }
+
+        // ------------------------------------------------------------
+        // 화면 구성
+        // ------------------------------------------------------------
+        void BuildFloorList()
+        {
+            FloorPanel.Children.Clear();
+            _floorChecks.Clear();
+            foreach (var f in _model.Floors.OrderBy(f => f.Floor))
+            {
+                var cb = new CheckBox { Content = $"{FloorName(f.Floor)} (영역 #{f.Region.Index})", IsChecked = true, Margin = new Thickness(0, 2, 16, 2) };
+                _floorChecks[f.Floor] = cb;
+                FloorPanel.Children.Add(cb);
+            }
+        }
+
+        void ShowSettings()
+        {
+            var s = _settings;
+            FloorHeightBox.Text = Num(s.FloorHeight);
+            WallHeightBox.Text = Num(s.WallHeight);
+            WallThicknessBox.Text = Num(s.WallThickness);
+            FloorColorBox.Text = ColorText(s.FloorColor);
+            WallColorBox.Text = ColorText(s.WallColor);
+            DoorModelBox.Text = s.DoorModel;
+            MachineModelBox.Text = s.MachineModel;
+
+            // 장면에 있는 카테고리만 (문자 라벨은 형태가 없어 제외)
+            CategoryPanel.Children.Clear();
+            _catRows.Clear();
+            var counts = _model.Objects.Where(o => o.Cat != null && o.Kind != ObjKind.Label)
+                               .GroupBy(o => o.Cat.Id).ToDictionary(g => g.Key, g => g.Count());
+            foreach (var c in _rules.Categories)
+            {
+                if (!counts.TryGetValue(c.Id, out int n)) continue;
+                var row = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
+                var combo = new ComboBox { Width = 120, Margin = new Thickness(8, 0, 0, 0) };
+                foreach (var t in LayoutTypes.Selectable) combo.Items.Add(LayoutTypes.ToName(t));
+                var type = s.TypeOf(c);
+                combo.SelectedItem = LayoutTypes.ToName(type == LayoutType.None ? s.DefaultType : type);
+                DockPanel.SetDock(combo, Dock.Right);
+                row.Children.Add(combo);
+
+                var swatch = new Border
+                {
+                    Width = 12, Height = 12, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
+                    Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c.Color)),
+                };
+                DockPanel.SetDock(swatch, Dock.Left);
+                row.Children.Add(swatch);
+                var check = new CheckBox { Content = $"{c.Name} ({n})", IsChecked = s.IsEnabled(c), VerticalAlignment = VerticalAlignment.Center };
+                row.Children.Add(check);
+                CategoryPanel.Children.Add(row);
+                _catRows[c.Id] = (check, combo);
+            }
+            Color_TextChanged(null, null);
+        }
+
+        // ------------------------------------------------------------
+        // 입력 → 설정
+        // ------------------------------------------------------------
+        /// <summary>화면 값을 설정으로 읽기. 잘못된 값이면 null 과 오류 문구</summary>
+        LayoutExportSettings ReadSettings(out string error)
+        {
+            error = null;
+            var s = _settings.Clone();
+            if (!TryPositive(FloorHeightBox.Text, out s.FloorHeight)) { error = "FLOOR 높이는 0보다 큰 숫자여야 합니다"; return null; }
+            if (!TryPositive(WallHeightBox.Text, out s.WallHeight) || s.WallHeight < 0.001) { error = "WALL 높이는 0.001 m 이상이어야 합니다"; return null; }
+            if (!TryPositive(WallThicknessBox.Text, out s.WallThickness) || s.WallThickness < 0.001) { error = "WALL 두께는 0.001 m 이상이어야 합니다"; return null; }
+            if (!TryColor(FloorColorBox.Text, out s.FloorColor)) { error = "FLOOR 색은 0~1 사이 숫자 3개 (R,G,B) 로 입력하세요"; return null; }
+            if (!TryColor(WallColorBox.Text, out s.WallColor)) { error = "WALL 색은 0~1 사이 숫자 3개 (R,G,B) 로 입력하세요"; return null; }
+            s.DoorModel = DoorModelBox.Text.Trim();
+            s.MachineModel = MachineModelBox.Text.Trim();
+            if (s.DoorModel.Length == 0) { error = "DOOR 모델을 입력하세요"; return null; }
+            if (s.MachineModel.Length == 0) { error = "MACHINE 모델을 입력하세요"; return null; }
+            foreach (var kv in _catRows)
+            {
+                s.Enabled[kv.Key] = kv.Value.check.IsChecked == true;
+                s.Types[kv.Key] = LayoutTypes.Parse(kv.Value.type.SelectedItem as string, s.DefaultType);
+            }
+            return s;
+        }
+
+        // ------------------------------------------------------------
+        // 버튼
+        // ------------------------------------------------------------
+        void Export_Click(object sender, RoutedEventArgs e)
+        {
+            MessageText.Text = "";
+            var s = ReadSettings(out var err);
+            if (s == null) { MessageText.Text = err; return; }
+            var floors = _floorChecks.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key).ToList();
+            if (floors.Count == 0) { MessageText.Text = "층을 1개 이상 선택하세요"; return; }
+
+            var now = DateTime.Now;
+            var doc = LayoutExporter.Build(_model, Path.GetFileName(_drawingPath), s, now, floors);
+            var counts = doc.CountByType();
+            if (!counts.ContainsKey(91)) { MessageText.Text = "FLOOR 가 없습니다. 바닥 등 FLOOR 종류의 요소를 체크하세요"; return; }
+
+            // 설정은 다음 번을 위해 저장
+            _settings = s;
+            try { ExportSettingsStore.Save(s); } catch { /* 설정 저장 실패는 무시 */ }
+
+            var dlg = new SaveFileDialog
+            {
+                Filter = "Layout JSON (*.json)|*.json",
+                FileName = LayoutJson.DefaultFileName(_drawingPath, now),
+                InitialDirectory = Path.GetDirectoryName(_drawingPath),
+            };
+            if (dlg.ShowDialog(this) != true) return;
+            try
+            {
+                File.WriteAllText(dlg.FileName, LayoutJson.Serialize(doc), new UTF8Encoding(false));
+            }
+            catch (Exception ex) { MessageText.Text = "저장 실패: " + ex.Message; return; }
+
+            ResultMessage = $"저장: {Path.GetFileName(dlg.FileName)}  ({Summary(counts)})";
+            DialogResult = true;
+        }
+
+        void Reset_Click(object sender, RoutedEventArgs e)
+        {
+            _settings = LayoutExportSettings.FromRules(_rules);
+            ShowSettings();
+            foreach (var cb in _floorChecks.Values) cb.IsChecked = true;
+            MessageText.Text = "";
+        }
+
+        void CheckAll_Click(object sender, RoutedEventArgs e) { foreach (var r in _catRows.Values) r.check.IsChecked = true; }
+        void UncheckAll_Click(object sender, RoutedEventArgs e) { foreach (var r in _catRows.Values) r.check.IsChecked = false; }
+
+        // 색 견본 갱신
+        void Color_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (FloorSwatch == null || WallSwatch == null) return;
+            FloorSwatch.Background = TryColor(FloorColorBox.Text, out var f) ? Brush(f) : Brushes.Transparent;
+            WallSwatch.Background = TryColor(WallColorBox.Text, out var w) ? Brush(w) : Brushes.Transparent;
+        }
+
+        // ------------------------------------------------------------
+        // 보조 함수
+        // ------------------------------------------------------------
+        static string Summary(Dictionary<int, int> c)
+        {
+            int Get(int t) => c.TryGetValue(t, out int n) ? n : 0;
+            return $"FLOOR {Get(91)} / WALL {Get(43)} / Type22 {Get(22)} / CONVEYOR {Get(12)}";
+        }
+
+        static Brush Brush(LayoutColor c) =>
+            new SolidColorBrush(Color.FromRgb((byte)Math.Round(c.R * 255), (byte)Math.Round(c.G * 255), (byte)Math.Round(c.B * 255)));
+
+        static string Num(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+        static string ColorText(LayoutColor c) => $"{Num(c.R)}, {Num(c.G)}, {Num(c.B)}";
+
+        static bool TryPositive(string s, out double v) =>
+            double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v > 0;
+
+        static bool TryColor(string s, out LayoutColor c)
+        {
+            c = default;
+            var parts = (s ?? "").Split(new[] { ',', ' ', '/' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 3) return false;
+            var v = new double[3];
+            for (int i = 0; i < 3; i++)
+                if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]) || v[i] < 0 || v[i] > 1) return false;
+            c = new LayoutColor(v[0], v[1], v[2]);
+            return true;
+        }
+
+        static string FloorName(int f) => f < 0 ? $"B{-f}" : $"{f}F";
+    }
+
+    /// <summary>내보내기 설정 저장 위치: %AppData%\DxfViewer\LayoutExportSettings.json</summary>
+    public static class ExportSettingsStore
+    {
+        static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DxfViewer", "LayoutExportSettings.json");
+
+        /// <summary>규칙 파일 기본값 + 사용자 저장값</summary>
+        public static LayoutExportSettings Load(RuleSet rules)
+        {
+            var s = LayoutExportSettings.FromRules(rules);
+            try
+            {
+                if (File.Exists(FilePath)) s = LayoutExportSettings.FromJson(s, File.ReadAllText(FilePath));
+            }
+            catch { /* 깨진 설정 파일은 무시하고 기본값 사용 */ }
+            return s;
+        }
+
+        public static void Save(LayoutExportSettings s)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+            File.WriteAllText(FilePath, s.ToJson(), new UTF8Encoding(false));
+        }
+    }
+}

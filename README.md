@@ -1,95 +1,139 @@
-# DXF2Unity — DXF / DWG レイアウト図から 3D シーンを生成
+# DXF2Unity — DXF / DWG 레이아웃 도면에서 3D 장면 생성
 
-工場・建物のレイアウト図（DXF / DWG）を読み込み、床・壁・ドア・窓・柱・階段・道路・境界線・設備・机・椅子・コンベア・消火器などを自動認識して 3D 表示するアプリです。
+공장·건물 레이아웃 도면 (DXF / DWG) 을 읽어 바닥·벽·문·창·기둥·계단·도로·경계선·설비·책상·의자·컨베이어·소화기 등을 자동 인식하고 3D 로 표시하는 앱입니다.
+인식 결과는 Dxf2Json 과 같은 형식의 **Layout JSON** 으로 내보낼 수 있습니다.
 
-- **WPF 版（メイン）**: `WinApp/` — C# / .NET 8 / WPF + [HelixToolkit](https://github.com/helix-toolkit/helix-toolkit)（MIT）。Unity 不要。
-- Unity 版: `UnityApp/` — Unity 2022 LTS（参考実装）
-- 認識処理（Core）は両方で同じソース（`UnityApp/Assets/DxfScene/Core/`）を共有しています。
+- **WPF 판 (메인)**: `WinApp/` — C# / .NET 8 / WPF + [HelixToolkit](https://github.com/helix-toolkit/helix-toolkit) (MIT). Unity 불필요.
+- Unity 판: `UnityApp/` — Unity 2022 LTS (참고 구현)
+- 인식 처리 (Core) 는 두 판이 같은 소스 (`UnityApp/Assets/DxfScene/Core/`) 를 공유합니다.
 
-- DXF / DWG の読込: [ACadSharp](https://github.com/DomCR/ACadSharp)（MIT ライセンス）
-- 認識ルール: `UnityApp/Assets/StreamingAssets/DxfRules.json`（ビルド後も exe 横の `DxfViewer_Data/StreamingAssets` で編集可能）
+- DXF / DWG 읽기: [ACadSharp](https://github.com/DomCR/ACadSharp) (MIT 라이선스)
+- 인식 규칙: `UnityApp/Assets/StreamingAssets/DxfRules.json` (빌드 후에도 exe 옆의 `DxfRules.json` 에서 수정 가능)
 
-## フォルダ構成
+## 폴더 구성
 
-| パス | 内容 |
+| 경로 | 내용 |
 |---|---|
-| `WinApp/DxfViewer.sln` | WPF 版ソリューション（Visual Studio 2022 で開く） |
-| `UnityApp/` | Unity 2022.3 プロジェクト |
-| `UnityApp/Assets/DxfScene/Core/` | 読込・領域（階/案）検出・要素認識（Unity 非依存の C#） |
-| `UnityApp/Assets/DxfScene/Runtime/` | メッシュ生成、画面（IMGUI）、カメラ操作、ファイル選択 |
-| `UnityApp/Assets/DxfScene/Editor/` | 初回起動時のプロジェクト設定（API 互換レベル等） |
-| `UnityApp/Assets/Plugins/ACadSharp/` | ACadSharp 3.8.30（netstandard2.1） |
-| `UnityApp/Assets/StreamingAssets/DxfRules.json` | 認識ルール |
-| `Tools/DxfSceneCli/` | Unity なしで Core を検証するコンソールツール（.NET 8） |
+| `WinApp/DxfViewer.sln` | WPF 판 솔루션 (Visual Studio 2022 로 열기) |
+| `WinApp/DxfViewer.Wpf/LayoutExportDialog.xaml` | Layout JSON 내보내기 대화상자 |
+| `UnityApp/` | Unity 2022.3 프로젝트 |
+| `UnityApp/Assets/DxfScene/Core/` | 읽기·영역 (층/안) 검출·요소 인식 (Unity 비의존 C#) |
+| `UnityApp/Assets/DxfScene/Core/Export/` | Layout JSON 출력 (Dxf2Json 형식) |
+| `UnityApp/Assets/DxfScene/Runtime/` | 메시 생성, 화면 (IMGUI), 카메라 조작, 파일 선택 |
+| `UnityApp/Assets/DxfScene/Editor/` | 첫 실행 시 프로젝트 설정 (API 호환 수준 등) |
+| `UnityApp/Assets/Plugins/ACadSharp/` | ACadSharp 3.8.30 (netstandard2.1) |
+| `UnityApp/Assets/StreamingAssets/DxfRules.json` | 인식 규칙 + Layout JSON 기본 설정 |
+| `Tools/DxfSceneCli/` | Unity 없이 Core 를 검증하는 콘솔 도구 (.NET 8) |
 
-## 使い方（WPF 版）
+## 사용법 (WPF 판)
 
-1. Visual Studio 2022（「.NET デスクトップ開発」ワークロード）で `WinApp/DxfViewer.sln` を開き、F5 で実行。
-   コマンドなら `dotnet run --project WinApp/DxfViewer.Wpf`（Windows、.NET 8 SDK）。
-2. 「ファイルを開く…」または画面へのドラッグ＆ドロップで DXF / DWG を開く。
-3. 階・案の確認（下記の Unity 版 4. と同じ）→「3D 生成」。
-4. 3D 表示: 右ドラッグ回転、中ドラッグ移動、ホイールズーム。左パネルで階・要素の表示切替。
-5. 認識ルールは exe と同じフォルダの `DxfRules.json`。編集後「ルール再読込して再解析」で反映。
+1. Visual Studio 2022 (".NET 데스크톱 개발" 워크로드) 로 `WinApp/DxfViewer.sln` 을 열고 F5 로 실행.
+   명령으로는 `dotnet run --project WinApp/DxfViewer.Wpf` (Windows, .NET 8 SDK).
+2. "파일 열기…" 또는 화면에 끌어다 놓기로 DXF / DWG 를 연다.
+3. 층·안 확인 (아래 Unity 판 4. 와 같음) → "3D 생성".
+4. 3D 보기: 오른쪽 드래그 회전, 가운데 드래그 이동, 휠 확대·축소. 왼쪽 패널에서 층·요소 표시 전환.
+5. "Layout JSON 내보내기…" 로 인식 결과를 JSON 파일로 저장 (아래 참조).
+6. 인식 규칙은 exe 와 같은 폴더의 `DxfRules.json`. 수정 후 "규칙 다시 읽고 재분석" 으로 반영.
 
-## 使い方（Unity 版）
+## 사용법 (Unity 판)
 
-1. Unity Hub で `UnityApp` フォルダを開く（Unity 2022.3 LTS）。初回は自動で API 互換レベルが `.NET Framework` に設定されます。
-2. `Assets/Scenes/Main.unity` を開いて Play、または `File > Build Settings > Windows` でビルド。
-3. 「ファイルを開く…」で DXF / DWG を選択（exe の引数にパスを渡しても開けます）。
-4. **階・案の確認画面**
-   - 図面内の離れた図（図枠単位）を「領域」として検出し、右側の概要図に番号付きで表示します。
-   - `1F`, `2층`, `지상 1 층`, `B1` などの文字から階を自動認識します。認識できなかった領域は階が空欄（赤）になるので入力してください（`1`, `2`, `B1` など）。
-   - 同じ階に複数の領域がある場合（例: `대안` / `ALT` の付いた複数案、同じ階の別図面）は、その階で使う案を選択します。
-   - 不要な領域はチェックを外します。階の重ね合わせは各階の壁範囲の左下を原点に合わせ、「ずれ補正 X/Y (m)」で調整できます。
-5. **3D 表示**: 左パネルで階・要素ごとの表示切替。右ドラッグ: 回転 / 中ドラッグ・Shift+右ドラッグ: 移動 / ホイール: ズーム / WASD・QE: 移動 / F: 全体表示
+1. Unity Hub 에서 `UnityApp` 폴더를 연다 (Unity 2022.3 LTS). 처음에는 자동으로 API 호환 수준이 `.NET Framework` 로 설정됩니다.
+2. `Assets/Scenes/Main.unity` 를 열어 Play, 또는 `File > Build Settings > Windows` 로 빌드.
+3. "파일 열기…" 로 DXF / DWG 선택 (exe 인수로 경로를 넘겨도 열립니다).
+4. **층·안 확인 화면**
+   - 도면 안에서 떨어져 있는 그림 (도면 틀 단위) 을 "영역" 으로 검출해 오른쪽 개요도에 번호와 함께 표시합니다.
+   - `1F`, `2층`, `지상 1 층`, `B1` 등의 문자로 층을 자동 인식합니다. 인식하지 못한 영역은 층이 빈칸 (빨강) 이 되므로 입력하세요 (`1`, `2`, `B1` 등).
+   - 같은 층에 영역이 여러 개 있으면 (예: `대안` / `ALT` 가 붙은 여러 안, 같은 층의 다른 도면) 그 층에서 사용할 안을 선택합니다.
+   - 필요 없는 영역은 체크를 해제합니다. 층 겹침은 각 층 벽 범위의 왼쪽 아래를 원점에 맞추며, "위치 보정 X/Y (m)" 로 조정할 수 있습니다.
+5. **3D 보기**: 왼쪽 패널에서 층·요소별 표시 전환. 오른쪽 드래그: 회전 / 가운데 드래그·Shift+오른쪽 드래그: 이동 / 휠: 확대·축소 / WASD·QE: 이동 / F: 전체 보기
 
-## 認識の仕組み
+## Layout JSON 내보내기 (Dxf2Json 형식)
 
-1. **レイヤー名・ブロック名・文字** を `DxfRules.json` の正規表現で照合（上のカテゴリが優先）
-   - ブロック名一致 → そのブロックを 1 つの物体（向き付き箱）として配置
-   - レイヤー名一致 → 閉じた図形は押し出し、開いた線は壁・帯・フェンスとして生成
-   - 文字一致（`소화기`, `책상`, `컨베이어` など）→ 既定サイズの物体を文字位置に配置
-2. **壁の自動推定**: どのルールにも当たらない直線から、平行な 2 本線（間隔 80〜600mm、重なり 500mm 以上）を壁とみなします（「壁（自動推定）」として別表示）。
-3. 設備内の `H : 14m` / `450H` などの文字は高さに、どの物体にも入っていない `9m x 3m` などのサイズ文字は「エリア」として床に表示します。
-4. 室名・設備名の文字はラベルとして浮かせて表示します。
+3D 생성 후 "Layout JSON 내보내기…" 를 누르면 설정 대화상자가 열립니다.
 
-主な既定値（`DxfRules.json` で変更可）: 壁 4.0m、ドア 2.1m、設備 1.5m、階高 4.5m、天井なし。
+- **층**: 출력할 층을 체크.
+- **요소**: 인식된 카테고리별로 출력 여부를 체크하고 종류 (FLOOR / WALL / DOOR / CONVEYOR / MACHINE) 를 선택.
+  기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, **그 밖은 모두 WALL** 입니다. 도로·주차장·구역·수목·미분류 블록은 처음에 체크 해제되어 있습니다.
+- **출력 설정**: FLOOR 높이, WALL 높이·두께, FLOOR/WALL 색 (R,G,B 0~1), DOOR/MACHINE 모델명.
+- 설정은 `%AppData%\DxfViewer\LayoutExportSettings.json` 에 저장되어 다음에도 사용됩니다. "기본값으로" 는 `DxfRules.json` 의 `layoutExport` 값으로 되돌립니다.
+- 파일 이름 기본값: `<도면명>_YYMMDDhhmmss_Layout.json`
 
-## 認識ルールの調整
+출력 형식 (Dxf2Json `frontend/src/layoutExport.ts` 와 동일):
 
-図面ごとにレイヤー名が異なるため、うまく認識されない要素はルールに追記してください。
+| 순서 | Type | 내용 |
+|---|---|---|
+| `e[0]` | 0 | 헤더. Name = 도면 파일명, Floor = FLOOR 수, Mx/My = 가장 큰 FLOOR 크기 |
+| FLOOR | 91 | `FLR_01`, `FLR_02` … (아래층부터 1, 2, …). Pz = (번호 - 1) × FLOOR 높이, Qx/Qy = 크기 (m), Group 4 |
+| WALL | 43 | P/Q = 첫 두 점, 3번째 이후 점은 `Points` ("x,y,0,0" 반복) 와 `Oz` (점 수). Mx = 두께, My = 높이, Group 2 |
+| MACHINE | 22 | 외접 사각형 중심 / 크기, Qx/Qy = 크기 / 2.8, Rz = 180 |
+| CONVEYOR | 82 / 12 | 영역 → 중심선 경로. 층마다 첫 Type 12 앞에 Type 82 |
+| DOOR | 22 | Name = DOOR 모델 (`A/03/ACC600000`), 위치 = 문 중심, Group 3 |
+
+- 좌표는 m, 각 FLOOR 중심을 (0,0) 으로 한 상대 좌표. 숫자는 소수 3자리.
+- 벽·울타리·띠 같은 얇은 요소는 중심선으로, 끝점이 0.25 m 이내로 이어지면 하나의 다중점 WALL 로 합칩니다.
+  설비 등 면적이 있는 요소는 닫힌 외곽선 WALL (첫 변의 중점에서 시작해 한 바퀴) 로 출력합니다.
+- FLOOR 사각형은 인식된 바닥판 (벽·기둥 범위) 입니다. FLOOR 가 없으면 내보낼 수 없습니다.
+- **종류 추가** (PILLAR, 크레인, 문자 등): `Core/Export/LayoutExportSettings.cs` 의 `LayoutType` 에 값을 추가하고 `LayoutExporter.Build` 에 출력 처리를 추가합니다. 카테고리와의 대응은 `DxfRules.json` 의 `layoutExport.types` 또는 대화상자에서 지정합니다.
 
 ```jsonc
-{ "id": "Conveyor", "name": "コンベア", "mode": "Box",
-  "blocks": [ "CONV", "컨베이어" ],   // ブロック名（正規表現）
-  "layers": [ "CONV" ],               // レイヤー名
-  "texts":  [ "컨베이어$" ],          // 文字
+"layoutExport": {
+  "floorHeight": 8, "wallHeight": 3, "wallThickness": 0.1,
+  "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
+  "machineModel": "M/01/5AM_0", "doorModel": "A/03/ACC600000",
+  "defaultType": "WALL",                       // 지정 없는 카테고리
+  "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE" },
+  "disabled": [ "Road", "Parking", "Zone", "Tree", "Unknown" ]   // 처음에 체크 해제
+}
+```
+
+## 인식 방식
+
+1. **레이어 이름·블록 이름·문자** 를 `DxfRules.json` 의 정규식과 대조 (위에 있는 카테고리 우선)
+   - 블록 이름 일치 → 그 블록을 하나의 물체 (방향 있는 상자) 로 배치
+   - 레이어 이름 일치 → 닫힌 도형은 돌출, 열린 선은 벽·띠·울타리로 생성
+   - 문자 일치 (`소화기`, `책상`, `컨베이어` 등) → 기본 크기의 물체를 문자 위치에 배치
+2. **벽 자동 추정**: 어떤 규칙에도 걸리지 않은 직선 중 평행한 2개 선 (간격 80~600mm, 겹침 500mm 이상) 을 벽으로 봅니다 ("벽 (자동 추정)" 으로 따로 표시).
+3. 설비 안의 `H : 14m` / `450H` 같은 문자는 높이로, 어느 물체에도 들어가지 않은 `9m x 3m` 같은 크기 문자는 "구역" 으로 바닥에 표시합니다.
+4. 실명·설비명 문자는 라벨로 띄워 표시합니다.
+
+주요 기본값 (`DxfRules.json` 에서 변경 가능): 벽 4.0m, 문 2.1m, 설비 1.5m, 층고 4.5m, 천장 없음.
+
+## 인식 규칙 조정
+
+도면마다 레이어 이름이 다르므로 잘 인식되지 않는 요소는 규칙에 추가하세요.
+
+```jsonc
+{ "id": "Conveyor", "name": "컨베이어", "mode": "Box",
+  "blocks": [ "CONV", "컨베이어" ],   // 블록 이름 (정규식)
+  "layers": [ "CONV" ],               // 레이어 이름
+  "texts":  [ "컨베이어$" ],          // 문자
   "height": 0.8, "color": "#FFB300" }
 ```
 
 `mode`: `Wall` / `Box` / `Door` / `Window` / `Flat` / `Fence` / `Stair` / `Marker`
 
-## サンプル図面での検証結果（Core のみ、CLI で確認）
+## 샘플 도면 검증 결과 (Core 만, CLI 로 확인)
 
-| 図面 | 領域検出 | 主な認識 |
+| 도면 | 영역 검출 | 주요 인식 |
 |---|---|---|
-| 1103_Layout_R7 | 図枠 3 つ → 1F の案 3 つ（選択式） | ラック、道路、壁、柱、クレーン、車両 |
-| 동우일렉트릭 평면도 | 1F / 2F を自動認識 | 壁（ほぼ自動推定）、ドア、衛生器具、机 |
-| M.dxf | 2 領域（階の文字なし → 入力） | 壁、柱、設備、樹木、駐車場、ドア、窓、階段 |
-| 설비배치도 26년 | 2 領域とも 1F → 案として選択 | 境界線、道路、壁（自動推定） |
-| 초고압 TAPING | 1 領域 | 線のみの図面のため認識は少ない |
+| 1103_Layout_R7 | 도면 틀 3개 → 1F 의 안 3개 (선택식) | 랙, 도로, 벽, 기둥, 크레인, 차량 |
+| 동우일렉트릭 평면도 | 1F / 2F 자동 인식 | 벽 (대부분 자동 추정), 문, 위생기구, 책상 |
+| M.dxf | 2개 영역 (층 문자 없음 → 입력) | 벽, 기둥, 설비, 수목, 주차장, 문, 창, 계단 |
+| 설비배치도 26년 | 2개 영역 모두 1F → 안으로 선택 | 경계선, 도로, 벽 (자동 추정) |
+| 초고압 TAPING | 1개 영역 | 선만 있는 도면이라 인식이 적음 |
 
-## 既知の制限
+## 알려진 제한
 
-- 階の位置合わせは左下合わせ。2 階が建物の一部だけの場合は「ずれ補正」で合わせてください。
-- 開きドアのブロックは扉の向きが分からないため、ブロック下辺に薄い板として配置します。
-- 消火器・椅子は専用ブロックや文字がない図面では認識できません（ルール追加で対応）。
-- 壁の自動推定は、設備の細かい線から誤検出することがあります（「壁（自動推定）」を非表示にできます）。
-- ACadSharp は文字コード変換に `System.Text.Encoding.CodePages` を使います。もし Unity で関連エラーが出る場合は、NuGet の `System.Text.Encoding.CodePages`（netstandard2.0）を `Assets/Plugins` に追加してください。
+- 층 위치 맞춤은 왼쪽 아래 기준입니다. 2층이 건물 일부뿐이면 "위치 보정" 으로 맞추세요.
+- 여닫이문 블록은 문 방향을 알 수 없어 블록 아래 변에 얇은 판으로 배치합니다.
+- 소화기·의자는 전용 블록이나 문자가 없는 도면에서는 인식할 수 없습니다 (규칙 추가로 대응).
+- 벽 자동 추정은 설비의 잔선을 벽으로 잘못 검출할 수 있습니다 ("벽 (자동 추정)" 을 숨기거나 내보내기에서 해제 가능).
+- ACadSharp 는 문자 코드 변환에 `System.Text.Encoding.CodePages` 를 사용합니다. Unity 에서 관련 오류가 나면 NuGet 의 `System.Text.Encoding.CodePages` (netstandard2.0) 를 `Assets/Plugins` 에 추가하세요.
 
-## CLI での検証
+## CLI 검증
 
 ```bash
 cd Tools/DxfSceneCli
-dotnet run -c Release -- ../../UnityApp/Assets/StreamingAssets/DxfRules.json <図面.dxf> [出力.json] [領域番号,…]
+dotnet run -c Release -- ../../UnityApp/Assets/StreamingAssets/DxfRules.json <도면.dxf> [출력.json] [영역번호,…]
+# Layout JSON 도 출력하려면 환경 변수 LAYOUT=<경로> 지정
 ```

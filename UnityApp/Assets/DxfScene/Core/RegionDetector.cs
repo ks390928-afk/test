@@ -191,7 +191,7 @@ namespace DxfScene.Core
                     rects.Add(new Bounds2 { MinX = x0, MaxX = x1, MinY = a.y, MaxY = b.y });
                 }
             // 바깥쪽 사각형만
-            return rects.Where(r => !rects.Any(o => !ReferenceEquals(o, r) && o.Area > r.Area * 1.0001 && o.Expand(tol).Contains(r))).Distinct().ToList();
+            return rects.Where(r => !rects.Any(o => o.Area > r.Area * 1.0001 && o.Expand(tol).Contains(r))).Distinct().ToList();
         }
 
         /// <summary>점에서 가장 가까운 영역 (영역 크기의 절반 이내)</summary>

@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using DxfScene.Core;
+using DxfScene.Core.Export;
 
 /// <summary>
 /// 코어 처리 검증용 콘솔 도구 (Unity 없이 실행)
@@ -61,6 +62,15 @@ class Program
         Console.WriteLine($"total {sw.ElapsedMilliseconds}ms");
 
         if (args.Length >= 3) Dump(model, b, args[2]);
+
+        // LAYOUT=<경로> 이면 Layout JSON 출력 (Dxf2Json 형식)
+        var lay = Environment.GetEnvironmentVariable("LAYOUT");
+        if (lay != null)
+        {
+            var doc = LayoutExporter.Build(model, Path.GetFileName(args[1]), LayoutExportSettings.FromRules(rules), DateTime.Now);
+            File.WriteAllText(lay, LayoutJson.Serialize(doc), new UTF8Encoding(false));
+            Console.WriteLine("layout: " + string.Join(" ", doc.CountByType().Select(kv => $"T{kv.Key}={kv.Value}")));
+        }
         return 0;
     }
 

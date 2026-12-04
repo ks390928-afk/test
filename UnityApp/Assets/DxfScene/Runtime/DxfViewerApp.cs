@@ -96,17 +96,17 @@ namespace DxfScene.Runtime
             {
                 _rules = RuleSet.LoadFile(Path.Combine(Application.streamingAssetsPath, "DxfRules.json"));
             }
-            catch (Exception e) { _error = "ルールファイルの読込に失敗: " + e.Message; return; }
+            catch (Exception e) { _error = "규칙 파일 읽기 실패: " + e.Message; return; }
 
             _renderer.Clear();
             _state = State.Loading;
-            _status = "読込開始…";
+            _status = "읽기 시작…";
             var path = _path;
             var b = new DxfSceneBuilder(_rules);
             _task = Task.Run(() =>
             {
                 b.Analyze(path, s => _status = s);
-                _status = "概要図を作成中…";
+                _status = "개요도 작성 중…";
                 MakeOverviewPixels(b);
             });
             _builder = b;
@@ -120,7 +120,7 @@ namespace DxfScene.Runtime
                 r.Offset = new Vec2(ParseF(_offX.TryGetValue(r, out var x) ? x : "0"), ParseF(_offY.TryGetValue(r, out var y) ? y : "0"));
             }
             _state = State.Building;
-            _status = "3D 生成中…";
+            _status = "3D 생성 중…";
             _task = Task.Run(() => { _model = _builder.Build(sel, s => _status = s); });
         }
 
@@ -131,7 +131,7 @@ namespace DxfScene.Runtime
             if (t.IsFaulted)
             {
                 var ex = t.Exception?.GetBaseException();
-                _error = "エラー: " + ex?.Message;
+                _error = "오류: " + ex?.Message;
                 Debug.LogException(ex);
                 _state = State.Start;
                 return;
@@ -156,9 +156,9 @@ namespace DxfScene.Runtime
                 _offX[r] = "0"; _offY[r] = "0";
             }
             RefreshChoices();
-            if (_builder.Regions.Count == 0) { _error = "図形が見つかりませんでした"; _state = State.Start; return; }
+            if (_builder.Regions.Count == 0) { _error = "도형을 찾을 수 없습니다"; _state = State.Start; return; }
 
-            // 迷う所がなければ (層が全部わかり、案もない) すぐに生成
+            // 고를 것이 없으면 (층을 모두 알고 안도 없음) 바로 생성
             bool simple = _builder.NeedFloorInput().Count == 0 && _builder.CandidatesByFloor().All(kv => kv.Value.Count == 1);
             if (simple && _builder.Regions.Count == 1) StartBuild();
             else _state = State.Setup;
@@ -253,18 +253,18 @@ namespace DxfScene.Runtime
         {
             _panel = new Rect(sw / 2 - 320, sh / 2 - 110, 640, 220);
             GUILayout.BeginArea(_panel, GUI.skin.box);
-            GUILayout.Label("DXF / DWG → 3D ビューア", Bold(20));
+            GUILayout.Label("DXF / DWG → 3D 뷰어", Bold(20));
             GUILayout.Space(8);
-            if (GUILayout.Button("ファイルを開く…", GUILayout.Height(36)))
+            if (GUILayout.Button("파일 열기…", GUILayout.Height(36)))
             {
                 var p = NativeFileDialog.OpenCadFile();
                 if (!string.IsNullOrEmpty(p)) { _path = p; StartLoad(); }
             }
             GUILayout.Space(6);
-            GUILayout.Label("またはパスを入力:");
+            GUILayout.Label("또는 경로 입력:");
             GUILayout.BeginHorizontal();
             _path = GUILayout.TextField(_path, GUILayout.Width(520));
-            if (GUILayout.Button("読込")) { if (File.Exists(_path)) StartLoad(); else _error = "ファイルが見つかりません"; }
+            if (GUILayout.Button("읽기")) { if (File.Exists(_path)) StartLoad(); else _error = "파일을 찾을 수 없습니다"; }
             GUILayout.EndHorizontal();
             if (_error != null) GUILayout.Label(_error, Colored(Color.red));
             GUILayout.EndArea();
@@ -285,11 +285,11 @@ namespace DxfScene.Runtime
             float lw = 520;
             _panel = new Rect(10, 10, lw, sh - 20);
             GUILayout.BeginArea(_panel, GUI.skin.box);
-            GUILayout.Label("階・案の確認", Bold(18));
-            GUILayout.Label("図面内の領域を検出しました。右の図の番号と対応しています。\n" +
-                            "・階が空欄の領域は階を入力してください（例: 1, 2, B1）\n" +
-                            "・同じ階に複数の領域がある場合は、使う案を選んでください\n" +
-                            "・不要な領域はチェックを外してください", Wrap());
+            GUILayout.Label("층·안 확인", Bold(18));
+            GUILayout.Label("도면 안의 영역을 검출했습니다. 오른쪽 그림의 번호와 대응합니다.\n" +
+                            "· 층이 비어 있는 영역은 층을 입력하세요 (예: 1, 2, B1)\n" +
+                            "· 같은 층에 영역이 여러 개 있으면 사용할 안을 선택하세요\n" +
+                            "· 필요 없는 영역은 체크를 해제하세요", Wrap());
             _scroll = GUILayout.BeginScrollView(_scroll);
             bool changed = false;
             foreach (var r in _builder.Regions)
@@ -298,14 +298,14 @@ namespace DxfScene.Runtime
                 GUILayout.BeginHorizontal();
                 bool inc = GUILayout.Toggle(r.Include, $" #{r.Index}", GUILayout.Width(60));
                 if (inc != r.Include) { r.Include = inc; changed = true; }
-                string det = r.Floor.HasValue && r.FloorLabel != null ? $"階: 「{Short(r.FloorLabel)}」" : r.AltLabel != null ? "" : "階: 自動認識できず";
-                if (r.AltLabel != null) det += $"  案: 「{Short(r.AltLabel)}」";
+                string det = r.Floor.HasValue && r.FloorLabel != null ? $"층: “{Short(r.FloorLabel)}”" : r.AltLabel != null ? "" : "층: 자동 인식 실패";
+                if (r.AltLabel != null) det += $"  안: “{Short(r.AltLabel)}”";
                 GUILayout.Label(det, Wrap());
                 GUILayout.EndHorizontal();
                 if (r.Include)
                 {
                     GUILayout.BeginHorizontal();
-                    GUILayout.Label("階", GUILayout.Width(24));
+                    GUILayout.Label("층", GUILayout.Width(24));
                     var old = _floorText[r];
                     bool missing = !ParseFloor(old).HasValue;
                     var prev = GUI.backgroundColor;
@@ -313,7 +313,7 @@ namespace DxfScene.Runtime
                     _floorText[r] = GUILayout.TextField(old, GUILayout.Width(50));
                     GUI.backgroundColor = prev;
                     if (_floorText[r] != old) changed = true;
-                    GUILayout.Label("ずれ補正 X", GUILayout.Width(70));
+                    GUILayout.Label("위치 보정 X", GUILayout.Width(70));
                     _offX[r] = GUILayout.TextField(_offX[r], GUILayout.Width(50));
                     GUILayout.Label("Y", GUILayout.Width(14));
                     _offY[r] = GUILayout.TextField(_offY[r], GUILayout.Width(50));
@@ -329,23 +329,23 @@ namespace DxfScene.Runtime
             foreach (var kv in cands.Where(k => k.Value.Count > 1))
             {
                 GUILayout.Space(6);
-                GUILayout.Label($"{SceneRenderer.FloorName(kv.Key)} の案を選択", Bold(15));
+                GUILayout.Label($"{SceneRenderer.FloorName(kv.Key)} 안 선택", Bold(15));
                 foreach (var r in kv.Value)
                 {
                     bool on = _chosen.TryGetValue(kv.Key, out var cur) && cur == r;
-                    string name = r.AltLabel != null ? $"#{r.Index} 「{Short(r.AltLabel)}」" : $"#{r.Index}";
+                    string name = r.AltLabel != null ? $"#{r.Index} “{Short(r.AltLabel)}”" : $"#{r.Index}";
                     if (GUILayout.Toggle(on, " " + name) && !on) _chosen[kv.Key] = r;
                 }
             }
             GUILayout.EndScrollView();
 
             var need = _builder.NeedFloorInput();
-            if (need.Count > 0) GUILayout.Label($"階が未入力の領域があります: {string.Join(", ", need.Select(r => "#" + r.Index))}", Colored(new Color(0.8f, 0.1f, 0.1f)));
+            if (need.Count > 0) GUILayout.Label($"층이 입력되지 않은 영역이 있습니다: {string.Join(", ", need.Select(r => "#" + r.Index))}", Colored(new Color(0.8f, 0.1f, 0.1f)));
             GUILayout.BeginHorizontal();
             GUI.enabled = need.Count == 0 && _chosen.Count > 0;
-            if (GUILayout.Button("3D 生成", GUILayout.Height(36))) StartBuild();
+            if (GUILayout.Button("3D 생성", GUILayout.Height(36))) StartBuild();
             GUI.enabled = true;
-            if (GUILayout.Button("戻る", GUILayout.Height(36), GUILayout.Width(80))) _state = State.Start;
+            if (GUILayout.Button("뒤로", GUILayout.Height(36), GUILayout.Width(80))) _state = State.Start;
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
 
@@ -384,15 +384,15 @@ namespace DxfScene.Runtime
             GUILayout.BeginArea(_panel, GUI.skin.box);
             GUILayout.Label(Path.GetFileName(_path), Bold(14));
             _scroll2 = GUILayout.BeginScrollView(_scroll2);
-            GUILayout.Label("階", Bold(14));
+            GUILayout.Label("층", Bold(14));
             foreach (var f in _model.Floors)
             {
                 bool on = _floorOn[f.Floor];
-                bool n = GUILayout.Toggle(on, $" {SceneRenderer.FloorName(f.Floor)}  (領域 #{f.Region.Index})");
+                bool n = GUILayout.Toggle(on, $" {SceneRenderer.FloorName(f.Floor)}  (영역 #{f.Region.Index})");
                 if (n != on) { _floorOn[f.Floor] = n; _renderer.SetFloorVisible(f.Floor, n); }
             }
             GUILayout.Space(6);
-            GUILayout.Label("要素", Bold(14));
+            GUILayout.Label("요소", Bold(14));
             var counts = _model.CountByCategory();
             foreach (var c in _rules.Categories)
             {
@@ -408,10 +408,10 @@ namespace DxfScene.Runtime
                 if (n != on) { _catOn[c.Id] = n; _renderer.SetCategoryVisible(c.Id, n); }
             }
             GUILayout.EndScrollView();
-            GUILayout.Label("右ドラッグ: 回転 / 中ドラッグ・Shift+右: 移動\nホイール: ズーム / WASD QE: 移動 / F: 全体表示", Wrap(12));
-            if (GUILayout.Button("階・案を選び直す")) { _renderer.Clear(); _state = State.Setup; }
-            if (GUILayout.Button("ルール再読込して再解析")) StartLoad();
-            if (GUILayout.Button("別のファイルを開く")) { _renderer.Clear(); _state = State.Start; }
+            GUILayout.Label("오른쪽 드래그: 회전 / 가운데 드래그·Shift+오른쪽: 이동\n휠: 확대·축소 / WASD QE: 이동 / F: 전체 보기", Wrap(12));
+            if (GUILayout.Button("층·안 다시 선택")) { _renderer.Clear(); _state = State.Setup; }
+            if (GUILayout.Button("규칙 다시 읽고 재분석")) StartLoad();
+            if (GUILayout.Button("다른 파일 열기")) { _renderer.Clear(); _state = State.Start; }
             GUILayout.EndArea();
         }
 
