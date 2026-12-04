@@ -1,0 +1,61 @@
+using System.Collections.Generic;
+
+namespace DxfScene.Core
+{
+    /// <summary>3D 물체 형태</summary>
+    public enum ObjKind
+    {
+        Prism,   // 다각형 돌출
+        Box,     // 방향 있는 상자
+        Flat,    // 바닥 면 (다각형)
+        Stair,   // 계단 (상자 + 단수)
+        Cylinder,
+        Tree,
+        Label,   // 떠 있는 문자
+    }
+
+    /// <summary>
+    /// 장면 물체. 좌표는 장면 좌표 (m): X = 도면 X, Z = 도면 Y, 높이 = Base ~ Base+Height
+    /// </summary>
+    public class SceneObject
+    {
+        public Category Cat;
+        public ObjKind Kind;
+        public int Floor;
+        public List<Vec2> Poly;      // Prism / Flat
+        public OrientedRect Rect;    // Box / Stair / Cylinder / Tree / Label (m)
+        public double Base;          // 층 바닥 기준 + 띄움 (m, 절대 높이)
+        public double Height;        // m
+        public int Steps;            // 계단 단수
+        public string Text;          // Label 문자 / 원본 블록명 등
+        public double TextSize;      // Label 글자 높이 (m)
+    }
+
+    public class SceneFloor
+    {
+        public int Floor;
+        public double Elevation;     // m
+        public Region Region;
+        public Bounds2 Bounds;       // 장면 좌표 (m)
+    }
+
+    public class SceneModel
+    {
+        public List<SceneObject> Objects = new List<SceneObject>();
+        public List<SceneFloor> Floors = new List<SceneFloor>();
+        public Bounds2 Bounds = Bounds2.Empty;
+        public List<string> Log = new List<string>();
+
+        /// <summary>카테고리별 개수 요약</summary>
+        public Dictionary<string, int> CountByCategory()
+        {
+            var d = new Dictionary<string, int>();
+            foreach (var o in Objects)
+            {
+                string k = o.Cat?.Id ?? "?";
+                d[k] = d.TryGetValue(k, out var n) ? n + 1 : 1;
+            }
+            return d;
+        }
+    }
+}

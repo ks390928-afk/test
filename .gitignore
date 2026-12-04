@@ -1,0 +1,15 @@
+# Unity
+UnityApp/[Ll]ibrary/
+UnityApp/[Tt]emp/
+UnityApp/[Oo]bj/
+UnityApp/[Bb]uild/
+UnityApp/[Bb]uilds/
+UnityApp/[Ll]ogs/
+UnityApp/[Uu]ser[Ss]ettings/
+UnityApp/*.csproj
+UnityApp/*.sln
+UnityApp/.vs/
+UnityApp/.vscode/
+# .NET 도구
+Tools/**/bin/
+Tools/**/obj/

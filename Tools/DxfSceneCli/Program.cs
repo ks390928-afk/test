@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using DxfScene.Core;
+
+/// <summary>
+/// 코어 처리 검증용 콘솔 도구 (Unity 없이 실행)
+/// 사용법: DxfSceneCli &lt;rules.json&gt; &lt;drawing.dxf|dwg&gt; [출력.json] [영역번호들(쉼표)]
+/// </summary>
+class Program
+{
+    static int Main(string[] args)
+    {
+        if (args.Length < 2) { Console.WriteLine("usage: DxfSceneCli <rules.json> <drawing.dxf|dwg> [out.json] [regions]"); return 1; }
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var rules = RuleSet.LoadFile(args[0]);
+        var b = new DxfSceneBuilder(rules);
+        b.Analyze(args[1], s => Console.WriteLine($"[{sw.ElapsedMilliseconds,6}ms] {s}"));
+        var d = b.Drawing;
+        Console.WriteLine($"entities={d.EntityCount} shapes={d.Shapes.Count} inserts={d.Inserts.Count} texts={d.Texts.Count} marks={d.Marks.Count} warnings={d.Warnings.Count}");
+        foreach (var w in d.Warnings.Take(5)) Console.WriteLine("  warn: " + w);
+        if (Environment.GetEnvironmentVariable("DEBUGMARKS") != null)
+            foreach (var m in d.Marks.Where(m => !m.IsSegment).OrderByDescending(m => (m.B.X - m.A.X) * (m.B.Y - m.A.Y)).Take(8))
+                Console.WriteLine($"  bigbox {m.A} {m.B}");
+        if (Environment.GetEnvironmentVariable("DEBUGMARKS") != null)
+            foreach (var m in d.Marks.Where(m => m.IsSegment).OrderByDescending(m => (m.B - m.A).Length).Take(5))
+                Console.WriteLine($"  bigseg {m.A} {m.B}");
+        if (Environment.GetEnvironmentVariable("DEBUGMARKS") != null) foreach (var t in d.Texts.OrderByDescending(t => t.Height).Take(6)) Console.WriteLine($"  bigtext {t.Height:F0} {t.Layer} {t.Pos} [{t.Text.Replace("\n"," ")}]");
+        foreach (var i in d.Inserts.Where(i=>i.Cat?.Id=="Unknown")) Console.WriteLine($"  unknown {i.Block} {i.Rect.Center} {i.Rect.Width:F0}x{i.Rect.Depth:F0}");
+        var dm = Environment.GetEnvironmentVariable("DUMPMARKS");
+        if (dm != null)
+            using (var w = new StreamWriter(dm))
+                foreach (var m in d.Marks) w.WriteLine($"{(m.IsSegment ? 1 : 0)} {m.A.X:F0} {m.A.Y:F0} {m.B.X:F0} {m.B.Y:F0}");
+        Console.WriteLine("Regions:");
+        foreach (var r in b.Regions) Console.WriteLine("  " + r);
+
+        // 영역 선택: 인자로 지정, 없으면 층별 첫 번째 후보 (층 미상은 1층부터 차례로)
+        var sel = new Dictionary<int, Region>();
+        if (args.Length >= 4)
+        {
+            int f = 1;
+            foreach (var s in args[3].Split(','))
+            {
+                var r = b.Regions.First(x => x.Index == int.Parse(s));
+                int fl = r.Floor ?? f;
+                while (sel.ContainsKey(fl)) fl++;
+                sel[fl] = r; f = fl + 1;
+            }
+        }
+        else
+        {
+            foreach (var kv in b.CandidatesByFloor()) sel[kv.Key] = kv.Value[0];
+            if (sel.Count == 0 && b.Regions.Count > 0) sel[1] = b.Regions[0];
+        }
+        var model = b.Build(sel, s => Console.WriteLine($"[{sw.ElapsedMilliseconds,6}ms] {s}"));
+        foreach (var l in model.Log) Console.WriteLine("  " + l);
+        foreach (var kv in model.CountByCategory().OrderByDescending(k => k.Value)) Console.WriteLine($"  {kv.Key,-18} {kv.Value}");
+        Console.WriteLine($"total {sw.ElapsedMilliseconds}ms");
+
+        if (args.Length >= 3) Dump(model, b, args[2]);
+        return 0;
+    }
+
+    // 검증용 JSON 출력 (파이썬으로 상면도 렌더링)
+    static void Dump(SceneModel m, DxfSceneBuilder b, string path)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        var sb = new StringBuilder();
+        sb.Append("{\"regions\":[");
+        sb.Append(string.Join(",", b.Regions.Select(r => string.Format(ci, "[{0},{1},{2},{3},{4},\"{5}\",\"{6}\"]", r.Index, r.Bounds.MinX, r.Bounds.MinY, r.Bounds.MaxX, r.Bounds.MaxY, Esc(r.FloorLabel), Esc(r.AltLabel)))));
+        sb.Append("],\"objects\":[");
+        bool first = true;
+        foreach (var o in m.Objects)
+        {
+            if (!first) sb.Append(','); first = false;
+            var pts = o.Poly ?? (o.Kind == ObjKind.Label ? new List<Vec2> { o.Rect.Center } : o.Rect.Corners().ToList());
+            sb.Append("{\"c\":\"").Append(o.Cat?.Id).Append("\",\"k\":\"").Append(o.Kind).Append("\",\"f\":").Append(o.Floor)
+              .Append(",\"col\":\"").Append(o.Cat?.Color).Append("\",\"t\":\"").Append(Esc(o.Kind == ObjKind.Label ? o.Text : null)).Append("\",\"p\":[");
+            sb.Append(string.Join(",", pts.Select(p => string.Format(ci, "[{0:F2},{1:F2}]", p.X, p.Y))));
+            sb.Append("]}");
+        }
+        sb.Append("]}");
+        File.WriteAllText(path, sb.ToString());
+    }
+    static string Esc(string s) => (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", " ");
+}

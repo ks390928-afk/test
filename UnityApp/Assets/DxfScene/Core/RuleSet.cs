@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.RegularExpressions;
+
+namespace DxfScene.Core
+{
+    /// <summary>요소를 3D로 만드는 방식</summary>
+    public enum BuildMode
+    {
+        Wall,    // 벽: 닫힌 폴리라인은 돌출, 열린 선은 두께를 준 벽체
+        Box,     // 상자: 블록 외곽 / 닫힌 도형을 높이만큼 돌출
+        Door,    // 문: 블록 외곽 상자 (반투명)
+        Window,  // 창: 바닥에서 띄운 반투명 상자
+        Flat,    // 평면: 도로/주차 등 바닥에 깔리는 면, 열린 선은 띠
+        Fence,   // 경계선: 얇고 낮은 벽
+        Stair,   // 계단: 영역을 계단 형태로 생성
+        Marker,  // 표식: 문자 위치 등에 기본 크기 물체 배치
+    }
+
+    /// <summary>인식 카테고리 하나 (벽, 문, 설비 …)</summary>
+    public class Category
+    {
+        public string Id;
+        public string Name;              // UI 표시용 이름
+        public BuildMode Mode;
+        public List<Regex> Layers = new List<Regex>();
+        public List<Regex> Blocks = new List<Regex>();
+        public List<Regex> Texts = new List<Regex>();
+        public double Height = 1.5;      // m
+        public double Elevation = 0;     // 바닥에서 띄우는 높이 m
+        public double Thickness = 0.2;   // 벽/띠/울타리 두께 m
+        public double[] MarkerSize = { 1, 1, 1 }; // 표식 크기 (W, D, H) m
+        public string Shape = "box";     // box / cylinder / tree
+        public string Color = "#BBBBBB";
+        public double Alpha = 1.0;
+        public bool Visible = true;
+        public bool UseSizeText = false; // "4.0 X 4.5", "H : 14m" 같은 문자로 크기 보정
+
+        public bool MatchLayer(string s) => Any(Layers, s);
+        public bool MatchBlock(string s) => Any(Blocks, s);
+        public bool MatchText(string s) => Any(Texts, s);
+        static bool Any(List<Regex> l, string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            foreach (var r in l) if (r.IsMatch(s)) return true;
+            return false;
+        }
+    }
+
+    /// <summary>인식 규칙 전체 (JSON 설정 파일에서 로드)</summary>
+    public class RuleSet
+    {
+        public double StoryHeight = 4.5;     // 층고 m
+        public double SlabThickness = 0.2;   // 바닥판 두께 m
+        public double RegionGapRatio = 0.01; // 영역(층/안) 분리 간격 = 전체 크기 × 비율
+        public double RegionMinAreaRatio = 0.04; // 가장 큰 영역 대비 최소 면적 비율
+        public int ExplodeLimit = 20000;     // 이 개수 이하 블록은 분해하여 내부 도형 인식
+        // 벽 자동 추정 (평행선 쌍): off / auto(규칙 벽이 적을 때만) / always
+        public string WallAuto = "auto";
+        public double WallAutoMinThickness = 80, WallAutoMaxThickness = 600, WallAutoMinOverlap = 500; // mm
+        public int WallAutoRuleThreshold = 50;
+        public List<Regex> WallAutoLayers = new List<Regex>(); // 비어있으면 모든 미분류 레이어
+        public List<Regex> FloorLabels = new List<Regex>();
+        public List<Regex> AltLabels = new List<Regex>();
+        public List<Regex> IgnoreLayers = new List<Regex>();
+        public List<Regex> RoomLabelLayers = new List<Regex>(); // 비어있으면 모든 문자 후보
+        public List<Category> Categories = new List<Category>();
+
+        public Category Find(string id) => Categories.Find(c => c.Id == id);
+
+        public bool IsIgnoredLayer(string layer)
+        {
+            foreach (var r in IgnoreLayers) if (r.IsMatch(layer)) return true;
+            return false;
+        }
+
+        /// <summary>블록 이름으로 카테고리 판정 (블록 규칙 우선)</summary>
+        public Category ByBlock(string blockName)
+        {
+            foreach (var c in Categories) if (c.MatchBlock(blockName)) return c;
+            return null;
+        }
+
+        /// <summary>레이어 이름으로 카테고리 판정</summary>
+        public Category ByLayer(string layer)
+        {
+            foreach (var c in Categories) if (c.MatchLayer(layer)) return c;
+            return null;
+        }
+
+        /// <summary>문자 내용으로 카테고리 판정 (표식용)</summary>
+        public Category ByText(string text)
+        {
+            foreach (var c in Categories) if (c.MatchText(text)) return c;
+            return null;
+        }
+
+        public static RuleSet LoadFile(string path) => LoadJson(File.ReadAllText(path));
+
+        public static RuleSet LoadJson(string json)
+        {
+            var root = MiniJson.Parse(json) as Dictionary<string, object>;
+            if (root == null) throw new FormatException("규칙 JSON 최상위는 객체여야 합니다");
+            var rs = new RuleSet();
+            var g = root.TryGetValue("global", out var go) ? go as Dictionary<string, object> : null;
+            rs.StoryHeight = g.GetNum("storyHeight", rs.StoryHeight);
+            rs.SlabThickness = g.GetNum("slabThickness", rs.SlabThickness);
+            rs.RegionGapRatio = g.GetNum("regionGapRatio", rs.RegionGapRatio);
+            rs.RegionMinAreaRatio = g.GetNum("regionMinAreaRatio", rs.RegionMinAreaRatio);
+            rs.ExplodeLimit = (int)g.GetNum("explodeLimit", rs.ExplodeLimit);
+            rs.FloorLabels = Rx(g.GetStrList("floorLabels"));
+            var wa = g != null && g.TryGetValue("wallAuto", out var wao) ? wao as Dictionary<string, object> : null;
+            rs.WallAuto = wa.GetStr("mode", rs.WallAuto);
+            rs.WallAutoMinThickness = wa.GetNum("minThickness", rs.WallAutoMinThickness);
+            rs.WallAutoMaxThickness = wa.GetNum("maxThickness", rs.WallAutoMaxThickness);
+            rs.WallAutoMinOverlap = wa.GetNum("minOverlap", rs.WallAutoMinOverlap);
+            rs.WallAutoRuleThreshold = (int)wa.GetNum("ruleWallThreshold", rs.WallAutoRuleThreshold);
+            rs.WallAutoLayers = Rx(wa.GetStrList("layers"));
+            rs.AltLabels = Rx(g.GetStrList("alternativeLabels"));
+            rs.IgnoreLayers = Rx(g.GetStrList("ignoreLayers"));
+            rs.RoomLabelLayers = Rx(g.GetStrList("roomLabelLayers"));
+
+            if (root.TryGetValue("categories", out var co) && co is List<object> cl)
+            {
+                foreach (var o in cl)
+                {
+                    var d = o as Dictionary<string, object>;
+                    if (d == null) continue;
+                    var c = new Category
+                    {
+                        Id = d.GetStr("id", "Unknown"),
+                        Mode = (BuildMode)Enum.Parse(typeof(BuildMode), d.GetStr("mode", "Box"), true),
+                        Layers = Rx(d.GetStrList("layers")),
+                        Blocks = Rx(d.GetStrList("blocks")),
+                        Texts = Rx(d.GetStrList("texts")),
+                    };
+                    c.Name = d.GetStr("name", c.Id);
+                    c.Height = d.GetNum("height", c.Height);
+                    c.Elevation = d.GetNum("elevation", c.Elevation);
+                    c.Thickness = d.GetNum("thickness", c.Thickness);
+                    c.Color = d.GetStr("color", c.Color);
+                    c.Alpha = d.GetNum("alpha", c.Alpha);
+                    c.Shape = d.GetStr("shape", c.Shape);
+                    c.Visible = d.GetBool("visible", c.Visible);
+                    c.UseSizeText = d.GetBool("useSizeText", c.UseSizeText);
+                    var ms = d.GetNumList("markerSize");
+                    if (ms.Count == 3) c.MarkerSize = ms.ToArray();
+                    rs.Categories.Add(c);
+                }
+            }
+            return rs;
+        }
+
+        static List<Regex> Rx(List<string> l)
+        {
+            var r = new List<Regex>();
+            foreach (var s in l) r.Add(new Regex(s, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+            return r;
+        }
+    }
+}

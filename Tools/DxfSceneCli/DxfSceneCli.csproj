@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ACadSharp" Version="3.8.30" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Unity 프로젝트의 코어 소스를 그대로 컴파일 (단일 소스) -->
+    <Compile Include="../../UnityApp/Assets/DxfScene/Core/**/*.cs" />
+  </ItemGroup>
+</Project>

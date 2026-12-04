@@ -1,0 +1,6 @@
+{
+    "name": "DxfScene.Setup.Editor",
+    "includePlatforms": [ "Editor" ],
+    "references": [],
+    "autoReferenced": false
+}
