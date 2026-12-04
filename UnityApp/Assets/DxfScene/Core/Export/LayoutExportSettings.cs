@@ -17,13 +17,14 @@ namespace DxfScene.Core.Export
         Wall,      // Type 43
         Door,      // Type 22 (문 모델)
         Conveyor,  // Type 12 (+ 층별 Type 82)
-        Machine,   // Type 22 (장비 모델)
+        Machine,   // Type 22 (장비 모델 M/01/5AM_0, 외접 사각형)
+        Box,       // Type 22 (상자 모델 W/01/023, 방향 있는 상자 + 높이) : 벽이 아닌 물체
     }
 
     public static class LayoutTypes
     {
         /// <summary>설정 화면에서 고를 수 있는 종류 (None 제외)</summary>
-        public static readonly LayoutType[] Selectable = { LayoutType.Floor, LayoutType.Wall, LayoutType.Door, LayoutType.Conveyor, LayoutType.Machine };
+        public static readonly LayoutType[] Selectable = { LayoutType.Floor, LayoutType.Wall, LayoutType.Box, LayoutType.Door, LayoutType.Conveyor, LayoutType.Machine };
 
         public static string ToName(LayoutType t) => t.ToString().ToUpperInvariant();
 
@@ -58,9 +59,15 @@ namespace DxfScene.Core.Export
         public LayoutColor WallColor = new LayoutColor(0.91, 0.51, 0.10);
         public string MachineModel = "M/01/5AM_0";
         public string DoorModel = "A/03/ACC600000";
+        public double MachineModelSize = 2.8;                  // MACHINE 모델 원래 크기 (Qx/Qy = 크기 / 이 값)
+        public string BoxModel = "W/01/023";
+        public double[] BoxModelSize = { 0.36, 0.36, 0.36 };    // BOX 모델 원래 크기 (Q = 크기 / 이 값)
         public LayoutType DefaultType = LayoutType.Wall;       // 지정 없는 카테고리의 종류
         public Dictionary<string, LayoutType> Types = new Dictionary<string, LayoutType>();  // 카테고리 Id → 종류
         public Dictionary<string, bool> Enabled = new Dictionary<string, bool>();           // 카테고리 Id → 출력 여부
+
+        /// <summary>사용자 설정 파일 버전 (종류 기본값이 바뀌면 올림)</summary>
+        public const int FileVersion = 2;
 
         public LayoutType TypeOf(Category c)
         {
@@ -79,6 +86,7 @@ namespace DxfScene.Core.Export
             var s = (LayoutExportSettings)MemberwiseClone();
             s.Types = new Dictionary<string, LayoutType>(Types);
             s.Enabled = new Dictionary<string, bool>(Enabled);
+            s.BoxModelSize = (double[])BoxModelSize.Clone();
             return s;
         }
 
@@ -101,6 +109,10 @@ namespace DxfScene.Core.Export
             WallColor = Color(d, "wallColor", WallColor);
             MachineModel = d.GetStr("machineModel", MachineModel);
             DoorModel = d.GetStr("doorModel", DoorModel);
+            MachineModelSize = d.GetNum("machineModelSize", MachineModelSize);
+            BoxModel = d.GetStr("boxModel", BoxModel);
+            var bs = d.GetNumList("boxModelSize");
+            if (bs.Count == 3 && bs.TrueForAll(v => v > 0)) BoxModelSize = bs.ToArray();
             DefaultType = LayoutTypes.Parse(d.GetStr("defaultType", null), DefaultType);
             // "types": { "Slab": "FLOOR", ... }
             if (d.TryGetValue("types", out var to) && to is Dictionary<string, object> td)
@@ -139,7 +151,11 @@ namespace DxfScene.Core.Export
             sb.Append($"  \"floorColor\": {C(FloorColor)},\n");
             sb.Append($"  \"wallColor\": {C(WallColor)},\n");
             sb.Append($"  \"machineModel\": {LayoutJson.Quote(MachineModel)},\n");
+            sb.Append($"  \"version\": {FileVersion},\n");
             sb.Append($"  \"doorModel\": {LayoutJson.Quote(DoorModel)},\n");
+            sb.Append($"  \"machineModelSize\": {N(MachineModelSize)},\n");
+            sb.Append($"  \"boxModel\": {LayoutJson.Quote(BoxModel)},\n");
+            sb.Append($"  \"boxModelSize\": [{N(BoxModelSize[0])}, {N(BoxModelSize[1])}, {N(BoxModelSize[2])}],\n");
             sb.Append("  \"types\": {");
             sb.Append(string.Join(",", types.OrderBy(k => k.Key, StringComparer.Ordinal)
                 .Select(kv => $"\n    {LayoutJson.Quote(kv.Key)}: \"{LayoutTypes.ToName(kv.Value)}\"")));
@@ -158,7 +174,10 @@ namespace DxfScene.Core.Export
         public static LayoutExportSettings FromJson(LayoutExportSettings baseSettings, string json)
         {
             var s = baseSettings.Clone();
-            s.Apply(MiniJson.Parse(json) as Dictionary<string, object>);
+            var d = MiniJson.Parse(json) as Dictionary<string, object>;
+            // 이전 버전 파일의 종류/체크는 기본값이 바뀌었으므로 무시
+            if (d != null && d.GetNum("version", 1) < FileVersion) { d.Remove("types"); d.Remove("enabled"); }
+            s.Apply(d);
             return s;
         }
     }

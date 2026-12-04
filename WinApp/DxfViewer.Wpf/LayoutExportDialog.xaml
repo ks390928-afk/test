@@ -33,6 +33,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <Grid.Resources>
                     <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="0,3,6,3"/></Style>
@@ -60,8 +61,15 @@
                 <TextBlock Grid.Row="2" Grid.Column="3" Text="DOOR 모델" ToolTip="DOOR (Type 22) 의 Name"/>
                 <TextBox Grid.Row="2" Grid.Column="4" x:Name="DoorModelBox"/>
 
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="BOX 모델" ToolTip="BOX (Type 22) 의 Name"/>
+                <TextBox Grid.Row="3" Grid.Column="1" x:Name="BoxModelBox"/>
                 <TextBlock Grid.Row="3" Grid.Column="3" Text="MACHINE 모델" ToolTip="MACHINE (Type 22) 의 Name"/>
                 <TextBox Grid.Row="3" Grid.Column="4" x:Name="MachineModelBox"/>
+
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="BOX 모델 크기" ToolTip="모델 원래 크기 X,Y,Z (m). Q = 물체 크기 / 모델 크기"/>
+                <TextBox Grid.Row="4" Grid.Column="1" x:Name="BoxSizeBox"/>
+                <TextBlock Grid.Row="4" Grid.Column="3" Text="MACHINE 모델 크기" ToolTip="모델 원래 크기 (m). Qx/Qy = 물체 크기 / 모델 크기"/>
+                <TextBox Grid.Row="4" Grid.Column="4" x:Name="MachineSizeBox"/>
             </Grid>
         </GroupBox>
 
@@ -76,7 +84,7 @@
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
                     <Button Content="모두 선택" Padding="8,2" Margin="0,0,6,0" Click="CheckAll_Click"/>
                     <Button Content="모두 해제" Padding="8,2" Click="UncheckAll_Click"/>
-                    <TextBlock Text="  설비 관련은 MACHINE, 그 밖은 기본 WALL" Foreground="#777" VerticalAlignment="Center"/>
+                    <TextBlock Text="  벽은 WALL, 설비 관련은 MACHINE, 그 밖은 BOX" Foreground="#777" VerticalAlignment="Center"/>
                 </StackPanel>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel x:Name="CategoryPanel"/>

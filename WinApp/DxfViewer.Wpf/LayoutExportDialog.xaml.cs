@@ -64,6 +64,9 @@ namespace DxfViewer.Wpf
             WallColorBox.Text = ColorText(s.WallColor);
             DoorModelBox.Text = s.DoorModel;
             MachineModelBox.Text = s.MachineModel;
+            MachineSizeBox.Text = Num(s.MachineModelSize);
+            BoxModelBox.Text = s.BoxModel;
+            BoxSizeBox.Text = string.Join(", ", s.BoxModelSize.Select(Num));
 
             // 장면에 있는 카테고리만 (문자 라벨은 형태가 없어 제외)
             CategoryPanel.Children.Clear();
@@ -113,6 +116,13 @@ namespace DxfViewer.Wpf
             s.MachineModel = MachineModelBox.Text.Trim();
             if (s.DoorModel.Length == 0) { error = "DOOR 모델을 입력하세요"; return null; }
             if (s.MachineModel.Length == 0) { error = "MACHINE 모델을 입력하세요"; return null; }
+            if (!TryPositive(MachineSizeBox.Text, out s.MachineModelSize)) { error = "MACHINE 모델 크기는 0보다 큰 숫자여야 합니다"; return null; }
+            s.BoxModel = BoxModelBox.Text.Trim();
+            if (s.BoxModel.Length == 0) { error = "BOX 모델을 입력하세요"; return null; }
+            var bs = BoxSizeBox.Text.Split(new[] { ',', ' ', '/' }, StringSplitOptions.RemoveEmptyEntries);
+            var bv = new double[3];
+            if (bs.Length != 3 || !Enumerable.Range(0, 3).All(i => TryPositive(bs[i], out bv[i]))) { error = "BOX 모델 크기는 0보다 큰 숫자 3개 (X,Y,Z) 로 입력하세요"; return null; }
+            s.BoxModelSize = bv;
             foreach (var kv in _catRows)
             {
                 s.Enabled[kv.Key] = kv.Value.check.IsChecked == true;
@@ -183,7 +193,7 @@ namespace DxfViewer.Wpf
         static string Summary(Dictionary<int, int> c)
         {
             int Get(int t) => c.TryGetValue(t, out int n) ? n : 0;
-            return $"FLOOR {Get(91)} / WALL {Get(43)} / Type22 {Get(22)} / CONVEYOR {Get(12)}";
+            return $"FLOOR {Get(91)} / WALL {Get(43)} / Type22 (MACHINE·BOX·DOOR) {Get(22)} / CONVEYOR {Get(12)}";
         }
 
         static Brush Brush(LayoutColor c) =>

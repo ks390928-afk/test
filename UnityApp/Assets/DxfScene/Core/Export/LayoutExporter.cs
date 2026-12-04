@@ -140,8 +140,27 @@ namespace DxfScene.Core.Export
                 Add(new LayoutElement
                 {
                     Type = 22, Id = NextId(22), Name = (s.MachineModel ?? "").Trim(), Floor = no,
-                    Px = p.X, Py = p.Y, Qx = b.Width / 2.8, Qy = b.Height / 2.8, Qz = 1,
+                    Px = p.X, Py = p.Y, Qx = b.Width / s.MachineModelSize, Qy = b.Height / s.MachineModelSize, Qz = 1,
                     Mx = b.Width, My = b.Height, Mz = 0, Rz = 180,
+                });
+            }
+
+            // ---- BOX: 벽이 아닌 물체. 상자 모델을 방향 있는 사각형 + 높이로 늘림 ----
+            //  Q = 실제 크기 / 모델 크기, M = 실제 크기 (m), Rz = 회전 (도)
+            foreach (var o in objs.Where(o => T(o) == LayoutType.Box))
+            {
+                var r = OrientedOf(o);
+                if (r.Width <= 0 || r.Depth <= 0) continue;
+                int no = FloorNo(o);
+                var p = r.Center - FloorCenter(no);
+                double h = Math.Max(o.Height, 0.01); // 바닥 면 등 높이 0 은 최소 두께
+                var ms = s.BoxModelSize;
+                Add(new LayoutElement
+                {
+                    Type = 22, Id = NextId(22), Name = (s.BoxModel ?? "").Trim(), Floor = no,
+                    Px = p.X, Py = p.Y, Pz = Math.Max(0, o.Cat.Elevation),
+                    Qx = r.Width / ms[0], Qy = r.Depth / ms[1], Qz = h / ms[2],
+                    Mx = r.Width, My = r.Depth, Mz = h, Rz = Degrees(r.Rotation),
                 });
             }
 
@@ -204,6 +223,27 @@ namespace DxfScene.Core.Export
         }
 
         static Bounds2 BoundsOf(SceneObject o) => o.Poly != null ? Bounds2.Of(o.Poly) : o.Rect.Bounds;
+
+        /// <summary>물체의 방향 있는 사각형 (다각형은 최소 면적 외접 사각형)</summary>
+        static OrientedRect OrientedOf(SceneObject o)
+        {
+            if (o.Poly == null) return o.Rect;
+            var r = MinAreaRect(o.Poly);
+            // 축 정렬 사각형과 거의 같으면 회전 없이 (기둥 등이 비스듬해지지 않도록)
+            var b = Bounds2.Of(o.Poly);
+            if (b.Area <= r.Width * r.Depth * 1.05) return new OrientedRect { Center = b.Center, Width = b.Width, Depth = b.Height };
+            return r;
+        }
+
+        /// <summary>라디안 → 도 (-90 ~ 90 으로 정규화, 상자는 180도 대칭)</summary>
+        static double Degrees(double rad)
+        {
+            double d = rad * 180 / Math.PI;
+            d %= 180;
+            if (d > 90) d -= 180;
+            if (d <= -90) d += 180;
+            return d;
+        }
 
         /// <summary>
         /// 벽으로 출력할 형태 결정

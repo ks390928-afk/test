@@ -52,9 +52,9 @@
 3D 생성 후 "Layout JSON 내보내기…" 를 누르면 설정 대화상자가 열립니다.
 
 - **층**: 출력할 층을 체크.
-- **요소**: 인식된 카테고리별로 출력 여부를 체크하고 종류 (FLOOR / WALL / DOOR / CONVEYOR / MACHINE) 를 선택.
-  기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 설비 관련 (설비·랙·차량) → MACHINE, **그 밖은 모두 WALL** 입니다. 도로·주차장·구역·수목·미분류 블록은 처음에 체크 해제되어 있습니다.
-- **출력 설정**: FLOOR 높이, WALL 높이·두께, FLOOR/WALL 색 (R,G,B 0~1), DOOR/MACHINE 모델명.
+- **요소**: 인식된 카테고리별로 출력 여부를 체크하고 종류 (FLOOR / WALL / BOX / DOOR / CONVEYOR / MACHINE) 를 선택.
+  기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 벽 (벽·자동 추정 벽·창·경계선) → WALL, 설비 관련 (설비·랙·차량) → MACHINE, **그 밖 (벽이 아닌 물체) 은 BOX** 입니다. 도로·주차장·구역·수목·미분류 블록은 처음에 체크 해제되어 있습니다.
+- **출력 설정**: FLOOR 높이, WALL 높이·두께, FLOOR/WALL 색 (R,G,B 0~1), DOOR/MACHINE/BOX 모델명과 모델 원래 크기.
 - 설정은 `%AppData%\DxfViewer\LayoutExportSettings.json` 에 저장되어 다음에도 사용됩니다 (종류·체크는 규칙 파일 기본값과 다른 것만 저장). "기본값으로" 는 `DxfRules.json` 의 `layoutExport` 값으로 되돌립니다.
 - 파일 이름 기본값: `<도면명>_YYMMDDhhmmss_Layout.json`
 
@@ -65,13 +65,14 @@
 | `e[0]` | 0 | 헤더. Name = 도면 파일명, Floor = FLOOR 수, Mx/My = 가장 큰 FLOOR 크기 |
 | FLOOR | 91 | `FLR_01`, `FLR_02` … (아래층부터 1, 2, …). Pz = (번호 - 1) × FLOOR 높이, Qx/Qy = 크기 (m), Group 4 |
 | WALL | 43 | P/Q = 첫 두 점, 3번째 이후 점은 `Points` ("x,y,0,0" 반복) 와 `Oz` (점 수). Mx = 두께, My = 높이, Group 2 |
-| MACHINE | 22 | 외접 사각형 중심 / 크기, Qx/Qy = 크기 / 2.8, Rz = 180 |
+| MACHINE | 22 | Name = `M/01/5AM_0`. 외접 사각형 중심 / 크기, Qx/Qy = 크기 / 2.8 (모델 크기), Rz = 180 |
+| BOX | 22 | Name = `W/01/023`. 방향 있는 상자: P = 중심, Pz = 띄움 높이, M = 크기·높이 (m), Q = M / 모델 크기 (0.36, 0.36, 0.36), Rz = 회전 (도) |
 | CONVEYOR | 82 / 12 | 영역 → 중심선 경로. 층마다 첫 Type 12 앞에 Type 82 |
 | DOOR | 22 | Name = DOOR 모델 (`A/03/ACC600000`), 위치 = 문 중심, Group 3 |
 
 - 좌표는 m, 각 FLOOR 중심을 (0,0) 으로 한 상대 좌표. 숫자는 소수 3자리.
 - 벽·울타리·띠 같은 얇은 요소는 중심선으로, 끝점이 0.25 m 이내로 이어지면 하나의 다중점 WALL 로 합칩니다.
-  설비 등 면적이 있는 요소는 닫힌 외곽선 WALL (첫 변의 중점에서 시작해 한 바퀴) 로 출력합니다.
+  WALL 로 지정한 면적이 있는 요소는 닫힌 외곽선 WALL (첫 변의 중점에서 시작해 한 바퀴) 로 출력합니다.
 - FLOOR 사각형은 인식된 바닥판 (벽·기둥 범위) 입니다. FLOOR 가 없으면 내보낼 수 없습니다.
 - **종류 추가** (PILLAR, 크레인, 문자 등): `Core/Export/LayoutExportSettings.cs` 의 `LayoutType` 에 값을 추가하고 `LayoutExporter.Build` 에 출력 처리를 추가합니다. 카테고리와의 대응은 `DxfRules.json` 의 `layoutExport.types` 또는 대화상자에서 지정합니다.
 
@@ -79,9 +80,11 @@
 "layoutExport": {
   "floorHeight": 8, "wallHeight": 3, "wallThickness": 0.1,
   "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
-  "machineModel": "M/01/5AM_0", "doorModel": "A/03/ACC600000",
-  "defaultType": "WALL",                       // 지정 없는 카테고리
+  "machineModel": "M/01/5AM_0", "machineModelSize": 2.8, "doorModel": "A/03/ACC600000",
+  "boxModel": "W/01/023", "boxModelSize": [ 0.36, 0.36, 0.36 ],
+  "defaultType": "BOX",                        // 지정 없는 카테고리
   "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
+             "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "WALL",
              "Equipment": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE" },
   "disabled": [ "Road", "Parking", "Zone", "Tree", "Unknown" ]   // 처음에 체크 해제
 }

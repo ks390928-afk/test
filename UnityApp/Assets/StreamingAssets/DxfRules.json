@@ -24,15 +24,18 @@
     "ignoreLayers": [ "^Defpoints$", "^DIM", "^S-DIM$", "^AXIS$", "^CEN(TER)?$", "^1 cen$", "^A-CENL$", "중심선", "^PDF" ]
   },
   // Layout JSON 출력 (Dxf2Json 형식) 기본 설정. 화면의 [Layout JSON 내보내기] 설정에서 변경 가능
-  //  types: 카테고리 Id → 종류 (FLOOR / WALL / DOOR / CONVEYOR / MACHINE / NONE), 지정 없으면 defaultType
-  //         설비 관련 (설비·랙·차량) 은 MACHINE
+  //  types: 카테고리 Id → 종류 (FLOOR / WALL / BOX / DOOR / CONVEYOR / MACHINE / NONE), 지정 없으면 defaultType
+  //         벽 (벽·자동 추정 벽·창·경계선) 은 WALL, 설비 관련 (설비·랙·차량) 은 MACHINE, 그 밖은 BOX
+  //  BOX = 상자 모델 (boxModel, 원래 크기 boxModelSize) 을 물체 크기·높이·방향에 맞춰 늘린 Type 22
   //  disabled: 처음에 체크를 해제해 둘 카테고리
   "layoutExport": {
     "floorHeight": 8, "wallHeight": 3, "wallThickness": 0.1,
     "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
-    "machineModel": "M/01/5AM_0", "doorModel": "A/03/ACC600000",
-    "defaultType": "WALL",
+    "machineModel": "M/01/5AM_0", "machineModelSize": 2.8, "doorModel": "A/03/ACC600000",
+    "boxModel": "W/01/023", "boxModelSize": [ 0.36, 0.36, 0.36 ],
+    "defaultType": "BOX",
     "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
+               "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "WALL",
                "Equipment": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE" },
     "disabled": [ "Road", "Parking", "Zone", "Tree", "Unknown" ]
   },
