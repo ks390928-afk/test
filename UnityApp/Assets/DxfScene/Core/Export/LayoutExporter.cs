@@ -155,12 +155,14 @@ namespace DxfScene.Core.Export
                 var p = r.Center - FloorCenter(no);
                 double h = Math.Max(o.Height, 0.01); // 바닥 면 등 높이 0 은 최소 두께
                 var ms = s.BoxModelSize;
+                var col = HexColor(o.Cat.Color); // 3D 화면의 표시 색
                 Add(new LayoutElement
                 {
                     Type = 22, Id = NextId(22), Name = (s.BoxModel ?? "").Trim(), Floor = no,
                     Px = p.X, Py = p.Y, Pz = Math.Max(0, o.Cat.Elevation),
                     Qx = r.Width / ms[0], Qy = r.Depth / ms[1], Qz = h / ms[2],
                     Mx = r.Width, My = r.Depth, Mz = h, Rz = Degrees(r.Rotation),
+                    Cr = col.R, Cg = col.G, Cb = col.B,
                 });
             }
 
@@ -223,6 +225,16 @@ namespace DxfScene.Core.Export
         }
 
         static Bounds2 BoundsOf(SceneObject o) => o.Poly != null ? Bounds2.Of(o.Poly) : o.Rect.Bounds;
+
+        /// <summary>"#RRGGBB" → RGB (0~1). 읽을 수 없으면 회색</summary>
+        public static LayoutColor HexColor(string hex)
+        {
+            var h = (hex ?? "").Trim().TrimStart('#');
+            if (h.Length == 8) h = h.Substring(2); // #AARRGGBB
+            if (h.Length == 6 && int.TryParse(h, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int v))
+                return new LayoutColor(((v >> 16) & 255) / 255.0, ((v >> 8) & 255) / 255.0, (v & 255) / 255.0);
+            return new LayoutColor(0.5, 0.5, 0.5);
+        }
 
         /// <summary>물체의 방향 있는 사각형 (다각형은 최소 면적 외접 사각형)</summary>
         static OrientedRect OrientedOf(SceneObject o)

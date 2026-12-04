@@ -18,7 +18,7 @@ namespace DxfScene.Core.Export
         Door,      // Type 22 (문 모델)
         Conveyor,  // Type 12 (+ 층별 Type 82)
         Machine,   // Type 22 (장비 모델 M/01/5AM_0, 외접 사각형)
-        Box,       // Type 22 (상자 모델 W/01/023, 방향 있는 상자 + 높이) : 벽이 아닌 물체
+        Box,       // Type 22 (상자 모델 W/01/Box____00_0, 방향 있는 상자 + 높이) : 벽이 아닌 물체
     }
 
     public static class LayoutTypes
@@ -60,14 +60,14 @@ namespace DxfScene.Core.Export
         public string MachineModel = "M/01/5AM_0";
         public string DoorModel = "A/03/ACC600000";
         public double MachineModelSize = 2.8;                  // MACHINE 모델 원래 크기 (Qx/Qy = 크기 / 이 값)
-        public string BoxModel = "W/01/023";
-        public double[] BoxModelSize = { 0.36, 0.36, 0.36 };    // BOX 모델 원래 크기 (Q = 크기 / 이 값)
+        public string BoxModel = "W/01/Box____00_0";
+        public double[] BoxModelSize = { 1, 0.36, 1 };          // BOX 모델 원래 크기 X,Y,Z (Q = 크기 / 이 값)
         public LayoutType DefaultType = LayoutType.Wall;       // 지정 없는 카테고리의 종류
         public Dictionary<string, LayoutType> Types = new Dictionary<string, LayoutType>();  // 카테고리 Id → 종류
         public Dictionary<string, bool> Enabled = new Dictionary<string, bool>();           // 카테고리 Id → 출력 여부
 
         /// <summary>사용자 설정 파일 버전 (종류 기본값이 바뀌면 올림)</summary>
-        public const int FileVersion = 2;
+        public const int FileVersion = 3;
 
         public LayoutType TypeOf(Category c)
         {
@@ -143,19 +143,23 @@ namespace DxfScene.Core.Export
                                  .ToDictionary(kv => kv.Key, kv => kv.Value);
             string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
             string C(LayoutColor c) => $"[{N(c.R)}, {N(c.G)}, {N(c.B)}]";
+            var b = baseline;
+            // 기본값과 다른 값만 쓰기 (기본값이 바뀌면 그대로 반영되도록)
+            var lines = new List<string> { $"\"version\": {FileVersion}" };
+            void Put(bool differs, string key, string json) { if (b == null || differs) lines.Add($"{LayoutJson.Quote(key)}: {json}"); }
+            Put(b != null && b.FloorHeight != FloorHeight, "floorHeight", N(FloorHeight));
+            Put(b != null && b.WallHeight != WallHeight, "wallHeight", N(WallHeight));
+            Put(b != null && b.WallThickness != WallThickness, "wallThickness", N(WallThickness));
+            Put(b != null && !b.FloorColor.Equals(FloorColor), "floorColor", C(FloorColor));
+            Put(b != null && !b.WallColor.Equals(WallColor), "wallColor", C(WallColor));
+            Put(b != null && b.MachineModel != MachineModel, "machineModel", LayoutJson.Quote(MachineModel));
+            Put(b != null && b.MachineModelSize != MachineModelSize, "machineModelSize", N(MachineModelSize));
+            Put(b != null && b.DoorModel != DoorModel, "doorModel", LayoutJson.Quote(DoorModel));
+            Put(b != null && b.BoxModel != BoxModel, "boxModel", LayoutJson.Quote(BoxModel));
+            Put(b != null && !b.BoxModelSize.SequenceEqual(BoxModelSize), "boxModelSize", $"[{N(BoxModelSize[0])}, {N(BoxModelSize[1])}, {N(BoxModelSize[2])}]");
             var sb = new StringBuilder();
             sb.Append("{\n");
-            sb.Append($"  \"floorHeight\": {N(FloorHeight)},\n");
-            sb.Append($"  \"wallHeight\": {N(WallHeight)},\n");
-            sb.Append($"  \"wallThickness\": {N(WallThickness)},\n");
-            sb.Append($"  \"floorColor\": {C(FloorColor)},\n");
-            sb.Append($"  \"wallColor\": {C(WallColor)},\n");
-            sb.Append($"  \"machineModel\": {LayoutJson.Quote(MachineModel)},\n");
-            sb.Append($"  \"version\": {FileVersion},\n");
-            sb.Append($"  \"doorModel\": {LayoutJson.Quote(DoorModel)},\n");
-            sb.Append($"  \"machineModelSize\": {N(MachineModelSize)},\n");
-            sb.Append($"  \"boxModel\": {LayoutJson.Quote(BoxModel)},\n");
-            sb.Append($"  \"boxModelSize\": [{N(BoxModelSize[0])}, {N(BoxModelSize[1])}, {N(BoxModelSize[2])}],\n");
+            foreach (var l in lines) sb.Append("  ").Append(l).Append(",\n");
             sb.Append("  \"types\": {");
             sb.Append(string.Join(",", types.OrderBy(k => k.Key, StringComparer.Ordinal)
                 .Select(kv => $"\n    {LayoutJson.Quote(kv.Key)}: \"{LayoutTypes.ToName(kv.Value)}\"")));
@@ -175,8 +179,9 @@ namespace DxfScene.Core.Export
         {
             var s = baseSettings.Clone();
             var d = MiniJson.Parse(json) as Dictionary<string, object>;
-            // 이전 버전 파일의 종류/체크는 기본값이 바뀌었으므로 무시
-            if (d != null && d.GetNum("version", 1) < FileVersion) { d.Remove("types"); d.Remove("enabled"); }
+            // 이전 버전 파일은 모든 값을 저장했으므로, 기본값이 바뀐 항목 (종류/체크/BOX 모델) 은 무시
+            if (d != null && d.GetNum("version", 1) < FileVersion)
+                foreach (var k in new[] { "types", "enabled", "boxModel", "boxModelSize" }) d.Remove(k);
             s.Apply(d);
             return s;
         }

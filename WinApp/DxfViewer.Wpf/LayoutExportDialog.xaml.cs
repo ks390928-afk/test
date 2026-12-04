@@ -21,6 +21,8 @@ namespace DxfViewer.Wpf
         readonly SceneModel _model;
         readonly RuleSet _rules;
         readonly string _drawingPath;
+        readonly ICollection<int> _hiddenFloors;     // 메인 화면에서 숨긴 층
+        readonly ICollection<string> _hiddenCats;    // 메인 화면에서 숨긴 카테고리
         LayoutExportSettings _settings;
 
         // 화면 항목
@@ -30,10 +32,14 @@ namespace DxfViewer.Wpf
         /// <summary>저장 후 결과 문구 (메인 화면 상태 표시용)</summary>
         public string ResultMessage { get; private set; }
 
-        public LayoutExportDialog(SceneModel model, RuleSet rules, string drawingPath)
+        /// <param name="hiddenFloors">메인 화면에서 체크 해제된 층 (처음 체크 상태에 반영)</param>
+        /// <param name="hiddenCats">메인 화면에서 체크 해제된 카테고리</param>
+        public LayoutExportDialog(SceneModel model, RuleSet rules, string drawingPath, ICollection<int> hiddenFloors, ICollection<string> hiddenCats)
         {
             InitializeComponent();
             _model = model; _rules = rules; _drawingPath = drawingPath;
+            _hiddenFloors = hiddenFloors ?? new HashSet<int>();
+            _hiddenCats = hiddenCats ?? new HashSet<string>();
             _settings = ExportSettingsStore.Load(rules);
             BuildFloorList();
             ShowSettings();
@@ -48,7 +54,7 @@ namespace DxfViewer.Wpf
             _floorChecks.Clear();
             foreach (var f in _model.Floors.OrderBy(f => f.Floor))
             {
-                var cb = new CheckBox { Content = $"{FloorName(f.Floor)} (영역 #{f.Region.Index})", IsChecked = true, Margin = new Thickness(0, 2, 16, 2) };
+                var cb = new CheckBox { Content = $"{FloorName(f.Floor)} (영역 #{f.Region.Index})", IsChecked = !_hiddenFloors.Contains(f.Floor), Margin = new Thickness(0, 2, 16, 2) };
                 _floorChecks[f.Floor] = cb;
                 FloorPanel.Children.Add(cb);
             }
@@ -91,7 +97,8 @@ namespace DxfViewer.Wpf
                 };
                 DockPanel.SetDock(swatch, Dock.Left);
                 row.Children.Add(swatch);
-                var check = new CheckBox { Content = $"{c.Name} ({n})", IsChecked = s.IsEnabled(c), VerticalAlignment = VerticalAlignment.Center };
+                // 처음 체크 = 메인 화면의 표시 체크 (출력 안 함 종류는 제외)
+                var check = new CheckBox { Content = $"{c.Name} ({n})", IsChecked = !_hiddenCats.Contains(c.Id) && s.TypeOf(c) != LayoutType.None, VerticalAlignment = VerticalAlignment.Center };
                 row.Children.Add(check);
                 CategoryPanel.Children.Add(row);
                 _catRows[c.Id] = (check, combo);
@@ -172,7 +179,7 @@ namespace DxfViewer.Wpf
         {
             _settings = LayoutExportSettings.FromRules(_rules);
             ShowSettings();
-            foreach (var cb in _floorChecks.Values) cb.IsChecked = true;
+            foreach (var kv in _floorChecks) kv.Value.IsChecked = !_hiddenFloors.Contains(kv.Key);
             MessageText.Text = "";
         }
 

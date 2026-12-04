@@ -51,6 +51,7 @@
 
 3D 생성 후 "Layout JSON 내보내기…" 를 누르면 설정 대화상자가 열립니다.
 
+- 대화상자를 열 때 층·요소의 체크는 메인 화면의 표시 체크를 그대로 반영합니다 (실명·문자 표시는 처음에 꺼져 있음).
 - **층**: 출력할 층을 체크.
 - **요소**: 인식된 카테고리별로 출력 여부를 체크하고 종류 (FLOOR / WALL / BOX / DOOR / CONVEYOR / MACHINE) 를 선택.
   기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 벽 (벽·자동 추정 벽·창·경계선) → WALL, 설비 관련 (설비·랙·차량) → MACHINE, **그 밖 (벽이 아닌 물체) 은 BOX** 입니다. 도로·주차장·구역·수목·미분류 블록은 처음에 체크 해제되어 있습니다.
@@ -66,7 +67,7 @@
 | FLOOR | 91 | `FLR_01`, `FLR_02` … (아래층부터 1, 2, …). Pz = (번호 - 1) × FLOOR 높이, Qx/Qy = 크기 (m), Group 4 |
 | WALL | 43 | P/Q = 첫 두 점, 3번째 이후 점은 `Points` ("x,y,0,0" 반복) 와 `Oz` (점 수). Mx = 두께, My = 높이, Group 2 |
 | MACHINE | 22 | Name = `M/01/5AM_0`. 외접 사각형 중심 / 크기, Qx/Qy = 크기 / 2.8 (모델 크기), Rz = 180 |
-| BOX | 22 | Name = `W/01/023`. 방향 있는 상자: P = 중심, Pz = 띄움 높이, M = 크기·높이 (m), Q = M / 모델 크기 (0.36, 0.36, 0.36), Rz = 회전 (도) |
+| BOX | 22 | Name = `W/01/Box____00_0`. 방향 있는 상자: P = 중심, Pz = 띄움 높이, M = 크기·높이 (m), Q = M / 모델 크기 (1, 0.36, 1), Rz = 회전 (도), Cr/Cg/Cb = 3D 화면의 표시 색 |
 | CONVEYOR | 82 / 12 | 영역 → 중심선 경로. 층마다 첫 Type 12 앞에 Type 82 |
 | DOOR | 22 | Name = DOOR 모델 (`A/03/ACC600000`), 위치 = 문 중심, Group 3 |
 
@@ -81,7 +82,7 @@
   "floorHeight": 8, "wallHeight": 3, "wallThickness": 0.1,
   "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
   "machineModel": "M/01/5AM_0", "machineModelSize": 2.8, "doorModel": "A/03/ACC600000",
-  "boxModel": "W/01/023", "boxModelSize": [ 0.36, 0.36, 0.36 ],
+  "boxModel": "W/01/Box____00_0", "boxModelSize": [ 1, 0.36, 1 ],
   "defaultType": "BOX",                        // 지정 없는 카테고리
   "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
              "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "WALL",

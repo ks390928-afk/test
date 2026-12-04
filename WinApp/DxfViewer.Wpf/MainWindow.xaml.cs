@@ -368,7 +368,7 @@ namespace DxfViewer.Wpf
         void Export_Click(object sender, RoutedEventArgs e)
         {
             if (_model == null) return;
-            var dlg = new LayoutExportDialog(_model, _rules, _path) { Owner = this };
+            var dlg = new LayoutExportDialog(_model, _rules, _path, _hiddenFloors, _hiddenCats) { Owner = this };
             if (dlg.ShowDialog() == true) SetStatus(dlg.ResultMessage);
         }
 
