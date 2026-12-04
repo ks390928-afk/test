@@ -190,8 +190,27 @@ namespace DxfScene.Core
                     if (o.Cat?.Mode == BuildMode.Wall) walls.Add(o.Poly != null ? Bounds2.Of(o.Poly) : o.Rect.Bounds, o.Poly, o.Poly == null ? o.Rect : (OrientedRect?)null, o.Cat);
                 }
                 double minS = _rules.ShapeEquipMinSide, maxS = _rules.ShapeEquipMaxSide;
+                // 문자 위치 격자 (장면 m) — 문자가 많이 든 도형은 표제란·범례·표로 보고 제외
+                var textPts = texts.Select(t => S(t.Pos)).ToList();
+                var textGrid = new Dictionary<long, List<int>>();
+                for (int i = 0; i < textPts.Count; i++)
+                {
+                    long k = (long)Math.Floor(textPts[i].X / 2.0) * 1000003L + (long)Math.Floor(textPts[i].Y / 2.0);
+                    if (!textGrid.TryGetValue(k, out var l)) textGrid[k] = l = new List<int>();
+                    l.Add(i);
+                }
+                int TextsIn(List<Vec2> poly)
+                {
+                    var b = Bounds2.Of(poly);
+                    int n = 0;
+                    for (long x = (long)Math.Floor(b.MinX / 2.0); x <= (long)Math.Floor(b.MaxX / 2.0); x++)
+                        for (long y = (long)Math.Floor(b.MinY / 2.0); y <= (long)Math.Floor(b.MaxY / 2.0); y++)
+                            if (textGrid.TryGetValue(x * 1000003L + y, out var l))
+                                foreach (int i in l) if (b.Contains(textPts[i]) && PolygonUtil.PointInPolygon(poly, textPts[i])) n++;
+                    return n;
+                }
                 bool Skip(Vec2 c, List<Vec2> poly) =>
-                    found.Any(c, 0, null) || existing.Any(c, 0, null) || IsRoom(poly, walls);
+                    found.Any(c, 0, null) || existing.Any(c, 0, null) || IsRoom(poly, walls) || TextsIn(poly) >= 6;
 
                 // 5-1) 닫힌 도형 (다른 도형 안에 든 것 제외)
                 // 해치·원 제외 (원은 축 번호·수목 등의 기호인 경우가 많음)
