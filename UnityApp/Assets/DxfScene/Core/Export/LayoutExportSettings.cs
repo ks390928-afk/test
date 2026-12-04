@@ -62,6 +62,7 @@ namespace DxfScene.Core.Export
         public double MachineModelSize = 2.8;                  // MACHINE 모델 원래 크기 (Qx/Qy = 크기 / 이 값)
         public string BoxModel = "W/01/Box____00_0";
         public double[] BoxModelSize = { 1, 1, 0.36 };          // BOX 모델 원래 크기 X, Y(평면), Z(높이) (Q = 크기 / 이 값)
+        public bool OneLineElements = true;                     // JSON 에서 요소 1개를 1행으로 출력
         public bool UseDisplayColor = true;                     // FLOOR/WALL 색에 3D 표시 색 사용 (false 면 FloorColor/WallColor)
         public LayoutType DefaultType = LayoutType.Wall;       // 지정 없는 카테고리의 종류
         public Dictionary<string, LayoutType> Types = new Dictionary<string, LayoutType>();  // 카테고리 Id → 종류
@@ -113,6 +114,7 @@ namespace DxfScene.Core.Export
             MachineModelSize = d.GetNum("machineModelSize", MachineModelSize);
             BoxModel = d.GetStr("boxModel", BoxModel);
             UseDisplayColor = d.GetBool("useDisplayColor", UseDisplayColor);
+            OneLineElements = d.GetBool("oneLineElements", OneLineElements);
             var bs = d.GetNumList("boxModelSize");
             if (bs.Count == 3 && bs.TrueForAll(v => v > 0)) BoxModelSize = bs.ToArray();
             DefaultType = LayoutTypes.Parse(d.GetStr("defaultType", null), DefaultType);
@@ -153,6 +155,7 @@ namespace DxfScene.Core.Export
             Put(b != null && b.WallHeight != WallHeight, "wallHeight", N(WallHeight));
             Put(b != null && b.WallThickness != WallThickness, "wallThickness", N(WallThickness));
             Put(b != null && b.UseDisplayColor != UseDisplayColor, "useDisplayColor", UseDisplayColor ? "true" : "false");
+            Put(b != null && b.OneLineElements != OneLineElements, "oneLineElements", OneLineElements ? "true" : "false");
             Put(b != null && !b.FloorColor.Equals(FloorColor), "floorColor", C(FloorColor));
             Put(b != null && !b.WallColor.Equals(WallColor), "wallColor", C(WallColor));
             Put(b != null && b.MachineModel != MachineModel, "machineModel", LayoutJson.Quote(MachineModel));

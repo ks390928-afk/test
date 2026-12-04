@@ -85,6 +85,7 @@ namespace DxfViewer.Wpf
             BoxModelBox.Text = s.BoxModel;
             BoxSizeBox.Text = string.Join(", ", s.BoxModelSize.Select(Num));
             DisplayColorCheck.IsChecked = s.UseDisplayColor;
+            OneLineCheck.IsChecked = s.OneLineElements;
             DisplayColor_Changed(null, null);
 
             // 장면에 있는 카테고리만 (문자 라벨은 형태가 없어 제외)
@@ -151,6 +152,7 @@ namespace DxfViewer.Wpf
             if (bs.Length != 3 || !Enumerable.Range(0, 3).All(i => TryPositive(bs[i], out bv[i]))) { error = "BOX 모델 크기는 0보다 큰 숫자 3개 (X,Y,Z) 로 입력하세요"; return null; }
             s.BoxModelSize = bv;
             s.UseDisplayColor = DisplayColorCheck.IsChecked == true;
+            s.OneLineElements = OneLineCheck.IsChecked == true;
             foreach (var kv in _catRows)
             {
                 s.Enabled[kv.Key] = kv.Value.check.IsChecked == true;
@@ -188,7 +190,7 @@ namespace DxfViewer.Wpf
             if (dlg.ShowDialog(this) != true) return;
             try
             {
-                File.WriteAllText(dlg.FileName, LayoutJson.Serialize(doc), new UTF8Encoding(false));
+                File.WriteAllText(dlg.FileName, LayoutJson.Serialize(doc, s.OneLineElements), new UTF8Encoding(false));
             }
             catch (Exception ex) { MessageText.Text = "저장 실패: " + ex.Message; return; }
 

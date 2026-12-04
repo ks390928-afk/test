@@ -359,7 +359,8 @@ namespace DxfScene.Core.Export
             return sb.Append('"').ToString();
         }
 
-        public static string Serialize(LayoutDocument doc)
+        /// <param name="oneLine">true 면 요소 1개를 1행으로 출력</param>
+        public static string Serialize(LayoutDocument doc, bool oneLine = false)
         {
             var sb = new StringBuilder();
             sb.Append("{\n");
@@ -373,7 +374,7 @@ namespace DxfScene.Core.Export
                 sb.Append("  \"e\": [\n");
                 for (int i = 0; i < doc.Elements.Count; i++)
                 {
-                    WriteElement(sb, doc.Elements[i]);
+                    WriteElement(sb, doc.Elements[i], oneLine);
                     sb.Append(i + 1 < doc.Elements.Count ? ",\n" : "\n");
                 }
                 sb.Append("  ]\n");
@@ -382,7 +383,7 @@ namespace DxfScene.Core.Export
             return sb.ToString();
         }
 
-        static void WriteElement(StringBuilder sb, LayoutElement e)
+        static void WriteElement(StringBuilder sb, LayoutElement e, bool oneLine)
         {
             var f = new List<string>();
             void N(string k, double v) => f.Add($"\"{k}\": {Num(v)}");
@@ -405,6 +406,11 @@ namespace DxfScene.Core.Export
             O("Rx", e.Rx); O("Ry", e.Ry);
             O("Wx", e.Wx); O("Wy", e.Wy); O("Wz", e.Wz);
             if (e.Points != null) f.Add($"\"Points\": {Quote(e.Points)}");
+            if (oneLine)
+            {
+                sb.Append("    {").Append(string.Join(", ", f)).Append("}");
+                return;
+            }
             sb.Append("    {\n      ");
             sb.Append(string.Join(",\n      ", f));
             sb.Append("\n    }");

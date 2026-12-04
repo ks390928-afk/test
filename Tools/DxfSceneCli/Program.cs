@@ -68,7 +68,7 @@ class Program
         if (lay != null)
         {
             var doc = LayoutExporter.Build(model, Path.GetFileName(args[1]), LayoutExportSettings.FromRules(rules), DateTime.Now);
-            File.WriteAllText(lay, LayoutJson.Serialize(doc), new UTF8Encoding(false));
+            File.WriteAllText(lay, LayoutJson.Serialize(doc, Environment.GetEnvironmentVariable("ONELINE") != "0"), new UTF8Encoding(false));
             Console.WriteLine("layout: " + string.Join(" ", doc.CountByType().Select(kv => $"T{kv.Key}={kv.Value}")));
         }
         return 0;

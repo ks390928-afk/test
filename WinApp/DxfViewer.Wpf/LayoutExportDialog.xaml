@@ -35,6 +35,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <Grid.Resources>
                     <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="0,3,6,3"/></Style>
@@ -67,6 +68,8 @@
                 <TextBlock Grid.Row="3" Grid.Column="3" Text="MACHINE 모델" ToolTip="MACHINE (Type 22) 의 Name"/>
                 <TextBox Grid.Row="3" Grid.Column="4" x:Name="MachineModelBox"/>
 
+                <CheckBox Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="5" x:Name="OneLineCheck" Margin="0,4,0,0"
+                          Content="JSON 의 요소 1개를 1행으로 출력"/>
                 <CheckBox Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="5" x:Name="DisplayColorCheck" Margin="0,6,0,0"
                           Content="FLOOR / WALL 색에 3D 화면의 표시 색 사용 (해제하면 위의 FLOOR 색 / WALL 색)"
                           Checked="DisplayColor_Changed" Unchecked="DisplayColor_Changed"/>
