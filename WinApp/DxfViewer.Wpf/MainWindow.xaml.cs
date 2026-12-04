@@ -51,9 +51,12 @@ namespace DxfViewer.Wpf
         Bounds2 _ovBounds;
         double _ovScale;
 
+        readonly ViewportMouseControl _mouse;
+
         public MainWindow()
         {
             InitializeComponent();
+            _mouse = new ViewportMouseControl(Viewport); // 왼쪽 드래그 회전, 왼쪽+오른쪽 드래그 이동
             Loaded += (s, e) =>
             {
                 // 명령줄 인수로 파일 지정 가능: DxfViewer.exe "C:\a.dxf"
