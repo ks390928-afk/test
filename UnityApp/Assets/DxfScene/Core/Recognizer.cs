@@ -212,7 +212,7 @@ namespace DxfScene.Core
                                 foreach (int i in l) if (b.Contains(textPts[i]) && PolygonUtil.PointInPolygon(poly, textPts[i])) n++;
                     return n;
                 }
-                // 후보를 먼저 모은다 (고립 판정에서 서로 겹친 큰 후보끼리 안쪽 선을 '주위 벽'으로 세지 않도록)
+                // 후보를 먼저 모은 뒤 판정
                 // 5-1 후보) 닫힌 도형 (다른 도형 안에 든 것 제외). 해치·원 제외 (원은 축 번호·수목 등의 기호인 경우가 많음)
                 var cand = Enumerable.Range(0, loose.Count).Where(i => loose[i].Type != "HATCH" && loose[i].Type != "CIRCLE");
                 var tiles = new List<int>();
@@ -241,25 +241,18 @@ namespace DxfScene.Core
                     clusters.Add(new OrientedRect { Center = S(r0.Center), Width = r0.Width * 0.001, Depth = r0.Depth * 0.001, Rotation = r0.Rotation });
                 }
 
-                // 큰 도형 (100㎡ 이상) 인데 30m 안에 (그 도형 밖의, 길이 1m 이상) 벽이 5개 미만이면 건물 밖의 외형·주차장·도면 틀로 보고 제외
-                //  도형 안의 추정 벽과, 이 도형과 일부만 겹치는 다른 큰 후보 안의 추정 벽은 나중에 지워지므로 세지 않음
-                const double BigArea = 100;
-                var big = new List<Bounds2>();
-                foreach (var poly in closed.Concat(clusters.Select(r => r.Corners().ToList())))
-                    if (Math.Abs(PolygonUtil.SignedArea(poly)) >= BigArea && !IsRoom(poly, walls) && TextsIn(poly) < 6) big.Add(Bounds2.Of(poly));
-                var autoWall = _rules.Find("WallAuto");
+                // 큰 도형 (100㎡ 이상) 인데 중심 ±30m 안의 벽이 12개 미만이면 건물 밖의 외형·주차장·도면 틀로 보고 제외
+                //  (건물 안이면 둘레·주변에 벽이 수십 개 이상 있음)
+                const double IsoArea = 100; const int IsoWalls = 12;
                 bool Isolated(List<Vec2> poly)
                 {
                     double ar = Math.Abs(PolygonUtil.SignedArea(poly));
-                    if (ar < BigArea) return false;
-                    var pb = Bounds2.Of(poly).Expand(0.5);
-                    var ov = big.Where(o => o.Intersects(pb) && !o.Expand(1.0).Contains(pb)).Select(o => o.Expand(0.5)).ToList();
-                    bool Counts(Bounds2 b, Category c) =>
-                        Math.Max(b.Width, b.Height) >= 1 && !pb.Contains(b.Center) && (c != autoWall || !ov.Any(o => o.Contains(b.Center)));
-                    int n = walls.Count(pb.Center, 30, 5, Counts);
-                    Trace?.Invoke($"isolated? c=({pb.Center.X:F1},{pb.Center.Y:F1}) {pb.Width - 1:F1}x{pb.Height - 1:F1} {ar:F0}m2 overlapBig={ov.Count} " +
-                                  $"walls30={walls.Count(pb.Center, 30, int.MaxValue)} counted={walls.Count(pb.Center, 30, int.MaxValue, Counts)} → {(n < 5 ? "제외" : "유지")}");
-                    return n < 5;
+                    if (ar < IsoArea) return false;
+                    var pb = Bounds2.Of(poly);
+                    int n = walls.Count(pb.Center, 30, IsoWalls);
+                    Trace?.Invoke($"isolated? c=({pb.Center.X:F1},{pb.Center.Y:F1}) {PolygonUtil.MinAreaRect(poly).Width:F1}x{PolygonUtil.MinAreaRect(poly).Depth:F1} {ar:F0}m2 " +
+                                  $"walls30={walls.Count(pb.Center, 30, int.MaxValue)} → {(n < IsoWalls ? "제외" : "유지")}");
+                    return n < IsoWalls;
                 }
                 bool Skip(Vec2 c, List<Vec2> poly) =>
                     found.Any(c, 0, null) || existing.Any(c, 0, null) || IsRoom(poly, walls) || TextsIn(poly) >= 6 || Isolated(poly);
