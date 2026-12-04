@@ -1,0 +1,82 @@
+<Window x:Class="DxfViewer.Wpf.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:h="http://helix-toolkit.org/wpf"
+        Title="DXF / DWG 3D ビューア" Width="1600" Height="950"
+        AllowDrop="True" Drop="Window_Drop" DragOver="Window_DragOver">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="400"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- 왼쪽 패널 -->
+        <DockPanel Grid.Column="0" Background="#F4F5F7">
+            <StackPanel DockPanel.Dock="Top" Margin="10">
+                <TextBlock Text="DXF / DWG → 3D" FontSize="20" FontWeight="Bold"/>
+                <Button x:Name="OpenButton" Content="ファイルを開く…" Click="Open_Click" Height="34" Margin="0,8,0,0"/>
+                <TextBlock x:Name="FileText" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="#444"/>
+                <TextBlock x:Name="StatusText" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="#1565C0"/>
+                <TextBlock x:Name="ErrorText" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="#C62828"/>
+            </StackPanel>
+
+            <!-- 층/안 확인 패널 -->
+            <DockPanel x:Name="SetupPanel" Visibility="Collapsed" Margin="10,0,10,10">
+                <StackPanel DockPanel.Dock="Top">
+                    <TextBlock Text="階・案の確認" FontSize="16" FontWeight="Bold"/>
+                    <TextBlock TextWrapping="Wrap" Margin="0,4" Foreground="#555"
+                               Text="図面内の領域を検出しました（右の図の番号）。&#x0a;・階が空欄の領域は階を入力（例: 1, 2, B1）&#x0a;・同じ階に複数ある場合は使う案を選択&#x0a;・不要な領域はチェックを外す"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Bottom">
+                    <TextBlock x:Name="SetupWarning" TextWrapping="Wrap" Foreground="#C62828" Margin="0,4"/>
+                    <Button x:Name="BuildButton" Content="3D 生成" Height="34" Click="Build_Click"/>
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <StackPanel x:Name="RegionList"/>
+                        <StackPanel x:Name="AltList" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+
+            <!-- 3D 보기 패널 -->
+            <DockPanel x:Name="ViewPanel" Visibility="Collapsed" Margin="10,0,10,10">
+                <StackPanel DockPanel.Dock="Bottom">
+                    <TextBlock TextWrapping="Wrap" Foreground="#555" Margin="0,6" FontSize="11"
+                               Text="右ドラッグ: 回転 / 中ドラッグ: 移動 / ホイール: ズーム / ダブルクリック: 注視点"/>
+                    <Button Content="階・案を選び直す" Click="Reselect_Click"/>
+                    <Button Content="ルール再読込して再解析" Click="Reload_Click"/>
+                    <Button Content="全体表示" Click="ZoomAll_Click"/>
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="階" FontWeight="Bold" Margin="0,4"/>
+                        <StackPanel x:Name="FloorToggles"/>
+                        <TextBlock Text="要素" FontWeight="Bold" Margin="0,10,0,4"/>
+                        <StackPanel x:Name="CategoryToggles"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </DockPanel>
+
+        <!-- 오른쪽: 3D 뷰 / 개요도 -->
+        <Grid Grid.Column="1">
+            <h:HelixViewport3D x:Name="Viewport" Background="#DDE3EA" ShowCoordinateSystem="True"
+                               ZoomExtentsWhenLoaded="False" IsHeadLightEnabled="False"
+                               CameraRotationMode="Turntable" ModelUpDirection="0,0,1">
+                <h:DefaultLights/>
+                <ModelVisual3D x:Name="SceneRoot"/>
+            </h:HelixViewport3D>
+            <Grid x:Name="OverviewHost" Visibility="Collapsed" Background="White">
+                <Viewbox Stretch="Uniform" Margin="10">
+                    <Grid>
+                        <Image x:Name="OverviewImage"/>
+                        <Canvas x:Name="OverviewCanvas"/>
+                    </Grid>
+                </Viewbox>
+            </Grid>
+            <TextBlock x:Name="HintText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="18" Foreground="#666"
+                       Text="DXF / DWG ファイルを開くか、ここにドラッグ＆ドロップしてください"/>
+        </Grid>
+    </Grid>
+</Window>

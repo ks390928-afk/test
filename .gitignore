@@ -13,3 +13,6 @@ UnityApp/.vscode/
 # .NET 도구
 Tools/**/bin/
 Tools/**/obj/
+WinApp/**/bin/
+WinApp/**/obj/
+WinApp/.vs/

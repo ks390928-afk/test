@@ -1,6 +1,10 @@
 # DXF2Unity — DXF / DWG レイアウト図から 3D シーンを生成
 
-工場・建物のレイアウト図（DXF / DWG）を読み込み、床・壁・ドア・窓・柱・階段・道路・境界線・設備・机・椅子・コンベア・消火器などを自動認識して 3D 表示する Unity 2022 LTS の単独アプリです。
+工場・建物のレイアウト図（DXF / DWG）を読み込み、床・壁・ドア・窓・柱・階段・道路・境界線・設備・机・椅子・コンベア・消火器などを自動認識して 3D 表示するアプリです。
+
+- **WPF 版（メイン）**: `WinApp/` — C# / .NET 8 / WPF + [HelixToolkit](https://github.com/helix-toolkit/helix-toolkit)（MIT）。Unity 不要。
+- Unity 版: `UnityApp/` — Unity 2022 LTS（参考実装）
+- 認識処理（Core）は両方で同じソース（`UnityApp/Assets/DxfScene/Core/`）を共有しています。
 
 - DXF / DWG の読込: [ACadSharp](https://github.com/DomCR/ACadSharp)（MIT ライセンス）
 - 認識ルール: `UnityApp/Assets/StreamingAssets/DxfRules.json`（ビルド後も exe 横の `DxfViewer_Data/StreamingAssets` で編集可能）
@@ -9,6 +13,7 @@
 
 | パス | 内容 |
 |---|---|
+| `WinApp/DxfViewer.sln` | WPF 版ソリューション（Visual Studio 2022 で開く） |
 | `UnityApp/` | Unity 2022.3 プロジェクト |
 | `UnityApp/Assets/DxfScene/Core/` | 読込・領域（階/案）検出・要素認識（Unity 非依存の C#） |
 | `UnityApp/Assets/DxfScene/Runtime/` | メッシュ生成、画面（IMGUI）、カメラ操作、ファイル選択 |
@@ -17,7 +22,16 @@
 | `UnityApp/Assets/StreamingAssets/DxfRules.json` | 認識ルール |
 | `Tools/DxfSceneCli/` | Unity なしで Core を検証するコンソールツール（.NET 8） |
 
-## 使い方
+## 使い方（WPF 版）
+
+1. Visual Studio 2022（「.NET デスクトップ開発」ワークロード）で `WinApp/DxfViewer.sln` を開き、F5 で実行。
+   コマンドなら `dotnet run --project WinApp/DxfViewer.Wpf`（Windows、.NET 8 SDK）。
+2. 「ファイルを開く…」または画面へのドラッグ＆ドロップで DXF / DWG を開く。
+3. 階・案の確認（下記の Unity 版 4. と同じ）→「3D 生成」。
+4. 3D 表示: 右ドラッグ回転、中ドラッグ移動、ホイールズーム。左パネルで階・要素の表示切替。
+5. 認識ルールは exe と同じフォルダの `DxfRules.json`。編集後「ルール再読込して再解析」で反映。
+
+## 使い方（Unity 版）
 
 1. Unity Hub で `UnityApp` フォルダを開く（Unity 2022.3 LTS）。初回は自動で API 互換レベルが `.NET Framework` に設定されます。
 2. `Assets/Scenes/Main.unity` を開いて Play、または `File > Build Settings > Windows` でビルド。
