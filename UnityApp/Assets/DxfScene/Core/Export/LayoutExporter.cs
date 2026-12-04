@@ -53,8 +53,15 @@ namespace DxfScene.Core.Export
 
         /// <param name="floors">출력할 층 (장면 층 번호). null 이면 전체</param>
         /// <param name="exclude">출력하지 않을 물체 (화면에서 하나씩 숨긴 것). null 이면 없음</param>
-        public static LayoutDocument Build(SceneModel model, string projectName, LayoutExportSettings s, DateTime savedAt, ICollection<int> floors = null, ICollection<SceneObject> exclude = null)
+        /// <param name="modelOf">물체별 모델 이름 (요소 트리에서 지정). null 을 돌려주면 종류의 기본 모델</param>
+        public static LayoutDocument Build(SceneModel model, string projectName, LayoutExportSettings s, DateTime savedAt, ICollection<int> floors = null,
+                                           ICollection<SceneObject> exclude = null, Func<SceneObject, string> modelOf = null)
         {
+            string ModelName(SceneObject o, LayoutType t)
+            {
+                var m = modelOf?.Invoke(o);
+                return (string.IsNullOrWhiteSpace(m) ? s.DefaultModel(t) ?? "" : m).Trim();
+            }
             var doc = new LayoutDocument { Project = projectName, SaveDateTime = savedAt };
             var typeIds = new Dictionary<int, int>();
             int NextId(int type) { typeIds.TryGetValue(type, out int n); typeIds[type] = ++n; return n; }
@@ -160,10 +167,12 @@ namespace DxfScene.Core.Export
                 if (!b.Valid) continue;
                 int no = FloorNo(o);
                 var p = b.Center - FloorCenter(no);
+                string name = ModelName(o, LayoutType.Machine);
+                var ms = s.ModelSize(name, LayoutType.Machine);
                 Add(new LayoutElement
                 {
-                    Type = 22, Id = NextId(22), Name = (s.MachineModel ?? "").Trim(), Floor = no,
-                    Px = p.X, Py = p.Y, Qx = b.Width / s.MachineModelSize, Qy = b.Height / s.MachineModelSize, Qz = 1,
+                    Type = 22, Id = NextId(22), Name = name, Floor = no,
+                    Px = p.X, Py = p.Y, Qx = b.Width / ms[0], Qy = b.Height / ms[1], Qz = 1,
                     Mx = b.Width, My = b.Height, Mz = 0, Rz = 180,
                 });
             }
@@ -177,11 +186,12 @@ namespace DxfScene.Core.Export
                 int no = FloorNo(o);
                 var p = r.Center - FloorCenter(no);
                 double h = Math.Max(o.Height, 0.01); // 바닥 면 등 높이 0 은 최소 두께
-                var ms = s.BoxModelSize;
+                string name = ModelName(o, LayoutType.Box);
+                var ms = s.ModelSize(name, LayoutType.Box);
                 var col = HexColor(o.Cat.Color); // 3D 화면의 표시 색
                 Add(new LayoutElement
                 {
-                    Type = 22, Id = NextId(22), Name = (s.BoxModel ?? "").Trim(), Floor = no,
+                    Type = 22, Id = NextId(22), Name = name, Floor = no,
                     Px = p.X, Py = p.Y, Pz = Math.Max(0, o.Cat.Elevation),
                     Qx = r.Width / ms[0], Qy = r.Depth / ms[1], Qz = h / ms[2],
                     Mx = r.Width, My = r.Depth, Mz = h, Rz = Degrees(r.Rotation),
@@ -231,7 +241,7 @@ namespace DxfScene.Core.Export
                 var p = (o.Poly == null ? o.Rect.Center : b.Center) - FloorCenter(no);
                 Add(new LayoutElement
                 {
-                    Type = 22, Id = NextId(22), Group = 3, Name = s.DoorModel, Floor = no,
+                    Type = 22, Id = NextId(22), Group = 3, Name = ModelName(o, LayoutType.Door), Floor = no,
                     Px = p.X, Py = p.Y, Qx = 1, Qy = 1, Qz = 1,
                 });
             }

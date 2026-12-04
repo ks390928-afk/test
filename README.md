@@ -60,11 +60,16 @@
 - 층·요소의 체크는 메인 화면의 표시 체크와 양방향으로 연동됩니다. 창을 연 채로 3D 화면을 돌려 보며 체크를 바꿀 수 있습니다 (실명·문자 표시는 처음에 꺼져 있음).
 - 메인 화면에서 하나씩 숨긴 물체 (요소 트리의 묶음·3D 화면 선택) 는 출력하지 않습니다.
 - **층**: 출력할 층을 체크.
-- **요소**: 종류 콤보를 연 동안 그 행은 노란색, 3D 화면에서는 해당 요소가 노란색으로 점멸합니다.
-- **요소**: 인식된 카테고리별로 출력 여부를 체크하고 종류 (FLOOR / WALL / BOX / DOOR / CONVEYOR / MACHINE) 를 선택.
+- **요소**: 메인 화면과 같은 트리 (요소 → 출처 → 크기) 이고, 체크도 메인 화면과 같습니다 (한쪽을 바꾸면 다른 쪽도 바뀜).
+  요소 줄에서 종류 (FLOOR / WALL / BOX / DOOR / CONVEYOR / MACHINE) 를, 모든 줄에서 **모델** (Type 22 의 Name) 을 고릅니다.
+  모델은 비워 두면 위 줄의 지정 → 종류의 기본 모델 (BOX·MACHINE·DOOR 모델) 을 쓰고, 깊은 줄 (작은 묶음) 의 지정이 우선합니다. 모델 칸의 도움말에 실제로 쓰일 모델이 나옵니다.
+  종류·모델 콤보를 연 동안 그 행은 노란색, 3D 화면에서는 해당 요소·묶음이 노란색으로 점멸합니다.
+  메인 화면의 트리 줄 또는 3D 화면 물체의 오른쪽 클릭 "모델 지정…" 으로 이 창의 해당 줄로 바로 갈 수 있습니다.
+- **모델 목록**: 모델 칸에서 고를 모델을 한 줄에 1개 "이름, X, Y, 높이" (모델 원래 크기 m) 로 적습니다. BOX 는 Q = 물체 크기 / 원래 크기 (X, Y, 높이), MACHINE 은 Qx·Qy 만 (Qz = 1). 목록에 없는 이름은 종류의 기본 모델 크기를 씁니다.
   기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 벽 (벽·자동 추정 벽·창·경계선) → WALL, 설비 관련 (설비·형상 추정 설비·랙·차량) → MACHINE, **그 밖 (벽이 아닌 물체) 은 BOX** 입니다. 도로·주차장·구역·수목·미분류 블록은 처음에 체크 해제되어 있습니다.
 - **출력 설정**: FLOOR 높이, WALL 높이·두께, FLOOR/WALL 색 (R,G,B 0~1), DOOR/MACHINE/BOX 모델명과 모델 원래 크기, WALL 겹침 정리 (합칠 간격).
 - 설정은 `%AppData%\DxfViewer\LayoutExportSettings.json` 에 저장되어 다음에도 사용됩니다 (종류·체크는 규칙 파일 기본값과 다른 것만 저장). "기본값으로" 는 `DxfRules.json` 의 `layoutExport` 값으로 되돌립니다.
+  모델 지정은 트리 경로 (`"EquipmentAuto > 형상: 닫힌 도형 > 1.0×1.0m"` 등) 로 저장되므로, 같은 레이어·블록·크기의 묶음이 있는 다른 도면에도 그대로 적용됩니다.
 - 파일 이름 기본값: `<도면명>_YYMMDDhhmmss_Layout.json`
 
 출력 형식 (Dxf2Json `frontend/src/layoutExport.ts` 와 동일):
@@ -102,7 +107,9 @@
              "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "WALL",
              "Equipment": "MACHINE", "EquipmentAuto": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE" },
   "disabled": [ "Road", "Parking", "Zone", "Tree", "Unknown" ],  // 처음에 체크 해제
-  "optimizeWalls": true, "wallMergeDistance": 0.6               // WALL 겹침 정리
+  "optimizeWalls": true, "wallMergeDistance": 0.6,              // WALL 겹침 정리
+  "models": [ { "name": "M/02/RACK_0", "size": [ 2, 1, 2.5 ] } ],    // 모델 목록 (이름 + 원래 크기)
+  "nodeModels": { "Equipment > 블록: PUMP": "M/02/RACK_0" }          // 트리 경로 → 모델
 }
 ```
 

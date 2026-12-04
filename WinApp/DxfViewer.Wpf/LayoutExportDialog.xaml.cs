@@ -7,17 +7,49 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using DxfScene.Core;
 using DxfScene.Core.Export;
 using Microsoft.Win32;
 
 namespace DxfViewer.Wpf
 {
+    /// <summary>메인 화면의 표시 상태 (내보내기 창의 요소 트리 체크와 연동)</summary>
+    public interface IVisibilityHost
+    {
+        /// <summary>켜짐 true / 꺼짐 false / 일부만 보임 null</summary>
+        bool? NodeState(Category cat, List<SceneObject> objs);
+        /// <summary>트리 한 줄의 체크를 누름 (메인 화면 트리와 같은 동작)</summary>
+        void ToggleNode(Category cat, bool isCategory, List<SceneObject> objs);
+        /// <summary>물체 강조 (null = 해제)</summary>
+        void HighlightObjects(List<SceneObject> objs);
+    }
+
     /// <summary>
-    /// Layout JSON 내보내기 대화상자: 층/요소 선택 + 종류 지정 + 출력 설정 → 파일 저장
+    /// Layout JSON 내보내기 대화상자: 층/요소 선택 + 종류·모델 지정 + 출력 설정 → 파일 저장
+    /// 요소 목록은 메인 화면과 같은 트리 (요소 → 출처 → 크기) 이고 체크도 메인 화면과 같음
     /// </summary>
     public partial class LayoutExportDialog : Window
     {
+        /// <summary>요소 트리 한 줄</summary>
+        sealed class ExportNode
+        {
+            public Category Cat;
+            public bool IsCategory;
+            public string Path;        // 모델 지정 키: 카테고리Id > 출처 > 크기
+            public string Label;
+            public int Depth;
+            public ExportNode Parent;
+            public List<SceneObject> Objs;
+            public CheckBox Check;
+            public TextBlock Text;
+            public ComboBox Model;
+            public TreeViewItem Item;
+        }
+        readonly List<ExportNode> _nodes = new List<ExportNode>();
+        const double LabelWidth = 290, Indent = 19; // 들여쓰기만큼 이름 칸을 줄여 오른쪽 콤보 열을 맞춤
+        readonly IVisibilityHost _host;
+
         readonly SceneModel _model;
         readonly RuleSet _rules;
         readonly string _drawingPath;
@@ -42,10 +74,12 @@ namespace DxfViewer.Wpf
         /// <param name="onFloor">층 체크 변경 시 호출 (메인 화면 표시 연동)</param>
         /// <param name="onCategory">요소 체크 변경 시 호출</param>
         /// <param name="hiddenObjs">메인 화면에서 하나씩 숨긴 물체 (출력에서 제외)</param>
+        /// <param name="host">메인 화면 (요소 트리 체크 연동·물체 강조)</param>
         public LayoutExportDialog(SceneModel model, RuleSet rules, string drawingPath, ICollection<int> hiddenFloors, ICollection<string> hiddenCats,
                                   Action<int, bool> onFloor = null, Action<string, bool> onCategory = null, Action<string> onHighlight = null,
-                                  ICollection<SceneObject> hiddenObjs = null)
+                                  ICollection<SceneObject> hiddenObjs = null, IVisibilityHost host = null)
         {
+            _host = host;
             InitializeComponent();
             _onFloor = onFloor; _onCategory = onCategory; _onHighlight = onHighlight;
             _model = model; _rules = rules; _drawingPath = drawingPath;
@@ -94,43 +128,188 @@ namespace DxfViewer.Wpf
             WallMergeBox.Text = Num(s.WallMergeDistance);
             DisplayColor_Changed(null, null);
 
-            // 장면에 있는 카테고리만 (문자 라벨은 형태가 없어 제외)
-            CategoryPanel.Children.Clear();
+            ModelListBox.Text = string.Join(Environment.NewLine, s.Models.Select(m => $"{m.Name}, {Num(m.X)}, {Num(m.Y)}, {Num(m.Z)}"));
+            BuildTree();
+            Color_TextChanged(null, null);
+        }
+
+        // ------------------------------------------------------------
+        // 요소 트리 (메인 화면과 같은 묶음) + 종류 + 모델
+        // ------------------------------------------------------------
+        void BuildTree()
+        {
+            CategoryTree.Items.Clear();
+            _nodes.Clear();
             _catRows.Clear();
-            var counts = _model.Objects.Where(o => o.Cat != null && o.Kind != ObjKind.Label)
-                               .GroupBy(o => o.Cat.Id).ToDictionary(g => g.Key, g => g.Count());
+            // 장면에 있는 카테고리만 (문자 라벨은 형태가 없어 제외)
+            var byCat = _model.Objects.Where(o => o.Cat != null && o.Kind != ObjKind.Label)
+                              .GroupBy(o => o.Cat.Id).ToDictionary(g => g.Key, g => g.ToList());
             foreach (var c in _rules.Categories)
             {
-                if (!counts.TryGetValue(c.Id, out int n)) continue;
-                var row = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
-                var combo = new ComboBox { Width = 120, Margin = new Thickness(8, 0, 0, 0) };
-                foreach (var t in LayoutTypes.Selectable) combo.Items.Add(LayoutTypes.ToName(t));
-                var type = s.TypeOf(c);
-                combo.SelectedItem = LayoutTypes.ToName(type == LayoutType.None ? s.DefaultType : type);
-                DockPanel.SetDock(combo, Dock.Right);
-                row.Children.Add(combo);
-
-                var swatch = new Border
-                {
-                    Width = 12, Height = 12, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
-                    Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c.Color)),
-                };
-                DockPanel.SetDock(swatch, Dock.Left);
-                row.Children.Add(swatch);
-                // 처음 체크 = 메인 화면의 표시 체크 (출력 안 함 종류는 제외)
-                var check = new CheckBox { Content = $"{c.Name} ({n})", IsChecked = !_hiddenCats.Contains(c.Id) && s.TypeOf(c) != LayoutType.None, VerticalAlignment = VerticalAlignment.Center };
-                row.Children.Add(check);
-                CategoryPanel.Children.Add(row);
-                _catRows[c.Id] = (check, combo);
-                string id = c.Id;
-                check.Checked += (s, e) => _onCategory?.Invoke(id, true);
-                check.Unchecked += (s, e) => _onCategory?.Invoke(id, false);
-                // 콤보를 연 동안: 이 행을 노란 배경으로, 3D 화면에서는 해당 요소를 점멸
-                var normalBg = row.Background;
-                combo.DropDownOpened += (s, e) => { row.Background = new SolidColorBrush(Color.FromRgb(255, 241, 118)); _onHighlight?.Invoke(id); };
-                combo.DropDownClosed += (s, e) => { row.Background = normalBg; _onHighlight?.Invoke(null); };
+                if (!byCat.TryGetValue(c.Id, out var objs)) continue;
+                var node = new ExportNode { Cat = c, IsCategory = true, Path = c.Id, Label = c.Name, Objs = objs };
+                var item = MakeRow(node);
+                foreach (var g in ObjectGrouper.Group(objs)) AddGroup(item, node, g);
+                CategoryTree.Items.Add(item);
             }
-            Color_TextChanged(null, null);
+            RefreshChecks();
+            UpdateModelRows();
+        }
+
+        void AddGroup(TreeViewItem parentItem, ExportNode parent, ObjGroup g)
+        {
+            var node = new ExportNode
+            {
+                Cat = parent.Cat, Parent = parent, Depth = parent.Depth + 1, Label = g.Label, Objs = g.Objs,
+                Path = parent.Path + LayoutExportSettings.PathSep + g.Label,
+            };
+            var item = MakeRow(node);
+            foreach (var ch in g.Children) AddGroup(item, node, ch);
+            parentItem.Items.Add(item);
+        }
+
+        TreeViewItem MakeRow(ExportNode n)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            // 색 견본 (카테고리만)
+            row.Children.Add(new Border
+            {
+                Width = 12, Height = 12, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
+                Background = n.IsCategory ? new SolidColorBrush((Color)ColorConverter.ConvertFromString(n.Cat.Color)) : Brushes.Transparent,
+            });
+            // 체크 (메인 화면 트리와 같은 동작)
+            n.Text = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = n.Label };
+            n.Check = new CheckBox { Content = n.Text, Width = Math.Max(90, LabelWidth - Indent * n.Depth), VerticalAlignment = VerticalAlignment.Center };
+            n.Check.Click += (s, e) => { _host?.ToggleNode(n.Cat, n.IsCategory, n.Objs); RefreshChecks(); };
+            row.Children.Add(n.Check);
+            // 종류 (카테고리만)
+            if (n.IsCategory)
+            {
+                var type = new ComboBox { Width = 100, Margin = new Thickness(6, 0, 0, 0) };
+                foreach (var t in LayoutTypes.Selectable) type.Items.Add(LayoutTypes.ToName(t));
+                var cur = _settings.TypeOf(n.Cat);
+                type.SelectedItem = LayoutTypes.ToName(cur == LayoutType.None ? _settings.DefaultType : cur);
+                type.SelectionChanged += (s, e) => UpdateModelRows();
+                HighlightWhileOpen(type, row, n);
+                _catRows[n.Cat.Id] = (n.Check, type);
+                row.Children.Add(type);
+            }
+            else row.Children.Add(new Border { Width = 106 });
+            // 모델 (비우면 위 줄의 지정 → 종류의 기본 모델)
+            n.Model = new ComboBox { Width = 170, Margin = new Thickness(6, 0, 0, 0), IsEditable = true };
+            n.Model.Text = _settings.NodeModels.TryGetValue(n.Path, out var m) ? m : "";
+            n.Model.DropDownOpened += (s, e) => FillModelItems(n.Model);
+            n.Model.LostKeyboardFocus += (s, e) => UpdateModelRows();
+            n.Model.SelectionChanged += (s, e) => Dispatcher.BeginInvoke(new Action(UpdateModelRows), DispatcherPriority.Background);
+            HighlightWhileOpen(n.Model, row, n);
+            row.Children.Add(n.Model);
+
+            n.Item = new TreeViewItem { Header = row, Padding = new Thickness(0, 1, 0, 1) };
+            _nodes.Add(n);
+            return n.Item;
+        }
+
+        /// <summary>콤보를 연 동안: 이 행을 노란 배경으로, 3D 화면에서는 해당 요소·묶음을 점멸</summary>
+        void HighlightWhileOpen(ComboBox combo, Panel row, ExportNode n)
+        {
+            var normalBg = row.Background;
+            combo.DropDownOpened += (s, e) =>
+            {
+                row.Background = new SolidColorBrush(Color.FromRgb(255, 241, 118));
+                if (n.IsCategory) _onHighlight?.Invoke(n.Cat.Id); else _host?.HighlightObjects(n.Objs);
+            };
+            combo.DropDownClosed += (s, e) =>
+            {
+                row.Background = normalBg;
+                if (n.IsCategory) _onHighlight?.Invoke(null); else _host?.HighlightObjects(null);
+            };
+        }
+
+        /// <summary>모델 콤보의 선택지: 종류별 기본 모델 + 모델 목록</summary>
+        void FillModelItems(ComboBox combo)
+        {
+            string text = combo.Text;
+            combo.Items.Clear();
+            var names = new List<string> { "" };
+            names.AddRange(new[] { BoxModelBox.Text.Trim(), MachineModelBox.Text.Trim(), DoorModelBox.Text.Trim() });
+            if (TryParseModels(ModelListBox.Text, out var list, out _)) names.AddRange(list.Select(x => x.Name));
+            foreach (var nm in names.Where(x => x != null).Distinct()) combo.Items.Add(nm);
+            combo.Text = text;
+        }
+
+        /// <summary>종류가 모델을 쓰지 않으면 (WALL·FLOOR·CONVEYOR) 모델 칸 비활성, 도움말에 실제로 쓰일 모델 표시</summary>
+        void UpdateModelRows()
+        {
+            foreach (var n in _nodes)
+            {
+                var type = CatType(n.Cat);
+                bool uses = type == LayoutType.Machine || type == LayoutType.Box || type == LayoutType.Door;
+                n.Model.IsEnabled = uses;
+                n.Model.ToolTip = uses ? $"출력 모델: {EffectiveModel(n, type)}  (비우면 위 줄의 지정 → {LayoutTypes.ToName(type)} 기본 모델)" : $"{LayoutTypes.ToName(type)} 는 모델을 쓰지 않음";
+            }
+        }
+
+        LayoutType CatType(Category c) =>
+            _catRows.TryGetValue(c.Id, out var r) ? LayoutTypes.Parse(r.type.SelectedItem as string, _settings.DefaultType) : _settings.TypeOf(c);
+
+        string EffectiveModel(ExportNode n, LayoutType type)
+        {
+            for (var x = n; x != null; x = x.Parent)
+                if (x.Model.Text.Trim().Length > 0) return x.Model.Text.Trim();
+            return type == LayoutType.Machine ? MachineModelBox.Text.Trim() : type == LayoutType.Box ? BoxModelBox.Text.Trim() : DoorModelBox.Text.Trim();
+        }
+
+        /// <summary>메인 화면의 표시 상태 → 트리 체크와 개수 (보이는 수/전체)</summary>
+        public void RefreshChecks()
+        {
+            foreach (var n in _nodes)
+            {
+                var st = _host != null ? _host.NodeState(n.Cat, n.Objs) : !_hiddenCats.Contains(n.Cat.Id);
+                n.Check.IsChecked = st;
+                int hid = _hiddenObjs == null || _hiddenObjs.Count == 0 ? 0 : n.Objs.Count(_hiddenObjs.Contains);
+                n.Text.Text = hid > 0 && st != false ? $"{n.Label} ({n.Objs.Count - hid}/{n.Objs.Count})" : $"{n.Label} ({n.Objs.Count})";
+            }
+        }
+
+        /// <summary>트리에서 이 경로의 줄을 펼쳐 보이고 모델 칸에 초점 (없으면 가장 가까운 위 줄)</summary>
+        public void FocusNode(string path)
+        {
+            if (path == null) return;
+            ExportNode n = null;
+            for (var p = path; n == null && p.Length > 0; )
+            {
+                n = _nodes.FirstOrDefault(x => x.Path == p);
+                int k = p.LastIndexOf(LayoutExportSettings.PathSep, StringComparison.Ordinal);
+                if (n == null) p = k > 0 ? p.Substring(0, k) : "";
+            }
+            if (n == null) return;
+            for (var x = n.Parent; x != null; x = x.Parent) x.Item.IsExpanded = true;
+            n.Item.IsSelected = true;
+            Activate();
+            Dispatcher.BeginInvoke(new Action(() => { n.Item.BringIntoView(); n.Model.Focus(); }), DispatcherPriority.Loaded);
+        }
+
+        /// <summary>모델 목록 문자열 ("이름, X, Y, 높이" 한 줄에 1개) → 목록</summary>
+        static bool TryParseModels(string text, out List<LayoutModelDef> list, out string error)
+        {
+            list = new List<LayoutModelDef>();
+            error = null;
+            int ln = 0;
+            foreach (var raw in (text ?? "").Split('\n'))
+            {
+                ln++;
+                var line = raw.Trim();
+                if (line.Length == 0) continue;
+                var parts = line.Split(new[] { ',', '\t' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).ToArray();
+                var v = new double[3];
+                if (parts.Length != 4 || parts[0].Length == 0 || !Enumerable.Range(0, 3).All(i => TryPositive(parts[i + 1], out v[i])))
+                {
+                    error = $"모델 목록 {ln}번째 줄: \"이름, X, Y, 높이\" (크기는 0보다 큰 숫자) 로 입력하세요";
+                    return false;
+                }
+                list.Add(new LayoutModelDef { Name = parts[0], X = v[0], Y = v[1], Z = v[2] });
+            }
+            return true;
         }
 
         // ------------------------------------------------------------
@@ -163,8 +342,16 @@ namespace DxfViewer.Wpf
             if (!TryPositive(WallMergeBox.Text, out s.WallMergeDistance) || s.WallMergeDistance > 5) { error = "합칠 간격은 0보다 크고 5 m 이하인 숫자여야 합니다"; return null; }
             foreach (var kv in _catRows)
             {
-                s.Enabled[kv.Key] = kv.Value.check.IsChecked == true;
+                s.Enabled[kv.Key] = !_hiddenCats.Contains(kv.Key); // 메인 화면에서 켜진 요소 (일부 숨긴 물체는 따로 제외)
                 s.Types[kv.Key] = LayoutTypes.Parse(kv.Value.type.SelectedItem as string, s.DefaultType);
+            }
+            if (!TryParseModels(ModelListBox.Text, out var models, out error)) return null;
+            s.Models = models;
+            // 이 도면의 트리 줄만 갱신 (다른 도면용 지정은 그대로 둠)
+            foreach (var n in _nodes)
+            {
+                var m = n.Model.Text.Trim();
+                if (m.Length > 0) s.NodeModels[n.Path] = m; else s.NodeModels.Remove(n.Path);
             }
             return s;
         }
@@ -181,7 +368,14 @@ namespace DxfViewer.Wpf
             if (floors.Count == 0) { MessageText.Text = "층을 1개 이상 선택하세요"; return; }
 
             var now = DateTime.Now;
-            var doc = LayoutExporter.Build(_model, Path.GetFileName(_drawingPath), s, now, floors, _hiddenObjs);
+            // 물체별 모델: 깊은 줄 (작은 묶음) 의 지정이 우선
+            var modelOf = new Dictionary<SceneObject, string>();
+            foreach (var n in _nodes.OrderBy(n => n.Depth))
+            {
+                var m = n.Model.Text.Trim();
+                if (m.Length > 0) foreach (var o in n.Objs) modelOf[o] = m;
+            }
+            var doc = LayoutExporter.Build(_model, Path.GetFileName(_drawingPath), s, now, floors, _hiddenObjs, o => modelOf.TryGetValue(o, out var mm) ? mm : null);
             var counts = doc.CountByType();
             if (!counts.ContainsKey(91)) { MessageText.Text = "FLOOR 가 없습니다. 바닥 등 FLOOR 종류의 요소를 체크하세요"; return; }
 
@@ -223,13 +417,10 @@ namespace DxfViewer.Wpf
         }
 
         /// <summary>메인 화면에서 요소 체크가 바뀜 → 이 창의 체크에 반영</summary>
-        public void SyncCategory(string id, bool on)
-        {
-            if (_catRows.TryGetValue(id, out var r)) r.check.IsChecked = on;
-        }
+        public void SyncCategory(string id, bool on) => RefreshChecks();
 
-        void CheckAll_Click(object sender, RoutedEventArgs e) { foreach (var r in _catRows.Values) r.check.IsChecked = true; }
-        void UncheckAll_Click(object sender, RoutedEventArgs e) { foreach (var r in _catRows.Values) r.check.IsChecked = false; }
+        void CheckAll_Click(object sender, RoutedEventArgs e) { foreach (var id in _catRows.Keys.ToList()) _onCategory?.Invoke(id, true); RefreshChecks(); }
+        void UncheckAll_Click(object sender, RoutedEventArgs e) { foreach (var id in _catRows.Keys.ToList()) _onCategory?.Invoke(id, false); RefreshChecks(); }
 
         // 표시 색 사용 시 고정 색 입력은 비활성
         void DisplayColor_Changed(object sender, RoutedEventArgs e)

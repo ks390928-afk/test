@@ -39,6 +39,13 @@ namespace DxfScene.Core.Export
         }
     }
 
+    /// <summary>출력 모델 (Type 22 의 Name) 과 원래 크기 (m). Q = 물체 크기 / 원래 크기</summary>
+    public sealed class LayoutModelDef
+    {
+        public string Name;
+        public double X = 1, Y = 1, Z = 1;   // X, Y (평면), Z (높이)
+    }
+
     /// <summary>RGB (0~1)</summary>
     public struct LayoutColor
     {
@@ -69,6 +76,11 @@ namespace DxfScene.Core.Export
         public LayoutType DefaultType = LayoutType.Wall;       // 지정 없는 카테고리의 종류
         public Dictionary<string, LayoutType> Types = new Dictionary<string, LayoutType>();  // 카테고리 Id → 종류
         public Dictionary<string, bool> Enabled = new Dictionary<string, bool>();           // 카테고리 Id → 출력 여부
+        public List<LayoutModelDef> Models = new List<LayoutModelDef>();                   // 모델 목록 (이름 + 원래 크기)
+        // 요소 트리 경로 → 모델 이름. 경로 = "카테고리Id" / "카테고리Id > 출처" / "카테고리Id > 출처 > 크기"
+        //  깊은 경로가 우선. 지정이 없으면 종류의 기본 모델 (BoxModel / MachineModel / DoorModel)
+        public Dictionary<string, string> NodeModels = new Dictionary<string, string>();
+        public const string PathSep = " > ";
 
         /// <summary>사용자 설정 파일 버전 (종류 기본값이 바뀌면 올림)</summary>
         public const int FileVersion = 4;
@@ -85,11 +97,25 @@ namespace DxfScene.Core.Export
             return !Enabled.TryGetValue(c.Id, out var e) || e;
         }
 
+        /// <summary>종류의 기본 모델 이름</summary>
+        public string DefaultModel(LayoutType t) =>
+            t == LayoutType.Machine ? MachineModel : t == LayoutType.Box ? BoxModel : t == LayoutType.Door ? DoorModel : null;
+
+        /// <summary>모델 이름 → 원래 크기 (X, Y, 높이). 목록에 없으면 종류의 기본 모델 크기</summary>
+        public double[] ModelSize(string name, LayoutType t)
+        {
+            var m = Models.FirstOrDefault(x => x.Name == name);
+            if (m != null) return new[] { m.X, m.Y, m.Z };
+            return t == LayoutType.Machine ? new[] { MachineModelSize, MachineModelSize, 1.0 } : (double[])BoxModelSize.Clone();
+        }
+
         public LayoutExportSettings Clone()
         {
             var s = (LayoutExportSettings)MemberwiseClone();
             s.Types = new Dictionary<string, LayoutType>(Types);
             s.Enabled = new Dictionary<string, bool>(Enabled);
+            s.Models = Models.Select(m => new LayoutModelDef { Name = m.Name, X = m.X, Y = m.Y, Z = m.Z }).ToList();
+            s.NodeModels = new Dictionary<string, string>(NodeModels);
             s.BoxModelSize = (double[])BoxModelSize.Clone();
             return s;
         }
@@ -130,6 +156,25 @@ namespace DxfScene.Core.Export
             // "enabled": { "Wall": true, ... } (사용자 설정 저장용)
             if (d.TryGetValue("enabled", out var eo) && eo is Dictionary<string, object> ed)
                 foreach (var kv in ed) if (kv.Value is bool b) Enabled[kv.Key] = b;
+            // "models": [ { "name": "M/02/RACK_0", "size": [2, 1, 2.5] }, ... ]
+            if (d.TryGetValue("models", out var mo) && mo is List<object> ml)
+            {
+                Models.Clear();
+                foreach (var x in ml)
+                {
+                    if (!(x is Dictionary<string, object> md)) continue;
+                    var name = md.GetStr("name", "").Trim();
+                    var sz = md.GetNumList("size");
+                    if (name.Length == 0 || sz.Count != 3 || !sz.TrueForAll(v => v > 0)) continue;
+                    Models.Add(new LayoutModelDef { Name = name, X = sz[0], Y = sz[1], Z = sz[2] });
+                }
+            }
+            // "nodeModels": { "EquipmentAuto > 형상: 닫힌 도형": "M/02/RACK_0", ... }
+            if (d.TryGetValue("nodeModels", out var no) && no is Dictionary<string, object> nd)
+            {
+                NodeModels.Clear();
+                foreach (var kv in nd) if (kv.Value is string m && m.Trim().Length > 0) NodeModels[kv.Key] = m.Trim();
+            }
         }
 
         static LayoutColor Color(Dictionary<string, object> d, string k, LayoutColor def)
@@ -179,8 +224,15 @@ namespace DxfScene.Core.Export
             sb.Append("  \"enabled\": {");
             sb.Append(string.Join(",", enabled.OrderBy(k => k.Key, StringComparer.Ordinal)
                 .Select(kv => $"\n    {LayoutJson.Quote(kv.Key)}: {(kv.Value ? "true" : "false")}")));
-            sb.Append(enabled.Count > 0 ? "\n  }\n" : "}\n");
-            sb.Append("}\n");
+            sb.Append(enabled.Count > 0 ? "\n  }" : "}");
+            // 모델 목록 / 트리 묶음별 모델 (규칙 파일 기본값과 다를 때만)
+            string ModelsJson(LayoutExportSettings x) => "[" + string.Join(",", x.Models.Select(m =>
+                $"\n    {{ \"name\": {LayoutJson.Quote(m.Name)}, \"size\": [{N(m.X)}, {N(m.Y)}, {N(m.Z)}] }}")) + (x.Models.Count > 0 ? "\n  ]" : "]");
+            string NodeJson(LayoutExportSettings x) => "{" + string.Join(",", x.NodeModels.OrderBy(k => k.Key, StringComparer.Ordinal).Select(kv =>
+                $"\n    {LayoutJson.Quote(kv.Key)}: {LayoutJson.Quote(kv.Value)}")) + (x.NodeModels.Count > 0 ? "\n  }" : "}");
+            if (b == null || ModelsJson(b) != ModelsJson(this)) sb.Append(",\n  \"models\": ").Append(ModelsJson(this));
+            if (b == null || NodeJson(b) != NodeJson(this)) sb.Append(",\n  \"nodeModels\": ").Append(NodeJson(this));
+            sb.Append("\n}\n");
             return sb.ToString();
         }
 

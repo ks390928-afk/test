@@ -13,6 +13,7 @@ using System.Windows.Media.Media3D;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using DxfScene.Core;
+using DxfScene.Core.Export;
 using HelixToolkit.Wpf;
 using Microsoft.Win32;
 
@@ -21,7 +22,7 @@ namespace DxfViewer.Wpf
     /// <summary>
     /// 메인 화면: 파일 열기 → 층/안 확인 → 3D 생성 → 보기
     /// </summary>
-    public partial class MainWindow : Window
+    public partial class MainWindow : Window, IVisibilityHost
     {
         string _path;
         RuleSet _rules;
@@ -54,6 +55,8 @@ namespace DxfViewer.Wpf
         bool _hlOn;
         DispatcherTimer _hlTimer;
         readonly List<(ModelVisual3D v, Model3D orig, Model3D hl)> _hlVisuals = new List<(ModelVisual3D, Model3D, Model3D)>();
+        Model3D _hlObjModel;          // 묶음 강조 (내보내기 창에서 콤보를 연 묶음): 조금 크게 만든 노란 모델
+        ModelVisual3D _hlObjVisual;
         static readonly Material HighlightMaterial = MakeHighlightMaterial();
 
         // 개요도 좌표 변환용
@@ -320,7 +323,7 @@ namespace DxfViewer.Wpf
         void ClearScene()
         {
             _exportDlg?.Close(); // 장면이 바뀌면 내보내기 창도 닫음
-            _hlCat = null; _hlTimer?.Stop(); _hlVisuals.Clear();
+            _hlCat = null; _hlObjModel = null; _hlTimer?.Stop(); _hlVisuals.Clear();
             SceneRoot.Children.Clear();
             _parts.Clear(); _labels.Clear(); _hiddenFloors.Clear(); _hiddenCats.Clear();
             _partData.Clear(); _pick.Clear(); _hiddenObjs.Clear(); _undo.Clear();
@@ -365,6 +368,12 @@ namespace DxfViewer.Wpf
             }
             foreach (var kv in _labels)
                 if (!_hiddenFloors.Contains(kv.Key) && !_hiddenCats.Contains("Label")) SceneRoot.Children.Add(kv.Value);
+            _hlObjVisual = null;
+            if (_hlObjModel != null)
+            {
+                _hlObjVisual = new ModelVisual3D { Content = _hlOn ? _hlObjModel : null };
+                SceneRoot.Children.Add(_hlObjVisual);
+            }
         }
 
         /// <summary>카테고리 강조 시작 (null 이면 종료). 0.4초 간격으로 노란색 ↔ 원래 색 점멸</summary>
@@ -372,8 +381,21 @@ namespace DxfViewer.Wpf
         {
             if (_hlCat == id) return;
             _hlCat = id;
+            UpdateBlink();
+        }
+
+        /// <summary>묶음 (물체 목록) 강조 (null 이면 종료). 숨김 상태여도 표시</summary>
+        public void HighlightObjects(List<SceneObject> objs)
+        {
+            if (objs == null && _hlObjModel == null) return;
+            _hlObjModel = objs == null ? null : WpfSceneBuilder.BuildHighlight(objs, HighlightMaterial);
+            UpdateBlink();
+        }
+
+        void UpdateBlink()
+        {
             _hlOn = true;
-            if (id == null) _hlTimer?.Stop();
+            if (_hlCat == null && _hlObjModel == null) _hlTimer?.Stop();
             else
             {
                 if (_hlTimer == null)
@@ -383,6 +405,7 @@ namespace DxfViewer.Wpf
                     {
                         _hlOn = !_hlOn;
                         foreach (var h in _hlVisuals) h.v.Content = _hlOn ? h.hl : h.orig;
+                        if (_hlObjVisual != null) _hlObjVisual.Content = _hlOn ? _hlObjModel : null;
                     };
                 }
                 _hlTimer.Start();
@@ -439,15 +462,19 @@ namespace DxfViewer.Wpf
         void ZoomAll_Click(object sender, RoutedEventArgs e) => ZoomAll();
 
         // Layout JSON 내보내기 (Dxf2Json 형식)
-        void Export_Click(object sender, RoutedEventArgs e)
+        void Export_Click(object sender, RoutedEventArgs e) => OpenExport(null);
+
+        /// <summary>내보내기 창 열기. focusPath 를 주면 요소 트리의 그 줄 (모델 칸) 로 이동</summary>
+        void OpenExport(string focusPath)
         {
             if (_model == null) return;
-            if (_exportDlg != null) { _exportDlg.Activate(); return; }
+            if (_exportDlg != null) { _exportDlg.Activate(); _exportDlg.FocusNode(focusPath); return; }
             // 모달리스 창: 연 채로 3D 화면을 돌려 보며 체크 가능. 체크는 왼쪽 패널과 양방향 연동
-            _exportDlg = new LayoutExportDialog(_model, _rules, _path, _hiddenFloors, _hiddenCats, SetFloorVisible, SetCategoryVisible, HighlightCategory, _hiddenObjs) { Owner = this };
+            _exportDlg = new LayoutExportDialog(_model, _rules, _path, _hiddenFloors, _hiddenCats, SetFloorVisible, SetCategoryVisible, HighlightCategory, _hiddenObjs, this) { Owner = this };
             _exportDlg.Exported += msg => SetStatus(msg);
-            _exportDlg.Closed += (s, a) => { _exportDlg = null; HighlightCategory(null); };
+            _exportDlg.Closed += (s, a) => { _exportDlg = null; HighlightCategory(null); HighlightObjects(null); };
             _exportDlg.Show();
+            _exportDlg.FocusNode(focusPath);
         }
 
         /// <summary>층 표시 ON/OFF (내보내기 창에서 호출) → 왼쪽 패널 체크도 변경</summary>
@@ -476,6 +503,7 @@ namespace DxfViewer.Wpf
         {
             public Category Cat;
             public bool IsCategory;
+            public string Path;        // 카테고리Id > 출처 > 크기 (내보내기 창의 모델 지정 키와 같음)
             public string Label;
             public List<SceneObject> Objs;
             public CheckBox Check;
@@ -484,28 +512,33 @@ namespace DxfViewer.Wpf
 
         // 카테고리 Id → 그 카테고리의 모든 물체
         readonly Dictionary<string, List<SceneObject>> _catObjs = new Dictionary<string, List<SceneObject>>();
+        // 물체 → 그 물체가 든 가장 깊은 트리 줄의 경로 (모델 지정용)
+        readonly Dictionary<SceneObject, string> _leafPath = new Dictionary<SceneObject, string>();
 
         void BuildCategoryTree()
         {
             CategoryTree.Items.Clear();
             _treeNodes.Clear();
             _catObjs.Clear();
+            _leafPath.Clear();
             foreach (var g in _model.Objects.Where(o => o.Cat != null).GroupBy(o => o.Cat.Id)) _catObjs[g.Key] = g.ToList();
             foreach (var c in _rules.Categories)
             {
                 if (!_catObjs.TryGetValue(c.Id, out var objs)) continue;
-                var item = MakeTreeItem(new TreeNode { Cat = c, IsCategory = true, Label = c.Name, Objs = objs }, c.Color);
-                foreach (var g in ObjectGrouper.Group(objs)) AddGroupItem(item, c, g);
+                var node = new TreeNode { Cat = c, IsCategory = true, Path = c.Id, Label = c.Name, Objs = objs };
+                var item = MakeTreeItem(node, c.Color);
+                foreach (var g in ObjectGrouper.Group(objs)) AddGroupItem(item, node, g);
                 CategoryTree.Items.Add(item);
             }
             RefreshTree();
         }
 
-        void AddGroupItem(TreeViewItem parent, Category c, ObjGroup g)
+        void AddGroupItem(TreeViewItem parentItem, TreeNode parent, ObjGroup g)
         {
-            var item = MakeTreeItem(new TreeNode { Cat = c, Label = g.Label, Objs = g.Objs }, null);
-            foreach (var ch in g.Children) AddGroupItem(item, c, ch);
-            parent.Items.Add(item);
+            var node = new TreeNode { Cat = parent.Cat, Path = parent.Path + LayoutExportSettings.PathSep + g.Label, Label = g.Label, Objs = g.Objs };
+            var item = MakeTreeItem(node, null);
+            foreach (var ch in g.Children) AddGroupItem(item, node, ch);
+            parentItem.Items.Add(item);
         }
 
         TreeViewItem MakeTreeItem(TreeNode node, string color)
@@ -515,45 +548,48 @@ namespace DxfViewer.Wpf
                 row.Children.Add(new Rectangle { Width = 12, Height = 12, Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)), Margin = new Thickness(0, 0, 6, 0) });
             node.Text = new TextBlock(); // 레이어 이름의 '_' 가 단축키로 바뀌지 않게 TextBlock 사용
             node.Check = new CheckBox { Content = node.Text, VerticalAlignment = VerticalAlignment.Center };
-            // 클릭 전 상태로 판단: 켜짐 → 끔, 꺼짐·일부 → 모두 켬
-            node.Check.Click += (s, e) => OnTreeCheck(node, NodeState(node) != true);
+            node.Check.Click += (s, e) => ToggleNode(node.Cat, node.IsCategory, node.Objs);
             row.Children.Add(node.Check);
             _treeNodes.Add(node);
+            foreach (var o in node.Objs) _leafPath[o] = node.Path; // 자식 줄이 나중에 덮어씀 → 가장 깊은 줄
 
             var menu = new ContextMenu();
             menu.Items.Add(Item(node.IsCategory ? "이 요소만 표시" : "이 묶음만 표시", () => ShowOnly(node.Objs)));
             menu.Items.Add(Item("모두 표시", ShowAll));
+            if (node.Cat.Id != "Label") menu.Items.Add(Item("모델 지정… (Layout JSON 내보내기)", () => OpenExport(node.Path)));
             return new TreeViewItem { Header = row, ContextMenu = menu, Padding = new Thickness(0, 1, 0, 1) };
         }
 
         /// <summary>켜짐 true / 꺼짐 false / 일부만 보임 null</summary>
-        bool? NodeState(TreeNode n)
+        public bool? NodeState(Category cat, List<SceneObject> objs)
         {
-            if (_hiddenCats.Contains(n.Cat.Id)) return false;
-            int hid = _hiddenObjs.Count == 0 ? 0 : n.Objs.Count(_hiddenObjs.Contains);
-            return hid == 0 ? true : hid == n.Objs.Count ? false : (bool?)null;
+            if (_hiddenCats.Contains(cat.Id)) return false;
+            int hid = _hiddenObjs.Count == 0 ? 0 : objs.Count(_hiddenObjs.Contains);
+            return hid == 0 ? true : hid == objs.Count ? false : (bool?)null;
         }
 
-        void OnTreeCheck(TreeNode n, bool on)
+        /// <summary>트리 체크를 누름: 켜짐 → 끔, 꺼짐·일부 → 모두 켬 (내보내기 창 트리에서도 호출)</summary>
+        public void ToggleNode(Category cat, bool isCategory, List<SceneObject> objs)
         {
-            string id = n.Cat.Id;
+            bool on = NodeState(cat, objs) != true;
+            string id = cat.Id;
             Change(() =>
             {
-                if (n.IsCategory)
+                if (isCategory)
                 {
                     if (!on) _hiddenCats.Add(id);
-                    else if (!_hiddenCats.Remove(id)) _hiddenObjs.ExceptWith(n.Objs); // 일부만 보이던 요소 → 모두 보이게
+                    else if (!_hiddenCats.Remove(id)) _hiddenObjs.ExceptWith(objs); // 일부만 보이던 요소 → 모두 보이게
                 }
-                else if (!on) _hiddenObjs.UnionWith(n.Objs);
+                else if (!on) _hiddenObjs.UnionWith(objs);
                 else
                 {
                     // 꺼져 있던 요소의 묶음을 켜면 그 묶음만 보이게
                     if (_hiddenCats.Remove(id))
                     {
-                        var keep = new HashSet<SceneObject>(n.Objs);
+                        var keep = new HashSet<SceneObject>(objs);
                         _hiddenObjs.UnionWith(_catObjs[id].Where(o => !keep.Contains(o)));
                     }
-                    _hiddenObjs.ExceptWith(n.Objs);
+                    _hiddenObjs.ExceptWith(objs);
                 }
             });
         }
@@ -563,11 +599,12 @@ namespace DxfViewer.Wpf
         {
             foreach (var n in _treeNodes)
             {
-                var st = NodeState(n);
+                var st = NodeState(n.Cat, n.Objs);
                 n.Check.IsChecked = st;
                 int hid = _hiddenObjs.Count == 0 ? 0 : n.Objs.Count(_hiddenObjs.Contains);
                 n.Text.Text = hid > 0 && st != false ? $"{n.Label} ({n.Objs.Count - hid}/{n.Objs.Count})" : $"{n.Label} ({n.Objs.Count})";
             }
+            _exportDlg?.RefreshChecks();
         }
 
         void UpdateHiddenInfo()
@@ -607,8 +644,6 @@ namespace DxfViewer.Wpf
                 _labels.Clear();
                 foreach (var kv in WpfSceneBuilder.BuildLabels(_model, _hiddenObjs)) _labels[kv.Key] = kv.Value;
             }
-            foreach (var id in beforeCats.Union(_hiddenCats).ToList())
-                if (beforeCats.Contains(id) != _hiddenCats.Contains(id)) _exportDlg?.SyncCategory(id, !_hiddenCats.Contains(id));
             ApplyVisibility();
             RefreshTree();
             UpdateHiddenInfo();
@@ -702,6 +737,12 @@ namespace DxfViewer.Wpf
                 if (src.Count > same.Count) menu.Items.Add(Item($"같은 출처 모두 숨기기 ({Vis(src):N0}개)", () => Change(() => _hiddenObjs.UnionWith(src))));
                 menu.Items.Add(Item($"이 요소 ({o.Cat.Name}) 숨기기", () => Change(() => _hiddenCats.Add(o.Cat.Id))));
                 menu.Items.Add(Item(same.Count > 1 ? $"같은 것만 표시 ({same.Count:N0}개)" : "이것만 표시", () => ShowOnly(same)));
+                if (_leafPath.TryGetValue(o, out var path))
+                {
+                    menu.Items.Add(new Separator());
+                    string shown = path.Contains(LayoutExportSettings.PathSep) ? path.Substring(path.IndexOf(LayoutExportSettings.PathSep, StringComparison.Ordinal) + LayoutExportSettings.PathSep.Length) : o.Cat.Name;
+                    menu.Items.Add(Item($"모델 지정… (묶음: {shown})", () => OpenExport(path)));
+                }
             }
             AddUndoItems(menu);
             if (menu.Items.Count > 0) menu.IsOpen = true;

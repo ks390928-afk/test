@@ -193,6 +193,34 @@ namespace DxfViewer.Wpf
             return mg;
         }
 
+        /// <summary>강조용 모델: 물체를 조금 크게 (겹친 면이 깜빡이지 않게) 만들어 한 메시로</summary>
+        public static Model3D BuildHighlight(IEnumerable<SceneObject> objs, Material mat)
+        {
+            const double Grow = 0.05; // m
+            var mb = new WpfMeshBuilder();
+            foreach (var o in objs)
+            {
+                if (o.Kind == ObjKind.Label) continue;
+                double z0 = o.Base - Grow, h = Math.Max(o.Height, 0.02) + Grow * 2;
+                if (o.Poly != null && o.Poly.Count >= 3)
+                {
+                    // 중심에서 바깥쪽으로 Grow 만큼 밀어낸 다각형
+                    var c = new Vec2(o.Poly.Average(p => p.X), o.Poly.Average(p => p.Y));
+                    var grown = o.Poly.Select(p => { var d = p - c; double l = d.Length; return l < 1e-9 ? p : p + d * (Grow / l); }).ToList();
+                    mb.Prism(grown, z0, h);
+                }
+                else
+                {
+                    var r = o.Rect;
+                    mb.Box(new OrientedRect { Center = r.Center, Width = Math.Max(r.Width, 0.05) + Grow * 2, Depth = Math.Max(r.Depth, 0.05) + Grow * 2, Rotation = r.Rotation }, z0, h);
+                }
+            }
+            if (mb.VertexCount == 0) return null;
+            var gm = new GeometryModel3D(mb.ToMesh(), mat) { BackMaterial = mat };
+            gm.Freeze();
+            return gm;
+        }
+
         /// <summary>떠 있는 문자 (층별 1개 그룹). hidden 에 든 문자는 뺌</summary>
         public static Dictionary<int, BillboardTextGroupVisual3D> BuildLabels(SceneModel model, ICollection<SceneObject> hidden = null)
         {
