@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace DxfScene.Core
@@ -47,6 +48,29 @@ namespace DxfScene.Core
         public string Layer;
     }
 
+    /// <summary>호 (문 열림 표시 후보, 월드 좌표 mm)</summary>
+    public class ArcItem
+    {
+        public Vec2 Center, P0, P1, Mid;   // 중심, 시작/끝점, 호 가운데 점
+        public double Radius;
+        public string Layer;
+        public Category Cat;               // 레이어 규칙 (없으면 null)
+        /// <summary>벌어진 각도 (도)</summary>
+        public double SweepDeg
+        {
+            get
+            {
+                double a = Math.Atan2(P0.Y - Center.Y, P0.X - Center.X), b = Math.Atan2(P1.Y - Center.Y, P1.X - Center.X);
+                double d = Math.Abs(b - a) * 180 / Math.PI;
+                if (d > 180) d = 360 - d;
+                // 가운데 점이 짧은 쪽 호 위에 없으면 큰 호
+                var m = (P0 + P1) * 0.5;
+                bool shortSide = Vec2.Dot(Mid - Center, m - Center) > 0;
+                return shortSide ? d : 360 - d;
+            }
+        }
+    }
+
     /// <summary>도면 한 장을 평면화한 결과</summary>
     public class FlatDrawing
     {
@@ -56,6 +80,8 @@ namespace DxfScene.Core
         public List<InsertItem> Inserts = new List<InsertItem>();
         public List<Mark> Marks = new List<Mark>();
         public List<Seg> LooseSegs = new List<Seg>(); // 규칙에 안 걸린 직선
+        public List<Shape> LooseShapes = new List<Shape>(); // 규칙에 안 걸린 닫힌 도형 (폴리라인, 원, 작은 해치) — 형상 판별용
+        public List<ArcItem> Arcs = new List<ArcItem>();    // 반지름 300~3000mm 의 호 (미분류 / 문 / 벽 / 창 레이어) — 문 열림 판별용
         public int EntityCount;
         public List<string> Warnings = new List<string>();
     }

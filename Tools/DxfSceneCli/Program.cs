@@ -63,6 +63,10 @@ class Program
 
         if (args.Length >= 3) Dump(model, b, args[2]);
 
+        // RAW=<경로> 이면 선택 영역의 원본 도형을 장면 좌표 (m) 로 출력 (인식 결과 비교용)
+        var raw = Environment.GetEnvironmentVariable("RAW");
+        if (raw != null) DumpRaw(model, d, raw);
+
         // LAYOUT=<경로> 이면 Layout JSON 출력 (Dxf2Json 형식)
         var lay = Environment.GetEnvironmentVariable("LAYOUT");
         if (lay != null)
@@ -88,12 +92,32 @@ class Program
             if (!first) sb.Append(','); first = false;
             var pts = o.Poly ?? (o.Kind == ObjKind.Label ? new List<Vec2> { o.Rect.Center } : o.Rect.Corners().ToList());
             sb.Append("{\"c\":\"").Append(o.Cat?.Id).Append("\",\"k\":\"").Append(o.Kind).Append("\",\"f\":").Append(o.Floor)
-              .Append(",\"col\":\"").Append(o.Cat?.Color).Append("\",\"t\":\"").Append(Esc(o.Kind == ObjKind.Label ? o.Text : null)).Append("\",\"p\":[");
+              .Append(",\"col\":\"").Append(o.Cat?.Color).Append("\",\"t\":\"").Append(Esc(o.Kind == ObjKind.Label || (o.Text ?? "").StartsWith("형상") ? o.Text : null)).Append("\",\"p\":[");
             sb.Append(string.Join(",", pts.Select(p => string.Format(ci, "[{0:F2},{1:F2}]", p.X, p.Y))));
             sb.Append("]}");
         }
         sb.Append("]}");
         File.WriteAllText(path, sb.ToString());
     }
+    static void DumpRaw(SceneModel m, FlatDrawing d, string path)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        using (var w = new StreamWriter(path))
+            foreach (var f in m.Floors)
+            {
+                var rb = f.Region.Bounds;
+                Vec2 S(Vec2 p) => p * 0.001 + f.Offset;
+                string P(IEnumerable<Vec2> ps) => string.Join(" ", ps.Select(p => { var q = S(p); return string.Format(ci, "{0:F3},{1:F3}", q.X, q.Y); }));
+                foreach (var s in d.Shapes.Where(s => rb.Contains(s.Bounds.Center)))
+                    w.WriteLine($"S {f.Floor} {s.Cat?.Id ?? "-"} {(s.Closed ? 1 : 0)} {s.Type} {P(s.Pts)}");
+                foreach (var s in d.LooseSegs.Where(s => rb.Contains((s.A + s.B) * 0.5)))
+                    w.WriteLine($"L {f.Floor} - 0 {s.Layer.Replace(' ', '_')} {P(new[] { s.A, s.B })}");
+                foreach (var mk in d.Marks.Where(mk => mk.IsSegment && rb.Contains((mk.A + mk.B) * 0.5)))
+                    w.WriteLine($"M {f.Floor} - 0 - {P(new[] { mk.A, mk.B })}");
+                foreach (var i in d.Inserts.Where(i => rb.Contains(i.Rect.Center)))
+                    w.WriteLine($"I {f.Floor} {i.Cat?.Id ?? "-"} 1 {i.Block.Replace(' ', '_')} {P(i.Rect.Corners())}");
+            }
+    }
+
     static string Esc(string s) => (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", " ");
 }

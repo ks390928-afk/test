@@ -64,7 +64,8 @@ namespace DxfScene.Core
                 var shift = region.Offset - min; // 모든 층의 왼쪽 아래 = 원점 (+ 사용자 보정)
                 Translate(model, before, shift);
                 var fb = FloorBounds(model, before, false);
-                model.Floors.Add(new SceneFloor { Floor = fl, Elevation = elev, Region = region, Bounds = fb });
+                var off = shift - new Vec2(region.Bounds.MinX, region.Bounds.MinY) * 0.001;
+                model.Floors.Add(new SceneFloor { Floor = fl, Elevation = elev, Region = region, Bounds = fb, Offset = off });
                 model.Bounds.Add(fb);
                 model.Log.Add($"{fl}F: 영역#{region.Index} 물체 {model.Objects.Count - before}개");
             }

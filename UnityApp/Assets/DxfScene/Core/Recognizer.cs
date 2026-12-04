@@ -47,9 +47,6 @@ namespace DxfScene.Core
                 }
             }
 
-            // ---- 벽 자동 추정 (평행선 쌍) ----
-            BuildAutoWalls(area, floor, elevation, S, before);
-
             // ---- 블록 ----
             foreach (var ins in inserts)
             {
@@ -61,6 +58,9 @@ namespace DxfScene.Core
             BuildStairs(shapes.Where(s => s.Cat.Mode == BuildMode.Stair).Select(s => s.Bounds)
                         .Concat(inserts.Where(i => i.Cat.Mode == BuildMode.Stair).Select(i => i.Rect.Bounds)).ToList(),
                         _rules.Categories.FirstOrDefault(c => c.Mode == BuildMode.Stair), floor, elevation, S);
+
+            // ---- 형상 판별 + 벽 자동 추정 (평행선 쌍) ----
+            BuildByShape(area, floor, elevation, S, before, texts);
 
             // ---- 문자 ----
             BuildFromTexts(texts, floor, elevation, S, before);
@@ -74,6 +74,11 @@ namespace DxfScene.Core
         // ------------------------------------------------------------
         void BuildWalls(Category cat, List<Shape> list, int floor, double elev, Func<Vec2, Vec2> S)
         {
+            var lines = new List<Seg>(); // 도면 mm
+            void AddLines(List<Vec2> p, bool closed)
+            {
+                for (int i = 0; i < (closed ? p.Count : p.Count - 1); i++) lines.Add(new Seg { A = p[i], B = p[(i + 1) % p.Count] });
+            }
             foreach (var s in list)
             {
                 var pts = s.Pts.Select(S).ToList();
@@ -88,13 +93,250 @@ namespace DxfScene.Core
                         if (area > 1e-4) AddPrism(cat, clean, floor, elev, cat.Height);
                         continue;
                     }
-                    AddSegmentsAsBoxes(cat, pts, true, floor, elev, cat.Height, cat.Thickness);
+                    AddLines(s.Pts, true);
                 }
-                else AddSegmentsAsBoxes(cat, pts, s.Closed, floor, elev, cat.Height, cat.Thickness);
+                else AddLines(s.Pts, s.Closed);
+            }
+            // 나란한 두 선 (간격 50mm ~ wallPairMaxThickness) → 실제 두께의 벽 1개, 짝 없는 부분 → 기본 두께
+            var (walls, rest) = WallDetector.PairLines(lines, 50, _rules.WallPairMaxThickness, 300);
+            foreach (var w in walls)
+                _model.Objects.Add(new SceneObject
+                {
+                    Cat = cat, Kind = ObjKind.Box, Floor = floor, Base = elev, Height = cat.Height,
+                    Rect = new OrientedRect { Center = S(w.Center), Width = w.Width * 0.001, Depth = w.Depth * 0.001, Rotation = w.Rotation },
+                });
+            foreach (var (a, b) in rest)
+                AddSegmentsAsBoxes(cat, new List<Vec2> { S(a), S(b) }, false, floor, elev, cat.Height, cat.Thickness);
+        }
+
+        // ------------------------------------------------------------
+        // 형상 판별 (레이어 / 블록 이름이 없어도)
+        // ------------------------------------------------------------
+        void BuildByShape(Bounds2 area, int floor, double elev, Func<Vec2, Vec2> S, int from, List<TextItem> texts)
+        {
+            var segs = _d.LooseSegs.Where(sg => area.Contains((sg.A + sg.B) * 0.5)).ToList();
+            var loose = _d.LooseShapes.Where(sh => area.Contains(sh.Bounds.Center)).ToList();
+            var exclude = new HashSet<int>();          // 벽 추정에서 뺄 선 (계단 디딤판 등)
+            var found = new RectGrid();                // 이번에 판별한 물체 (m): 그 안의 추정 벽·작은 도형은 무시
+            var existing = new RectGrid();             // 규칙으로 이미 만든 물체 (벽·바닥 면·문자 제외)
+            var pattern = new RectGrid();              // 무늬 (바닥 블록 등): 그 위의 추정 벽은 지움
+            for (int i = from; i < _model.Objects.Count; i++)
+            {
+                var o = _model.Objects[i];
+                if (o.Cat == null || o.Kind == ObjKind.Label || o.Kind == ObjKind.Flat || o.Cat.Mode == BuildMode.Wall || o.Cat.Mode == BuildMode.Fence) continue;
+                existing.Add(o.Poly != null ? Bounds2.Of(o.Poly) : o.Rect.Bounds, o.Poly, o.Poly == null ? o.Rect : (OrientedRect?)null, o.Cat);
+            }
+
+            // 1) 문: 약 90도 호 + 문짝 선
+            var door = _rules.Find("Door");
+            if (_rules.ShapeDoors && door != null)
+            {
+                var arcs = _d.Arcs.Where(a => area.Contains(a.Center)).ToList();
+                if (arcs.Count > 0)
+                {
+                    var all = _d.Marks.Where(m => m.IsSegment && area.Contains((m.A + m.B) * 0.5)).Select(m => (m.A, m.B)).ToList();
+                    var grid = new ShapeDetector.SegGrid(all, 1000);
+                    foreach (var h in ShapeDetector.Doors(arcs, grid))
+                    {
+                        var c = S(h.Rect.Center);
+                        if (existing.Any(c, h.Radius * 0.001, cat => cat.Mode == BuildMode.Door)) continue; // 블록 / 레이어로 찾은 문
+                        var r = new OrientedRect { Center = c, Width = h.Rect.Width * 0.001, Depth = door.Thickness, Rotation = h.Rect.Rotation };
+                        _model.Objects.Add(new SceneObject { Cat = door, Kind = ObjKind.Box, Floor = floor, Base = elev + door.Elevation, Height = door.Height, Rect = r, Text = "형상: 문 열림" });
+                        existing.Add(r.Bounds, null, r, door);
+                    }
+                }
+            }
+
+            // 2) 반복 평행선 → 벽 추정에서 제외. 간격·길이가 계단 같으면 계단
+            var stair = _rules.Categories.FirstOrDefault(c => c.Mode == BuildMode.Stair);
+            foreach (var ld in ShapeDetector.Ladders(segs))
+            {
+                foreach (int i in ld.Segs) exclude.Add(i);
+                if (!_rules.ShapeStairs || stair == null) continue;
+                if (ld.Spacing < 200 || ld.Spacing > 400 || ld.Segs.Count < 5 || ld.Rect.Depth < 600 || ld.Rect.Depth > 5000) continue;
+                var c = S(ld.Rect.Center);
+                if (existing.Any(c, 0.5, cat => cat.Mode == BuildMode.Stair) || found.Any(c, 0.5, cat => cat == stair)) continue; // 이미 있는 계단 / 겹쳐 그린 선
+                var r = new OrientedRect { Center = c, Width = (ld.Rect.Width + ld.Spacing) * 0.001, Depth = ld.Rect.Depth * 0.001, Rotation = ld.Rect.Rotation };
+                _model.Objects.Add(new SceneObject { Cat = stair, Kind = ObjKind.Stair, Floor = floor, Base = elev, Height = Math.Min(stair.Height, _rules.StoryHeight), Steps = ld.Segs.Count, Rect = r, Text = "형상: 계단" });
+                found.Add(r.Bounds, null, r, stair);
+            }
+
+            // 3) 기둥: 같은 크기의 작은 도형이 격자 위에 반복
+            var col = _rules.Find("Column");
+            if (_rules.ShapeColumns && col != null)
+                foreach (var (i, r0) in ShapeDetector.Columns(loose))
+                {
+                    var c = S(r0.Center);
+                    var r = new OrientedRect { Center = c, Width = r0.Width * 0.001, Depth = r0.Depth * 0.001, Rotation = r0.Rotation };
+                    found.Add(r.Bounds, null, r, col);
+                    if (existing.Any(c, 0.3, cat => cat == col)) continue;
+                    _model.Objects.Add(new SceneObject { Cat = col, Kind = ObjKind.Box, Floor = floor, Base = elev + col.Elevation, Height = col.Height, Rect = r, Text = "형상: 기둥" });
+                }
+
+            // 4) 벽 자동 추정 (평행선 쌍)
+            int wallStart = _model.Objects.Count;
+            var wallUsed = new HashSet<int>();
+            BuildAutoWalls(segs, exclude, wallUsed, floor, elev, S, from);
+            int wallEnd = _model.Objects.Count;
+
+            // 5) 설비: 닫힌 도형 → 이어진 선 덩어리
+            var eq = _rules.Find("EquipmentAuto");
+            if (_rules.ShapeEquipment && eq != null)
+            {
+                var walls = new RectGrid();
+                for (int i = from; i < _model.Objects.Count; i++)
+                {
+                    var o = _model.Objects[i];
+                    if (o.Cat?.Mode == BuildMode.Wall) walls.Add(o.Poly != null ? Bounds2.Of(o.Poly) : o.Rect.Bounds, o.Poly, o.Poly == null ? o.Rect : (OrientedRect?)null, o.Cat);
+                }
+                double minS = _rules.ShapeEquipMinSide, maxS = _rules.ShapeEquipMaxSide;
+                bool Skip(Vec2 c, List<Vec2> poly) =>
+                    found.Any(c, 0, null) || existing.Any(c, 0, null) || IsRoom(poly, walls);
+
+                // 5-1) 닫힌 도형 (다른 도형 안에 든 것 제외)
+                // 해치·원 제외 (원은 축 번호·수목 등의 기호인 경우가 많음)
+                var cand = Enumerable.Range(0, loose.Count).Where(i => loose[i].Type != "HATCH" && loose[i].Type != "CIRCLE");
+                var tiles = new List<int>();
+                foreach (int i in ShapeDetector.OuterClosed(loose, cand, minS, maxS, tiles))
+                {
+                    var poly = PolygonUtil.Clean(loose[i].Pts.Select(S).ToList(), 0.005);
+                    if (poly.Count < 3) continue;
+                    var b = Bounds2.Of(poly);
+                    if (Skip(b.Center, poly)) continue;
+                    double h = eq.UseSizeText ? HeightFromTexts(texts, poly, b, S) ?? eq.Height : eq.Height;
+                    AddPrism(eq, poly, floor, elev + eq.Elevation, h);
+                    found.Add(b, poly, null, eq);
+                }
+
+                // 무늬 (줄지은 같은 크기 도형) 는 물체로 만들지 않고, 그 위의 추정 벽만 지움
+                foreach (int i in tiles)
+                {
+                    var tp = loose[i].Pts.Select(S).ToList();
+                    pattern.Add(Bounds2.Of(tp), tp, null, null);
+                }
+
+                // 5-2) 서로 이어진 선 덩어리 (벽으로 쓰인 선이 절반 이상이면 벽 무리로 보고 제외)
+                var cl = new List<(Vec2 a, Vec2 b)>();
+                var clIdx = new List<int>();
+                for (int i = 0; i < segs.Count; i++)
+                {
+                    if (exclude.Contains(i) || (segs[i].B - segs[i].A).Length > maxS) continue;
+                    cl.Add((segs[i].A, segs[i].B)); clIdx.Add(i);
+                }
+                foreach (var g in ShapeDetector.LineClusters(cl))
+                {
+                    if (g.Segs.Count < _rules.ShapeEquipMinSegs) continue;
+                    var r0 = g.Rect;
+                    if (r0.Depth < minS || r0.Width > maxS) continue;
+                    double wallLen = g.Segs.Where(k => wallUsed.Contains(clIdx[k])).Sum(k => (cl[k].b - cl[k].a).Length);
+                    if (wallLen > g.Length * 0.5) continue;
+                    var r = new OrientedRect { Center = S(r0.Center), Width = r0.Width * 0.001, Depth = r0.Depth * 0.001, Rotation = r0.Rotation };
+                    var poly = r.Corners().ToList();
+                    if (Skip(r.Center, poly)) continue;
+                    double h = eq.UseSizeText ? HeightFromTexts(texts, poly, r.Bounds, S) ?? eq.Height : eq.Height;
+                    AddPrism(eq, poly, floor, elev + eq.Elevation, h);
+                    found.Add(r.Bounds, null, r, eq);
+                }
+            }
+
+            // 6) 형상으로 판별한 물체 안의 추정 벽은 지움 (설비·계단의 상세선)
+            //    + 두 긴 변이 모두 판별 물체의 외곽선 위인 추정 벽 (나란히 놓인 설비 사이 틈)
+            var drop = new HashSet<SceneObject>();
+            for (int i = wallStart; i < wallEnd; i++)
+            {
+                var w = _model.Objects[i].Rect;
+                if (found.Any(w.Center, 0, null) || pattern.Any(w.Center, 0.3, null)) { drop.Add(_model.Objects[i]); continue; }
+                var n = new Vec2(-Math.Sin(w.Rotation), Math.Cos(w.Rotation)) * (w.Depth * 0.5);
+                if (found.NearEdge(w.Center + n, 0.05) && found.NearEdge(w.Center - n, 0.05)) drop.Add(_model.Objects[i]);
+            }
+            if (drop.Count > 0) _model.Objects.RemoveAll(o => drop.Contains(o));
+        }
+
+        /// <summary>둘레의 절반 이상이 벽 (0.5m 이내) 을 따라가면 방 (설비 아님). 폭 1.5m 미만은 방으로 보지 않음</summary>
+        static bool IsRoom(List<Vec2> poly, RectGrid walls)
+        {
+            if (PolygonUtil.MinAreaRect(poly).Depth < 1.5) return false;
+            int n = 0, near = 0;
+            for (int i = 0; i < poly.Count; i++)
+            {
+                var a = poly[i]; var b = poly[(i + 1) % poly.Count];
+                double len = (b - a).Length;
+                int k = Math.Max(1, (int)(len / 0.5));
+                for (int j = 0; j < k; j++)
+                {
+                    var p = a + (b - a) * ((j + 0.5) / k);
+                    n++;
+                    if (walls.Any(p, 0.5, null)) near++;
+                }
+            }
+            return n > 0 && near >= n * 0.5;
+        }
+
+        /// <summary>물체 범위 격자 색인 (장면 m). 점이 (margin 안에) 들어가는 물체가 있는지 조회</summary>
+        class RectGrid
+        {
+            const double G = 2.0;
+            readonly Dictionary<long, List<int>> _g = new Dictionary<long, List<int>>();
+            readonly List<(Bounds2 b, List<Vec2> poly, OrientedRect? rect, Category cat)> _items = new List<(Bounds2, List<Vec2>, OrientedRect?, Category)>();
+
+            public void Add(Bounds2 b, List<Vec2> poly, OrientedRect? rect, Category cat)
+            {
+                if (!b.Valid) return;
+                int id = _items.Count;
+                _items.Add((b, poly, rect, cat));
+                for (long x = (long)Math.Floor(b.MinX / G); x <= (long)Math.Floor(b.MaxX / G); x++)
+                    for (long y = (long)Math.Floor(b.MinY / G); y <= (long)Math.Floor(b.MaxY / G); y++)
+                    {
+                        long k = x * 1000003L + y;
+                        if (!_g.TryGetValue(k, out var l)) _g[k] = l = new List<int>();
+                        l.Add(id);
+                    }
+            }
+
+            /// <summary>점이 어떤 물체의 외곽선에서 tol 이내인지</summary>
+            public bool NearEdge(Vec2 p, double tol)
+            {
+                long k = (long)Math.Floor(p.X / G) * 1000003L + (long)Math.Floor(p.Y / G);
+                if (!_g.TryGetValue(k, out var l)) return false;
+                foreach (int id in l)
+                {
+                    var it = _items[id];
+                    if (!it.b.Expand(tol).Contains(p)) continue;
+                    IList<Vec2> e = it.rect.HasValue ? it.rect.Value.Corners() : (IList<Vec2>)it.poly;
+                    if (e == null) continue;
+                    for (int i = 0; i < e.Count; i++)
+                        if (ShapeDetector.PointSeg(p, e[i], e[(i + 1) % e.Count]) <= tol) return true;
+                }
+                return false;
+            }
+
+            public bool Any(Vec2 p, double margin, Func<Category, bool> filter)
+            {
+                var seen = new HashSet<int>();
+                for (long x = (long)Math.Floor((p.X - margin) / G); x <= (long)Math.Floor((p.X + margin) / G); x++)
+                    for (long y = (long)Math.Floor((p.Y - margin) / G); y <= (long)Math.Floor((p.Y + margin) / G); y++)
+                    {
+                        if (!_g.TryGetValue(x * 1000003L + y, out var l)) continue;
+                        foreach (int id in l)
+                        {
+                            if (!seen.Add(id)) continue;
+                            var it = _items[id];
+                            if (filter != null && !filter(it.cat)) continue;
+                            if (!it.b.Expand(margin).Contains(p)) continue;
+                            if (it.rect.HasValue) { if (InRect(it.rect.Value, p, margin)) return true; }
+                            else if (it.poly != null) { if (margin > 0 || PolygonUtil.PointInPolygon(it.poly, p)) return true; }
+                            else return true;
+                        }
+                    }
+                return false;
             }
         }
 
-        void BuildAutoWalls(Bounds2 area, int floor, double elev, Func<Vec2, Vec2> S, int from)
+        /// <summary>
+        /// 벽 자동 추정 (규칙에 안 걸린 평행선 쌍). exclude = 다른 형상으로 판별된 선 (계단 등).
+        /// 쓰인 선 번호를 used 에 넣는다.
+        /// </summary>
+        void BuildAutoWalls(List<Seg> segs, HashSet<int> exclude, HashSet<int> used, int floor, double elev, Func<Vec2, Vec2> S, int from)
         {
             var cat = _rules.Find("WallAuto");
             if (cat == null || _rules.WallAuto == "off") return;
@@ -104,9 +346,13 @@ namespace DxfScene.Core
                 for (int i = from; i < _model.Objects.Count; i++) if (_model.Objects[i].Cat?.Mode == BuildMode.Wall) ruleWalls++;
                 if (ruleWalls >= _rules.WallAutoRuleThreshold) return;
             }
-            var segs = _d.LooseSegs.Where(sg => area.Contains((sg.A + sg.B) * 0.5) &&
-                                               (_rules.WallAutoLayers.Count == 0 || _rules.WallAutoLayers.Any(r => r.IsMatch(sg.Layer)))).ToList();
-            var walls = WallDetector.Detect(segs, _rules.WallAutoMinThickness, _rules.WallAutoMaxThickness, _rules.WallAutoMinOverlap);
+            var idx = new List<int>();
+            for (int i = 0; i < segs.Count; i++)
+                if (!exclude.Contains(i) && (segs[i].B - segs[i].A).Length >= 200 &&
+                    (_rules.WallAutoLayers.Count == 0 || _rules.WallAutoLayers.Any(r => r.IsMatch(segs[i].Layer)))) idx.Add(i);
+            var cand = idx.Select(i => segs[i]).ToList();
+            var pairs = new List<(int a, int b)>();
+            var walls = WallDetector.Detect(cand, _rules.WallAutoMinThickness, _rules.WallAutoMaxThickness, _rules.WallAutoMinOverlap, pairs);
             // 규칙으로 이미 만든 벽과 겹치는 추정 벽은 제외 (격자 색인)
             var grid = new Dictionary<long, List<OrientedRect>>();
             const double G = 2.0;
@@ -123,15 +369,19 @@ namespace DxfScene.Core
                         l.Add(o.Poly != null ? new OrientedRect { Center = b.Center, Width = b.Width, Depth = b.Height } : o.Rect);
                     }
             }
-            foreach (var w in walls)
+            for (int k = 0; k < walls.Count; k++)
             {
+                var w = walls[k];
+                // 길이가 두께의 2배 미만인 짧은 조각은 벽으로 보지 않음
+                if (w.Width < w.Depth * 2) continue;
                 var c = S(w.Center);
                 long key = (long)Math.Floor(c.X / G) * 1000003L + (long)Math.Floor(c.Y / G);
                 if (grid.TryGetValue(key, out var near) && near.Any(r => InRect(r, c, 0.3))) continue;
+                used.Add(idx[pairs[k].a]); used.Add(idx[pairs[k].b]);
                 _model.Objects.Add(new SceneObject
                 {
                     Cat = cat, Kind = ObjKind.Box, Floor = floor, Base = elev, Height = cat.Height,
-                    Rect = new OrientedRect { Center = S(w.Center), Width = w.Width * 0.001, Depth = w.Depth * 0.001, Rotation = w.Rotation },
+                    Rect = new OrientedRect { Center = c, Width = w.Width * 0.001, Depth = w.Depth * 0.001, Rotation = w.Rotation },
                 });
             }
         }
@@ -217,6 +467,29 @@ namespace DxfScene.Core
                 double h = cat.Height;
                 if (cat.UseSizeText) h = HeightFromTexts(texts, k.p, k.b, S) ?? h;
                 AddPrism(cat, k.p, floor, elev + cat.Elevation, h);
+            }
+
+            // 선으로만 그린 물체: 닫힌 도형으로 덮이지 않은 선 덩어리 → 외접 사각형
+            // (상자형 카테고리만. 기둥 레이어는 보조선이 섞이는 경우가 많아 제외)
+            if (cat.Mode != BuildMode.Box || cat.Id == "Column") return;
+            var segs = new List<(Vec2 a, Vec2 b)>();
+            foreach (var s in list)
+            {
+                if (s.Closed || s.Filled) continue;
+                for (int i = 0; i + 1 < s.Pts.Count; i++)
+                    if ((s.Pts[i + 1] - s.Pts[i]).Length <= 15000) segs.Add((s.Pts[i], s.Pts[i + 1]));
+            }
+            if (segs.Count == 0) return;
+            foreach (var g in ShapeDetector.LineClusters(segs))
+            {
+                var r0 = g.Rect;
+                if (g.Segs.Count < 3 || r0.Depth < 200 || r0.Width > 20000) continue; // 너무 큰 덩어리는 여러 물체가 이어진 것
+                var r = new OrientedRect { Center = S(r0.Center), Width = r0.Width * 0.001, Depth = r0.Depth * 0.001, Rotation = r0.Rotation };
+                var c = r.Center;
+                if (keep.Any(k => (k.b.Contains(c) && PolygonUtil.PointInPolygon(k.p, c)) || InRect(r, k.b.Center, 0))) continue;
+                var poly = r.Corners().ToList();
+                double h = cat.UseSizeText ? HeightFromTexts(texts, poly, r.Bounds, S) ?? cat.Height : cat.Height;
+                AddPrism(cat, poly, floor, elev + cat.Elevation, h);
             }
         }
 

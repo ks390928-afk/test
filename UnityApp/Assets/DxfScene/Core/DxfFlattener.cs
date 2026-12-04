@@ -99,7 +99,7 @@ namespace DxfScene.Core
                         pts = BulgePolyline(raw, lw.IsClosed, o);
                         closed = lw.IsClosed || (pts.Count > 2 && (pts[0] - pts[pts.Count - 1]).Length < 1);
                         AddSegs(pts, closed);
-                        if (cat == null) { AddLooseSegs(pts, closed, layer); return; }
+                        if (cat == null) { AddLooseSegs(pts, closed, layer); if (closed) AddLooseShape(pts, layer, "POLY", false); return; }
                         type = "POLY";
                         break;
                     }
@@ -110,7 +110,7 @@ namespace DxfScene.Core
                         pts = BulgePolyline(raw, pl.IsClosed, xf);
                         closed = pl.IsClosed;
                         AddSegs(pts, closed);
-                        if (cat == null) { AddLooseSegs(pts, closed, layer); return; }
+                        if (cat == null) { AddLooseSegs(pts, closed, layer); if (closed) AddLooseShape(pts, layer, "POLY", false); return; }
                         type = "POLY";
                         break;
                     }
@@ -127,6 +127,7 @@ namespace DxfScene.Core
                             pts.Add(o.Apply(new Vec2(arc.Center.X + arc.Radius * Math.Cos(t), arc.Center.Y + arc.Radius * Math.Sin(t))));
                         }
                         AddBox(Bounds2.Of(pts));
+                        AddArc(o.Apply(XY(arc.Center)), arc.Radius * xf.ScaleX, pts, layer, cat);
                         if (cat == null) return;
                         type = "ARC";
                         break;
@@ -142,7 +143,7 @@ namespace DxfScene.Core
                         }
                         closed = true;
                         AddBox(Bounds2.Of(pts));
-                        if (cat == null) return;
+                        if (cat == null) { AddLooseShape(pts, layer, "CIRCLE", false); return; }
                         type = "CIRCLE";
                         break;
                     }
@@ -175,7 +176,17 @@ namespace DxfScene.Core
                     {
                         var o = Ocs(h.Normal, xf);
                         // 분류되지 않은 해치는 영역 검출에 쓰지 않음 (경계가 부정확한 경우가 있고, 보통 선으로 둘러싸여 있음)
-                        if (cat == null) return;
+                        if (cat == null)
+                        {
+                            // 작은 칠한 도형 (기둥 등) 만 형상 판별용으로 남김
+                            foreach (var path in h.Paths)
+                            {
+                                var hp = path.GetPoints(8).Select(p => o.Apply(XY(p))).ToList();
+                                var hb = Bounds2.Of(hp);
+                                if (hp.Count >= 3 && hb.Width <= 2000 && hb.Height <= 2000) AddLooseShape(hp, layer, "HATCH", true);
+                            }
+                            return;
+                        }
                         foreach (var path in h.Paths)
                         {
                             var hp = path.GetPoints(16).Select(p => o.Apply(XY(p))).ToList();
@@ -497,13 +508,30 @@ namespace DxfScene.Core
         /// <summary>규칙에 안 걸린 직선 (벽 자동 추정용)</summary>
         void AddLoose(Vec2 a, Vec2 b, string layer)
         {
-            if ((b - a).Length < 200) return; // 짧은 선은 벽 후보 아님
+            if ((b - a).Length < 50) return; // 아주 짧은 선은 제외 (벽 추정은 200mm 이상만 사용)
             _out.LooseSegs.Add(new Seg { A = a, B = b, Layer = layer });
         }
         void AddLooseSegs(List<Vec2> p, bool closed, string layer)
         {
             for (int i = 0; i + 1 < p.Count; i++) AddLoose(p[i], p[i + 1], layer);
             if (closed && p.Count > 2) AddLoose(p[p.Count - 1], p[0], layer);
+        }
+
+        /// <summary>규칙에 안 걸린 닫힌 도형 (형상 판별용)</summary>
+        void AddLooseShape(List<Vec2> pts, string layer, string type, bool filled)
+        {
+            if (pts.Count < 3 || pts.Count > 400) return;
+            var b = Bounds2.Of(pts);
+            if (b.Width < 100 && b.Height < 100) return; // 너무 작은 기호
+            _out.LooseShapes.Add(new Shape { Pts = pts, Closed = true, Filled = filled, Layer = layer, Type = type, Bounds = b });
+        }
+
+        /// <summary>문 열림 표시 후보 호 (미분류 / 문 / 벽 / 창 레이어, 반지름 300~3000mm)</summary>
+        void AddArc(Vec2 center, double radius, List<Vec2> pts, string layer, Category cat)
+        {
+            if (radius < 300 || radius > 3000 || pts.Count < 3) return;
+            if (cat != null && cat.Mode != BuildMode.Door && cat.Mode != BuildMode.Wall && cat.Mode != BuildMode.Window) return;
+            _out.Arcs.Add(new ArcItem { Center = center, Radius = radius, P0 = pts[0], P1 = pts[pts.Count - 1], Mid = pts[pts.Count / 2], Layer = layer, Cat = cat });
         }
 
         void AddSeg(Vec2 a, Vec2 b) => _out.Marks.Add(new Mark { IsSegment = true, A = a, B = b });

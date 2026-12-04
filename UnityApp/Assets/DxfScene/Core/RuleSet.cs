@@ -61,6 +61,11 @@ namespace DxfScene.Core
         public double WallAutoMinThickness = 80, WallAutoMaxThickness = 600, WallAutoMinOverlap = 500; // mm
         public int WallAutoRuleThreshold = 50;
         public List<Regex> WallAutoLayers = new List<Regex>(); // 비어있으면 모든 미분류 레이어
+        // 형상 판별 (레이어 / 블록 이름이 없어도): 문 열림 호, 반복 평행선 (계단), 같은 크기 반복 도형 (기둥), 닫힌 도형·선 덩어리 (설비)
+        public bool ShapeDoors = true, ShapeStairs = true, ShapeColumns = true, ShapeEquipment = true;
+        public double ShapeEquipMinSide = 500, ShapeEquipMaxSide = 30000; // mm
+        public int ShapeEquipMinSegs = 4;
+        public double WallPairMaxThickness = 600;   // 벽 레이어의 평행 두 선을 벽 1개로 묶는 최대 간격 (mm)
         public List<Regex> FloorLabels = new List<Regex>();
         public List<Regex> AltLabels = new List<Regex>();
         public List<Regex> IgnoreLayers = new List<Regex>();
@@ -118,6 +123,15 @@ namespace DxfScene.Core
             rs.WallAutoMinOverlap = wa.GetNum("minOverlap", rs.WallAutoMinOverlap);
             rs.WallAutoRuleThreshold = (int)wa.GetNum("ruleWallThreshold", rs.WallAutoRuleThreshold);
             rs.WallAutoLayers = Rx(wa.GetStrList("layers"));
+            var sa = g != null && g.TryGetValue("shapeAuto", out var sao) ? sao as Dictionary<string, object> : null;
+            rs.ShapeDoors = sa.GetBool("doors", rs.ShapeDoors);
+            rs.ShapeStairs = sa.GetBool("stairs", rs.ShapeStairs);
+            rs.ShapeColumns = sa.GetBool("columns", rs.ShapeColumns);
+            rs.ShapeEquipment = sa.GetBool("equipment", rs.ShapeEquipment);
+            rs.ShapeEquipMinSide = sa.GetNum("equipmentMinSide", rs.ShapeEquipMinSide);
+            rs.ShapeEquipMaxSide = sa.GetNum("equipmentMaxSide", rs.ShapeEquipMaxSide);
+            rs.ShapeEquipMinSegs = (int)sa.GetNum("equipmentMinLines", rs.ShapeEquipMinSegs);
+            rs.WallPairMaxThickness = g.GetNum("wallPairMaxThickness", rs.WallPairMaxThickness);
             rs.AltLabels = Rx(g.GetStrList("alternativeLabels"));
             rs.IgnoreLayers = Rx(g.GetStrList("ignoreLayers"));
             rs.RoomLabelLayers = Rx(g.GetStrList("roomLabelLayers"));

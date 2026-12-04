@@ -64,6 +64,8 @@ namespace DxfScene.Core.Export
         public double[] BoxModelSize = { 1, 1, 0.36 };          // BOX 모델 원래 크기 X, Y(평면), Z(높이) (Q = 크기 / 이 값)
         public bool OneLineElements = true;                     // JSON 에서 요소 1개를 1행으로 출력
         public bool UseDisplayColor = true;                     // FLOOR/WALL 색에 3D 표시 색 사용 (false 면 FloorColor/WallColor)
+        public bool OptimizeWalls = true;                       // 벽 겹침 정리 (양쪽 선·외곽선·중복 → 중심선 1개)
+        public double WallMergeDistance = 0.6;                  // 겹침 정리: 이 거리(m) 이내의 평행선은 같은 벽
         public LayoutType DefaultType = LayoutType.Wall;       // 지정 없는 카테고리의 종류
         public Dictionary<string, LayoutType> Types = new Dictionary<string, LayoutType>();  // 카테고리 Id → 종류
         public Dictionary<string, bool> Enabled = new Dictionary<string, bool>();           // 카테고리 Id → 출력 여부
@@ -115,6 +117,8 @@ namespace DxfScene.Core.Export
             BoxModel = d.GetStr("boxModel", BoxModel);
             UseDisplayColor = d.GetBool("useDisplayColor", UseDisplayColor);
             OneLineElements = d.GetBool("oneLineElements", OneLineElements);
+            OptimizeWalls = d.GetBool("optimizeWalls", OptimizeWalls);
+            WallMergeDistance = d.GetNum("wallMergeDistance", WallMergeDistance);
             var bs = d.GetNumList("boxModelSize");
             if (bs.Count == 3 && bs.TrueForAll(v => v > 0)) BoxModelSize = bs.ToArray();
             DefaultType = LayoutTypes.Parse(d.GetStr("defaultType", null), DefaultType);
@@ -156,6 +160,8 @@ namespace DxfScene.Core.Export
             Put(b != null && b.WallThickness != WallThickness, "wallThickness", N(WallThickness));
             Put(b != null && b.UseDisplayColor != UseDisplayColor, "useDisplayColor", UseDisplayColor ? "true" : "false");
             Put(b != null && b.OneLineElements != OneLineElements, "oneLineElements", OneLineElements ? "true" : "false");
+            Put(b != null && b.OptimizeWalls != OptimizeWalls, "optimizeWalls", OptimizeWalls ? "true" : "false");
+            Put(b != null && b.WallMergeDistance != WallMergeDistance, "wallMergeDistance", N(WallMergeDistance));
             Put(b != null && !b.FloorColor.Equals(FloorColor), "floorColor", C(FloorColor));
             Put(b != null && !b.WallColor.Equals(WallColor), "wallColor", C(WallColor));
             Put(b != null && b.MachineModel != MachineModel, "machineModel", LayoutJson.Quote(MachineModel));

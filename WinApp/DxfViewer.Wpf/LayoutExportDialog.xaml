@@ -1,7 +1,7 @@
 <Window x:Class="DxfViewer.Wpf.LayoutExportDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Layout JSON 내보내기" Width="640" Height="760" MinWidth="520" MinHeight="560"
+        Title="Layout JSON 내보내기" Width="640" Height="790" MinWidth="520" MinHeight="580"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="CanResizeWithGrip">
     <DockPanel Margin="12">
         <!-- 설명 -->
@@ -29,6 +29,7 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -70,6 +71,12 @@
 
                 <CheckBox Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="5" x:Name="OneLineCheck" Margin="0,4,0,0"
                           Content="JSON 의 요소 1개를 1행으로 출력"/>
+                <DockPanel Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="5" Margin="0,4,0,0">
+                    <TextBox x:Name="WallMergeBox" DockPanel.Dock="Right" Width="60" ToolTip="이 거리 (m) 이내의 나란한 벽 선은 같은 벽으로 보고 중심선 1개로 합침"/>
+                    <TextBlock DockPanel.Dock="Right" Text="합칠 간격 (m)" Margin="8,0,6,0" VerticalAlignment="Center"/>
+                    <CheckBox x:Name="OptimizeWallsCheck" VerticalAlignment="Center"
+                              Content="WALL 겹침 정리 (벽 양쪽 선·외곽선·중복 선 → 중심선 1개, 모서리 맞춤)"/>
+                </DockPanel>
                 <CheckBox Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="5" x:Name="DisplayColorCheck" Margin="0,6,0,0"
                           Content="FLOOR / WALL 색에 3D 화면의 표시 색 사용 (해제하면 위의 FLOOR 색 / WALL 색)"
                           Checked="DisplayColor_Changed" Unchecked="DisplayColor_Changed"/>

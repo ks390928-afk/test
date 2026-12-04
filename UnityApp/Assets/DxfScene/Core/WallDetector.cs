@@ -13,7 +13,7 @@ namespace DxfScene.Core
 
         /// <param name="segs">후보 선분 (mm)</param>
         /// <returns>추정 벽 (mm 좌표의 방향 사각형)</returns>
-        public static List<OrientedRect> Detect(List<Seg> segs, double minT, double maxT, double minOverlap)
+        public static List<OrientedRect> Detect(List<Seg> segs, double minT, double maxT, double minOverlap, List<(int a, int b)> pairs = null)
         {
             var result = new List<OrientedRect>();
             const double BucketDeg = 1.0;
@@ -80,10 +80,55 @@ namespace DxfScene.Core
                             Center = dir * tm + nrm * dm,
                             Width = t1 - t0, Depth = gap, Rotation = ang,
                         });
+                        pairs?.Add((si.Id, sj.Id));
                     }
                 }
             }
             return result;
+        }
+
+        /// <summary>
+        /// 벽 레이어의 선을 두 선 → 벽 1개 (실제 두께) 로 묶고, 짝이 없는 부분 (minRest 이상) 은 따로 돌려준다.
+        /// </summary>
+        public static (List<OrientedRect> walls, List<(Vec2 a, Vec2 b)> rest) PairLines(List<Seg> segs, double minT, double maxT, double minOverlap, double minRest = 200)
+        {
+            var pairs = new List<(int a, int b)>();
+            var walls = Detect(segs, minT, maxT, minOverlap, pairs);
+            // 선마다 짝으로 덮인 구간 (벽 사각형의 진행 방향 구간)
+            var cover = new Dictionary<int, List<OrientedRect>>();
+            for (int k = 0; k < walls.Count; k++)
+                foreach (int id in new[] { pairs[k].a, pairs[k].b })
+                {
+                    if (!cover.TryGetValue(id, out var l)) cover[id] = l = new List<OrientedRect>();
+                    l.Add(walls[k]);
+                }
+            var rest = new List<(Vec2, Vec2)>();
+            for (int i = 0; i < segs.Count; i++)
+            {
+                var a = segs[i].A; var b = segs[i].B;
+                if (!cover.TryGetValue(i, out var cl)) { rest.Add((a, b)); continue; }
+                double len = (b - a).Length;
+                if (len < 1e-9) continue;
+                var u = (b - a) * (1 / len);
+                // 덮인 구간 (이 선의 0~len 좌표)
+                var iv = new List<(double s0, double s1)>();
+                foreach (var w in cl)
+                {
+                    var dir = new Vec2(Math.Cos(w.Rotation), Math.Sin(w.Rotation));
+                    var p0 = w.Center - dir * (w.Width * 0.5); var p1 = w.Center + dir * (w.Width * 0.5);
+                    double s0 = Vec2.Dot(p0 - a, u), s1 = Vec2.Dot(p1 - a, u);
+                    iv.Add((Math.Max(0, Math.Min(s0, s1)), Math.Min(len, Math.Max(s0, s1))));
+                }
+                iv.Sort((x, y) => x.s0.CompareTo(y.s0));
+                double cur = 0;
+                foreach (var (s0, s1) in iv)
+                {
+                    if (s0 - cur >= minRest) rest.Add((a + u * cur, a + u * s0));
+                    cur = Math.Max(cur, s1);
+                }
+                if (len - cur >= minRest) rest.Add((a + u * cur, b));
+            }
+            return (walls, rest);
         }
 
         static double Overlap(S a, S b) => Math.Min(a.T1, b.T1) - Math.Max(a.T0, b.T0);

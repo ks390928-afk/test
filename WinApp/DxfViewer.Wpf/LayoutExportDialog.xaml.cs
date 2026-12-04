@@ -86,6 +86,8 @@ namespace DxfViewer.Wpf
             BoxSizeBox.Text = string.Join(", ", s.BoxModelSize.Select(Num));
             DisplayColorCheck.IsChecked = s.UseDisplayColor;
             OneLineCheck.IsChecked = s.OneLineElements;
+            OptimizeWallsCheck.IsChecked = s.OptimizeWalls;
+            WallMergeBox.Text = Num(s.WallMergeDistance);
             DisplayColor_Changed(null, null);
 
             // 장면에 있는 카테고리만 (문자 라벨은 형태가 없어 제외)
@@ -153,6 +155,8 @@ namespace DxfViewer.Wpf
             s.BoxModelSize = bv;
             s.UseDisplayColor = DisplayColorCheck.IsChecked == true;
             s.OneLineElements = OneLineCheck.IsChecked == true;
+            s.OptimizeWalls = OptimizeWallsCheck.IsChecked == true;
+            if (!TryPositive(WallMergeBox.Text, out s.WallMergeDistance) || s.WallMergeDistance > 5) { error = "합칠 간격은 0보다 크고 5 m 이하인 숫자여야 합니다"; return null; }
             foreach (var kv in _catRows)
             {
                 s.Enabled[kv.Key] = kv.Value.check.IsChecked == true;

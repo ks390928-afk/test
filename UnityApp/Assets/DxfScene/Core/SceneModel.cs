@@ -37,6 +37,7 @@ namespace DxfScene.Core
         public double Elevation;     // m
         public Region Region;
         public Bounds2 Bounds;       // 장면 좌표 (m)
+        public Vec2 Offset;          // 도면 좌표 (mm) → 장면 좌표 (m): p × 0.001 + Offset
     }
 
     public class SceneModel

@@ -184,5 +184,33 @@ namespace DxfScene.Core
             var r = new List<Vec2>(); for (int i = 0; i < k - 1; i++) r.Add(h[i]);
             return r;
         }
+
+        /// <summary>최소 면적 외접 사각형 (Width ≥ Depth)</summary>
+        public static OrientedRect MinAreaRect(IList<Vec2> pts)
+        {
+            var hull = ConvexHull(new List<Vec2>(pts));
+            var best = new OrientedRect { Center = Bounds2.Of(pts).Center, Width = Bounds2.Of(pts).Width, Depth = Bounds2.Of(pts).Height };
+            double bestArea = double.MaxValue;
+            for (int i = 0; i < hull.Count; i++)
+            {
+                var d = hull[(i + 1) % hull.Count] - hull[i];
+                if (d.Length < 1e-9) continue;
+                double ang = Math.Atan2(d.Y, d.X), c = Math.Cos(ang), sn = Math.Sin(ang);
+                double x0 = double.MaxValue, x1 = double.MinValue, y0 = double.MaxValue, y1 = double.MinValue;
+                foreach (var p in hull)
+                {
+                    double lx = p.X * c + p.Y * sn, ly = -p.X * sn + p.Y * c;
+                    x0 = Math.Min(x0, lx); x1 = Math.Max(x1, lx); y0 = Math.Min(y0, ly); y1 = Math.Max(y1, ly);
+                }
+                double a = (x1 - x0) * (y1 - y0);
+                if (a >= bestArea) continue;
+                bestArea = a;
+                double mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+                best = new OrientedRect { Center = new Vec2(mx * c - my * sn, mx * sn + my * c), Width = x1 - x0, Depth = y1 - y0, Rotation = ang };
+            }
+            if (best.Depth > best.Width)
+                best = new OrientedRect { Center = best.Center, Width = best.Depth, Depth = best.Width, Rotation = best.Rotation + Math.PI / 2 };
+            return best;
+        }
     }
 }

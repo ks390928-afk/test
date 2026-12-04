@@ -11,6 +11,13 @@
     // 벽 자동 추정: 규칙에 안 걸린 평행선 쌍(간격 80~600mm)을 벽으로. mode = off / auto / always
     // auto = 규칙으로 찾은 벽이 ruleWallThreshold 개 미만인 층에서만 실행
     "wallAuto": { "mode": "always", "minThickness": 80, "maxThickness": 600, "minOverlap": 500, "ruleWallThreshold": 50, "layers": [] },
+    // 벽 레이어의 나란한 두 선 (간격 50mm ~ 이 값) 은 실제 두께의 벽 1개로 묶음 (mm)
+    "wallPairMaxThickness": 600,
+    // 형상 판별 (레이어 / 블록 이름이 없어도): 문 = 약 90도 호 + 문짝 선, 계단 = 같은 간격(200~400mm)의 평행선 5개 이상,
+    // 기둥 = 같은 크기의 작은 정사각형/원이 격자 위에 4개 이상, 설비 = 닫힌 도형·이어진 선 덩어리 (짧은 변 ≥ 최소, 긴 변 ≤ 최대, mm)
+    // 같은 간격의 평행선 4개 이상 (간격 150~650mm) 은 벽 자동 추정에서 제외. 설비로 판별한 범위 안의 추정 벽은 지움
+    "shapeAuto": { "doors": true, "stairs": true, "columns": true, "equipment": true,
+                   "equipmentMinSide": 500, "equipmentMaxSide": 30000, "equipmentMinLines": 4 },
     // 층 문자: 이름있는 그룹 n = 층 번호, neg = 지하
     "floorLabels": [
       "^(?<neg>B|지하\\s*)(?<n>\\d+)\\s*(F|층|階)?$",
@@ -25,7 +32,7 @@
   },
   // Layout JSON 출력 (Dxf2Json 형식) 기본 설정. 화면의 [Layout JSON 내보내기] 설정에서 변경 가능
   //  types: 카테고리 Id → 종류 (FLOOR / WALL / BOX / DOOR / CONVEYOR / MACHINE / NONE), 지정 없으면 defaultType
-  //         벽 (벽·자동 추정 벽·창·경계선) 은 WALL, 설비 관련 (설비·랙·차량) 은 MACHINE, 그 밖은 BOX
+  //         벽 (벽·자동 추정 벽·창·경계선) 은 WALL, 설비 관련 (설비·형상 추정 설비·랙·차량) 은 MACHINE, 그 밖은 BOX
   //  BOX = 상자 모델 (boxModel, 원래 크기 boxModelSize) 을 물체 크기·높이·방향에 맞춰 늘린 Type 22, 색 = 3D 표시 색
   //  disabled: 처음에 체크를 해제해 둘 카테고리
   "layoutExport": {
@@ -37,7 +44,7 @@
     "defaultType": "BOX",
     "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
                "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "WALL",
-               "Equipment": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE" },
+               "Equipment": "MACHINE", "EquipmentAuto": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE" },
     "disabled": [ "Road", "Parking", "Zone", "Tree", "Unknown" ]
   },
   "categories": [
@@ -109,6 +116,9 @@
                   "Lab", "C-UAS", "^HC-\\d", "^DB-\\d", "^ST_\\d", "트랜스포머", "^PTDT$", "Oven", "FURNACE", "HOIST" ],
       "layers": [ "^(EQ|EQUIP.*|M-EQ.*|설비.*|장비.*|PAD|LAY-OUT|M/C)$" ],
       "height": 1.5, "color": "#5C6BC0" },
+
+    { "id": "EquipmentAuto", "name": "설비 (형상 추정)", "mode": "Box", "useSizeText": true,
+      "height": 1.5, "color": "#9575CD" },
 
     { "id": "Toilet", "name": "위생기구·가구", "mode": "Box",
       "blocks": [ "^to-", "TOILET", "변기", "세면", "소변", "샤워", "wheelchair" ],

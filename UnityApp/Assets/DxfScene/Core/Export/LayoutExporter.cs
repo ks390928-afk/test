@@ -100,22 +100,38 @@ namespace DxfScene.Core.Export
 
             // ---- WALL: (층, 색) 별로 닫힌 외곽 → 연결된 중심선 순 ----
             //  표시 색 사용 시 카테고리 (벽 / 자동 추정 벽 / 창 …) 마다 따로 연결
+            //  겹침 정리 사용 시: 벽 양쪽 선·외곽선·중복 선을 중심선 1개로 (카테고리가 달라도 합침, 색은 긴 쪽)
             var wallGroups = new List<(int no, LayoutColor col)>();
             var closedBy = new Dictionary<(int, LayoutColor), List<List<Vec2>>>();
             var linesBy = new Dictionary<(int, LayoutColor), List<(Vec2, Vec2)>>();
-            foreach (var o in objs.Where(o => T(o) == LayoutType.Wall))
+            var optBy = new Dictionary<int, List<(Vec2 a, Vec2 b, int group)>>(); // 층 → 정리 대상 선분
+            int KeyIndex((int, LayoutColor) key)
             {
-                var key = (FloorNo(o), s.UseDisplayColor ? HexColor(o.Cat.Color) : s.WallColor);
                 if (!closedBy.ContainsKey(key))
                 {
                     wallGroups.Add(key);
                     closedBy[key] = new List<List<Vec2>>();
                     linesBy[key] = new List<(Vec2, Vec2)>();
                 }
+                return wallGroups.IndexOf(key);
+            }
+            foreach (var o in objs.Where(o => T(o) == LayoutType.Wall))
+            {
+                var key = (FloorNo(o), s.UseDisplayColor ? HexColor(o.Cat.Color) : s.WallColor);
+                int gi = KeyIndex(key);
+                if (s.OptimizeWalls && IsLinear(o.Cat))
+                {
+                    if (!optBy.TryGetValue(key.Item1, out var ol)) optBy[key.Item1] = ol = new List<(Vec2 a, Vec2 b, int group)>();
+                    foreach (var (a, b) in WallSegments(o)) ol.Add((a, b, gi));
+                    continue;
+                }
                 WallGeometry(o, out var closed, out var line);
                 if (closed != null) closedBy[key].Add(closed);
                 else if (line.HasValue) linesBy[key].Add(line.Value);
             }
+            foreach (var kv in optBy)
+                foreach (var (a, b, g) in WallLayout.Optimize(kv.Value, s.WallMergeDistance))
+                    linesBy[wallGroups[g]].Add((a, b));
             foreach (var key in wallGroups)
             {
                 int no = key.no;
@@ -288,6 +304,30 @@ namespace DxfScene.Core.Export
             if (closed == null) line = CenterLine(rect);
         }
 
+        /// <summary>벽처럼 얇은 선형 카테고리 (벽 / 울타리 / 띠 / 창)</summary>
+        static bool IsLinear(Category c) => c.Mode == BuildMode.Wall || c.Mode == BuildMode.Fence || c.Mode == BuildMode.Flat || c.Mode == BuildMode.Window;
+
+        /// <summary>
+        /// 겹침 정리용 선분: 얇은 상자/사각형 = 중심선, 그 밖의 다각형 = 모든 변 (마주보는 변은 정리 단계에서 중심선으로 합쳐짐)
+        /// </summary>
+        static IEnumerable<(Vec2, Vec2)> WallSegments(SceneObject o)
+        {
+            if (o.Poly != null)
+            {
+                var r = MinAreaRect(o.Poly);
+                double area = Math.Abs(PolygonUtil.SignedArea(o.Poly));
+                if (r.Depth <= ThinWallMax && area >= r.Width * r.Depth * 0.8) { yield return CenterLine(r); yield break; }
+                int n = o.Poly.Count;
+                for (int i = 0; i < n; i++) yield return (o.Poly[i], o.Poly[(i + 1) % n]);
+                yield break;
+            }
+            var rect = o.Rect;
+            if (rect.Depth > rect.Width) rect = new OrientedRect { Center = rect.Center, Width = rect.Depth, Depth = rect.Width, Rotation = rect.Rotation + Math.PI / 2 };
+            if (rect.Depth <= ThinWallMax) { yield return CenterLine(rect); yield break; }
+            var cs = rect.Corners();
+            for (int i = 0; i < 4; i++) yield return (cs[i], cs[(i + 1) % 4]);
+        }
+
         /// <summary>긴 변 방향 중심선 (Width ≥ Depth 인 사각형)</summary>
         static (Vec2, Vec2) CenterLine(OrientedRect r)
         {
@@ -296,32 +336,7 @@ namespace DxfScene.Core.Export
         }
 
         /// <summary>최소 면적 외접 사각형 (Width ≥ Depth)</summary>
-        public static OrientedRect MinAreaRect(IList<Vec2> pts)
-        {
-            var hull = PolygonUtil.ConvexHull(pts.ToList());
-            var best = new OrientedRect { Center = Bounds2.Of(pts).Center, Width = Bounds2.Of(pts).Width, Depth = Bounds2.Of(pts).Height };
-            double bestArea = double.MaxValue;
-            for (int i = 0; i < hull.Count; i++)
-            {
-                var d = hull[(i + 1) % hull.Count] - hull[i];
-                if (d.Length < 1e-9) continue;
-                double ang = Math.Atan2(d.Y, d.X), c = Math.Cos(ang), sn = Math.Sin(ang);
-                double x0 = double.MaxValue, x1 = double.MinValue, y0 = double.MaxValue, y1 = double.MinValue;
-                foreach (var p in hull)
-                {
-                    double lx = p.X * c + p.Y * sn, ly = -p.X * sn + p.Y * c;
-                    x0 = Math.Min(x0, lx); x1 = Math.Max(x1, lx); y0 = Math.Min(y0, ly); y1 = Math.Max(y1, ly);
-                }
-                double a = (x1 - x0) * (y1 - y0);
-                if (a >= bestArea) continue;
-                bestArea = a;
-                double mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-                best = new OrientedRect { Center = new Vec2(mx * c - my * sn, mx * sn + my * c), Width = x1 - x0, Depth = y1 - y0, Rotation = ang };
-            }
-            if (best.Depth > best.Width)
-                best = new OrientedRect { Center = best.Center, Width = best.Depth, Depth = best.Width, Rotation = best.Rotation + Math.PI / 2 };
-            return best;
-        }
+        public static OrientedRect MinAreaRect(IList<Vec2> pts) => PolygonUtil.MinAreaRect(pts);
     }
 
     /// <summary>Layout JSON 문자열 출력 (JSON.stringify(…, 2) 와 같은 모양, 숫자는 소수 3자리)</summary>
