@@ -209,8 +209,11 @@ namespace DxfScene.Core
                                 foreach (int i in l) if (b.Contains(textPts[i]) && PolygonUtil.PointInPolygon(poly, textPts[i])) n++;
                     return n;
                 }
+                // 큰 도형 (100㎡ 이상) 인데 30m 안에 벽이 거의 없으면 건물 밖의 외형·주차장·도면 틀로 보고 제외
+                bool Isolated(List<Vec2> poly) =>
+                    Math.Abs(PolygonUtil.SignedArea(poly)) >= 100 && walls.Count(Bounds2.Of(poly).Center, 30, 5) < 5;
                 bool Skip(Vec2 c, List<Vec2> poly) =>
-                    found.Any(c, 0, null) || existing.Any(c, 0, null) || IsRoom(poly, walls) || TextsIn(poly) >= 6;
+                    found.Any(c, 0, null) || existing.Any(c, 0, null) || IsRoom(poly, walls) || TextsIn(poly) >= 6 || Isolated(poly);
 
                 // 5-1) 닫힌 도형 (다른 도형 안에 든 것 제외)
                 // 해치·원 제외 (원은 축 번호·수목 등의 기호인 경우가 많음)
@@ -310,6 +313,22 @@ namespace DxfScene.Core
                         if (!_g.TryGetValue(k, out var l)) _g[k] = l = new List<int>();
                         l.Add(id);
                     }
+            }
+
+            /// <summary>점에서 margin 안에 범위가 걸치는 물체 수 (limit 에 이르면 중단)</summary>
+            public int Count(Vec2 p, double margin, int limit)
+            {
+                var seen = new HashSet<int>();
+                int n = 0;
+                var q = new Bounds2 { MinX = p.X - margin, MinY = p.Y - margin, MaxX = p.X + margin, MaxY = p.Y + margin };
+                for (long x = (long)Math.Floor(q.MinX / G); x <= (long)Math.Floor(q.MaxX / G); x++)
+                    for (long y = (long)Math.Floor(q.MinY / G); y <= (long)Math.Floor(q.MaxY / G); y++)
+                    {
+                        if (!_g.TryGetValue(x * 1000003L + y, out var l)) continue;
+                        foreach (int id in l)
+                            if (seen.Add(id) && _items[id].b.Intersects(q) && ++n >= limit) return n;
+                    }
+                return n;
             }
 
             /// <summary>점이 어떤 물체의 외곽선에서 tol 이내인지</summary>
