@@ -49,9 +49,11 @@ if [ "$SRC" != "$DEST" ]; then
     done
     cp -a "$SRC/." "$DEST/"
 fi
-chmod +x "$DEST/DxfViewer.Web" "$DEST/createdump" 2>/dev/null || true
+# 권한: 쓰기는 root 만, 실행 파일은 755 (Windows 에서 만든 tar.gz 는 모든 파일이 rw-rw-rw- 이고 실행 권한이 없음)
 chown -R root:root "$DEST"
-chmod -R a+rX "$DEST"
+chmod -R u=rwX,go=rX "$DEST"
+chmod 755 "$DEST/DxfViewer.Web" "$DEST"/*.sh 2>/dev/null || true
+[ -f "$DEST/createdump" ] && chmod 755 "$DEST/createdump"
 command -v restorecon >/dev/null && restorecon -R "$DEST" >/dev/null 2>&1 || true   # SELinux (RHEL 계열)
 
 # 국제화 라이브러리 (libicu) 가 없으면 없이 실행

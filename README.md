@@ -97,7 +97,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 
 - 상태: `systemctl status dxfviewer-web` / 로그: `journalctl -u dxfviewer-web -f` / 다시 시작: `sudo systemctl restart dxfviewer-web`
 - 서버 설정은 `/opt/dxfviewer-web/appsettings.json` 의 `"DxfViewer"` (아래 표와 같음, 바꾼 뒤 다시 시작). 인식 규칙은 `/opt/dxfviewer-web/DxfRules.json`.
-- 서비스로 실행하지 않고 시험할 때: 푼 폴더에서 `./DxfViewer.Web --urls http://0.0.0.0:5080`.
+- 서비스로 실행하지 않고 시험할 때: 푼 폴더에서 `chmod +x DxfViewer.Web && ./DxfViewer.Web --urls http://0.0.0.0:5080` (Windows 에서 만든 tar.gz 에는 실행 권한이 기록되지 않음. `install-service.sh` 는 권한을 알아서 맞춤).
 - 클라우드 서버 (AWS·Azure 등) 는 보안 그룹에서도 포트를 허용해야 합니다. 인터넷에 공개하지 마세요.
 
 서버 설정은 배포 폴더의 `appsettings.json` 의 `"DxfViewer"` (바꾼 뒤 Windows 는 `Restart-Service DxfViewerWeb`, Linux 는 `sudo systemctl restart dxfviewer-web`):
