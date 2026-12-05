@@ -29,12 +29,13 @@ namespace DxfViewer.Wpf
 
         static Point3D P(Vec2 v, double z) => new Point3D(v.X, v.Y, z);
 
-        // 면 그림 (Textures/{look}.png): 왼쪽 절반 = 옆면 1칸, 오른쪽 절반 = 윗면 1칸. 규칙은 SurfaceLook / meshes.js 와 같음
+        // 면 그림 (Textures/{look}.png, 2048×512): 칸 4개 = 정면 | 옆면 | 뒷면 | 윗면. 규칙은 SurfaceLook / meshes.js 와 같음
         // WPF 의 텍스처 좌표는 그림 위쪽이 v = 0 이므로 위아래를 뒤집음
-        const double Eps = 2.0 / 1024;   // 칸 가장자리에서 옆 칸 색이 번지지 않게 조금 안쪽만 씀
-        static Point SideUV(double u, double v) => new Point(Eps + u * (0.5 - 2 * Eps), 1 - (Eps + v * (1 - 2 * Eps)));
-        static Point TopUV(double u, double v) => new Point(0.5 + Eps + u * (0.5 - 2 * Eps), 1 - (Eps + v * (1 - 2 * Eps)));
-        static readonly Point DefaultUV = new Point(0.25, 0.5); // 그림 규칙이 없는 형태 (옆면 판 가운데 색)
+        const double EpsU = 2.0 / 2048, EpsV = 2.0 / 512;   // 칸 가장자리에서 옆 칸 색이 번지지 않게 조금 안쪽만 씀
+        static Point TileUV(int t, double u, double v) =>
+            new Point(t / (double)SurfaceLook.TileCount + EpsU + u * (1.0 / SurfaceLook.TileCount - 2 * EpsU), 1 - (EpsV + v * (1 - 2 * EpsV)));
+        static Point TopUV(double u, double v) => TileUV(SurfaceLook.TileTop, u, v);
+        static readonly Point DefaultUV = TileUV(SurfaceLook.TileSide, 0.5, 0.5); // 그림 규칙이 없는 형태 (옆면 판 가운데 색)
 
         /// <summary>사각형 면 (반시계 = 앞면). uv = 꼭짓점별 텍스처 좌표 (없으면 기본)</summary>
         void Quad(Point3D a, Point3D b, Point3D c, Point3D d, Point[] uv = null)
@@ -76,14 +77,15 @@ namespace DxfViewer.Wpf
 
         public void Box(OrientedRect r, double z0, double h) => Prism(r.Corners(), z0, h);
 
-        /// <summary>그림을 붙인 옆면: 변마다 길이에 맞춰 칸으로 나누어 옆면 그림을 반복 (p 는 반시계)</summary>
+        /// <summary>그림을 붙인 옆면: 변마다 정면·옆면·뒷면 그림을 골라, 길이에 맞춰 칸으로 나누어 반복 (p 는 반시계)</summary>
         void SidesLook(IList<Vec2> p, double z0, double h, string look)
         {
             double z1 = z0 + h;
-            var uv = new[] { SideUV(0, 0), SideUV(1, 0), SideUV(1, 1), SideUV(0, 1) };
+            var tiles = SurfaceLook.EdgeTiles(look, p);
             for (int i = 0; i < p.Count; i++)
             {
-                var a = p[i]; var b = p[(i + 1) % p.Count];
+                var a = p[i]; var b = p[(i + 1) % p.Count]; int t = tiles[i];
+                var uv = new[] { TileUV(t, 0, 0), TileUV(t, 1, 0), TileUV(t, 1, 1), TileUV(t, 0, 1) };
                 int n = SurfaceLook.SideCount(look, (b - a).Length, h);
                 for (int k = 0; k < n; k++)
                 {
@@ -93,16 +95,19 @@ namespace DxfViewer.Wpf
             }
         }
 
-        /// <summary>그림을 붙인 다각형 돌출 (윗면은 경계 상자에 맞춰 윗면 그림 1장)</summary>
+        /// <summary>그림을 붙인 다각형 돌출 (윗면은 가장 긴 변 방향에 맞춰 윗면 그림 1장)</summary>
         public void PrismLook(IList<Vec2> poly, double z0, double h, string look)
         {
             if (poly.Count < 3) return;
             var p = new List<Vec2>(poly);
             if (PolygonUtil.SignedArea(p) < 0) p.Reverse();
             SidesLook(p, z0, h, look);
-            var b = Bounds2.Of(p);
-            double w = b.Width > 0 ? b.Width : 1, d = b.Height > 0 ? b.Height : 1;
-            Cap(p, z0 + h, q => TopUV((q.X - b.MinX) / w, (q.Y - b.MinY) / d));
+            SurfaceLook.Frame(p, out var t0, out var n0);
+            double U(Vec2 q) => Vec2.Dot(q, t0);
+            double V(Vec2 q) => -Vec2.Dot(q, n0); // V 가 클수록 뒤
+            double u0 = p.Min(U), u1 = p.Max(U), v0 = p.Min(V), v1 = p.Max(V);
+            double w = u1 - u0 > 0 ? u1 - u0 : 1, d = v1 - v0 > 0 ? v1 - v0 : 1;
+            Cap(p, z0 + h, q => TopUV((U(q) - u0) / w, (V(q) - v0) / d));
         }
 
         /// <summary>그림을 붙인 상자 (윗면은 긴 변 방향으로 칸을 나누어 윗면 그림을 반복)</summary>

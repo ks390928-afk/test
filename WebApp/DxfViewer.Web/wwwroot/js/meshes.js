@@ -5,11 +5,12 @@ import * as THREE from 'three';
 export const Kind = { Prism: 0, Box: 1, Flat: 2, Stair: 3, Cylinder: 4, Tree: 5, Label: 6 };
 
 // ---------------- 면 그림 (텍스처). 규칙은 SurfaceLook.cs 와 같음 ----------------
-// 그림 textures/{look}.png: 왼쪽 절반 = 옆면 1칸, 오른쪽 절반 = 윗면 1칸 (그림 위쪽 = 물체 뒤쪽)
-const Eps = 2 / 1024;                       // 칸 가장자리에서 옆 칸 색이 번지지 않게 조금 안쪽만 씀
-const sideUV = (u, v) => [Eps + u * (0.5 - 2 * Eps), Eps + v * (1 - 2 * Eps)];
-const topUV = (u, v) => [0.5 + Eps + u * (0.5 - 2 * Eps), Eps + v * (1 - 2 * Eps)];
-const DefaultUV = [0.25, 0.5];              // 그림 규칙이 없는 형태 (옆면 판 가운데 색)
+// 그림 textures/{look}.png (2048×512) = 칸 4개: 정면 | 옆면 | 뒷면 | 윗면 (윗면 그림의 위쪽 = 물체 뒤쪽)
+const Tile = { Front: 0, Side: 1, Back: 2, Top: 3 };
+const EpsU = 2 / 2048, EpsV = 2 / 512;      // 칸 가장자리에서 옆 칸 색이 번지지 않게 조금 안쪽만 씀
+const tileUV = (t, u, v) => [t / 4 + EpsU + u * (0.25 - 2 * EpsU), EpsV + v * (1 - 2 * EpsV)];
+const topUV = (u, v) => tileUV(Tile.Top, u, v);
+const DefaultUV = tileUV(Tile.Side, 0.5, 0.5); // 그림 규칙이 없는 형태 (옆면 판 가운데 색)
 const count = v => Number.isNaN(v) ? 1 : Math.max(1, Math.min(64, Math.round(v)));
 /** 옆면 칸 수: 설비 = 높이의 1.2배 (최소 1m) 마다, 랙 = 2.4m 마다, 차량 = 1칸 */
 const sideCount = (look, len, h) => count(len / (look === 'rack' ? 2.4 : look === 'machine' ? Math.max(h * 1.2, 1) : Infinity));
@@ -61,11 +62,12 @@ class MeshBuilder {
 
   box(r, z0, h) { this.prism(corners(r), z0, h); }
 
-  /** 그림을 붙인 옆면: 변마다 길이에 맞춰 칸으로 나누어 옆면 그림을 반복 */
+  /** 그림을 붙인 옆면: 변마다 정면·옆면·뒷면 그림을 골라, 길이에 맞춰 칸으로 나누어 반복 (p 는 반시계) */
   sidesLook(p, z0, h, look) {
-    const z1 = z0 + h, uvs = [sideUV(0, 0), sideUV(1, 0), sideUV(1, 1), sideUV(0, 1)];
+    const z1 = z0 + h, tiles = edgeTiles(look, p);
     for (let i = 0; i < p.length; i++) {
-      const a = p[i], b = p[(i + 1) % p.length];
+      const a = p[i], b = p[(i + 1) % p.length], t = tiles[i];
+      const uvs = [tileUV(t, 0, 0), tileUV(t, 1, 0), tileUV(t, 1, 1), tileUV(t, 0, 1)];
       const n = sideCount(look, Math.hypot(b[0] - a[0], b[1] - a[1]), h);
       for (let k = 0; k < n; k++) {
         const t0 = k / n, t1 = (k + 1) / n;
@@ -76,15 +78,17 @@ class MeshBuilder {
     }
   }
 
-  /** 그림을 붙인 다각형 돌출 (윗면은 경계 상자에 맞춰 윗면 그림 1장) */
+  /** 그림을 붙인 다각형 돌출 (윗면은 가장 긴 변 방향에 맞춰 윗면 그림 1장) */
   prismLook(poly, z0, h, look) {
     if (poly.length < 3) return;
     const p = ccw(poly);
     this.sidesLook(p, z0, h, look);
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const q of p) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
-    const w = x1 - x0 || 1, d = y1 - y0 || 1;
-    this.cap(p, z0 + h, q => topUV((q[0] - x0) / w, (q[1] - y0) / d));
+    const { t0, n0 } = frame(p);
+    const U = q => q[0] * t0[0] + q[1] * t0[1], V = q => -(q[0] * n0[0] + q[1] * n0[1]); // V 가 클수록 뒤
+    let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+    for (const q of p) { u0 = Math.min(u0, U(q)); u1 = Math.max(u1, U(q)); v0 = Math.min(v0, V(q)); v1 = Math.max(v1, V(q)); }
+    const w = u1 - u0 || 1, d = v1 - v0 || 1;
+    this.cap(p, z0 + h, q => topUV((U(q) - u0) / w, (V(q) - v0) / d));
   }
 
   /** 그림을 붙인 상자 (윗면은 긴 변 방향으로 칸을 나누어 윗면 그림을 반복) */
@@ -155,6 +159,32 @@ class MeshBuilder {
     g.computeBoundingBox();
     return g;
   }
+}
+
+/** 가장 긴 변의 방향 t0 와 바깥쪽 법선 n0 (다각형은 반시계). 정면 = n0 쪽 */
+function frame(p) {
+  let i0 = 0, best = -1;
+  for (let i = 0; i < p.length; i++) {
+    const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - p[i][0], b[1] - p[i][1]);
+    if (l > best + 1e-9) { best = l; i0 = i; }
+  }
+  const b = p[(i0 + 1) % p.length];
+  const t0 = best > 0 ? [(b[0] - p[i0][0]) / best, (b[1] - p[i0][1]) / best] : [1, 0];
+  return { t0, n0: [t0[1], -t0[0]] };
+}
+
+/** 변마다 붙일 그림 칸: 가장 긴 변 = 정면, 그 반대 = 뒷면, 나머지 = 옆면 (랙: 긴 변 모두 정면, 차량: 긴 변 = 옆면) */
+function edgeTiles(look, p) {
+  const { t0, n0 } = frame(p);
+  return p.map((a, i) => {
+    const b = p[(i + 1) % p.length], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+    if (l < 1e-12) return Tile.Side;
+    const nx = dy / l, ny = -dx / l, dn = nx * n0[0] + ny * n0[1];
+    const role = dn > 0.7 ? 0 : dn < -0.7 ? 1 : (nx * t0[0] + ny * t0[1] > 0 ? 2 : 3);
+    if (look === 'rack') return role < 2 ? Tile.Front : Tile.Side;
+    if (look === 'vehicle') return role < 2 ? Tile.Side : role === 2 ? Tile.Front : Tile.Back;
+    return role === 0 ? Tile.Front : role === 1 ? Tile.Back : Tile.Side;
+  });
 }
 
 /** [x,y,x,y,…] → [[x,y], …] */
