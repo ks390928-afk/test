@@ -414,7 +414,7 @@ function treeLine(n) {
   cb.addEventListener('click', () => toggleNode(n.cat, n.isCategory, n.objs));
   line.addEventListener('click', e => { if (e.target !== cb && e.target !== tw) selectTreeNode(treeSel === n ? null : n); });
   let kids = null;
-  tw.addEventListener('click', () => {
+  const toggle = () => {
     if (!n.children.length) return;
     if (!kids) {
       kids = document.createElement('div'); kids.className = 'children';
@@ -423,7 +423,9 @@ function treeLine(n) {
       refreshTree();
     } else kids.hidden = !kids.hidden;
     tw.textContent = kids.hidden ? '▶' : '▼';
-  });
+  };
+  tw.addEventListener('click', toggle);
+  n.ui.expand = () => { if (!kids || kids.hidden) toggle(); }; // 펼치기 (3D → 트리 연동용)
   line.addEventListener('contextmenu', e => {
     e.preventDefault();
     const items = [
@@ -545,6 +547,18 @@ function selectTreeNode(n) {
   n?.ui?.line.classList.add('sel');
   updateSelection();
 }
+/** 물체가 든 가장 깊은 줄을 펼쳐 보이고 골라 둠 (3D 에서 Ctrl+클릭 → 트리) */
+function revealInTree(id) {
+  const path = S.leafPath.get(id);
+  const n = path && S.allNodes.find(x => x.path === path);
+  if (!n) return;
+  const chain = [];
+  for (let p = n.parent; p; p = p.parent) chain.unshift(p);
+  for (const p of chain) p.ui?.expand();
+  if (!n.ui) return;
+  if (treeSel !== n) selectTreeNode(n);
+  n.ui.line.scrollIntoView({ block: 'nearest' });
+}
 function showMenuSelection(ids) { menuSel = ids && ids.length ? ids : null; updateSelection(); }
 function endMenuSelection() { menuSel = null; updateSelection(); }
 
@@ -596,7 +610,7 @@ function onViewMenuClick(p, e) {
   undoItems(items);
   if (!items.length) return;
   showMenu(e.clientX, e.clientY, items, endMenuSelection);
-  if (id >= 0) showMenuSelection([id]);
+  if (id >= 0) { showMenuSelection([id]); revealInTree(id); } // 트리에서도 그 물체의 줄을 골라 둠
 }
 
 function onBoxSelected(r, e) {

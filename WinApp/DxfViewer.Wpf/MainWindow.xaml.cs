@@ -532,6 +532,7 @@ namespace DxfViewer.Wpf
             public List<SceneObject> Objs;
             public CheckBox Check;
             public TextBlock Text;
+            public TreeViewItem Item;
         }
 
         // 카테고리 Id → 그 카테고리의 모든 물체
@@ -588,6 +589,7 @@ namespace DxfViewer.Wpf
             menu.Opened += (s, e) => ShowSelection(node.Objs.Where(IsShown));
             menu.Closed += (s, e) => ShowSelection(null);
             var item = new TreeViewItem { Header = row, ContextMenu = menu, Padding = new Thickness(0, 1, 0, 1), Tag = node };
+            node.Item = item;
             // 이미 고른 줄을 다시 누르면 고르기 해제 (체크 칸은 CheckBox 가 처리하므로 여기 안 옴)
             row.MouseLeftButtonDown += (s, e) => { if (item.IsSelected) { item.IsSelected = false; e.Handled = true; } };
             return item;
@@ -786,9 +788,25 @@ namespace DxfViewer.Wpf
             }
             AddUndoItems(menu);
             if (menu.Items.Count == 0) return;
-            if (o != null) ShowSelection(new[] { o });
+            if (o != null)
+            {
+                ShowSelection(new[] { o });
+                RevealInTree(o); // 트리에서도 그 물체의 줄을 골라 둠
+            }
             menu.Closed += (s, e) => ShowSelection(null);
             menu.IsOpen = true;
+        }
+
+        /// <summary>물체가 든 가장 깊은 줄을 펼쳐 보이고 골라 둠 (3D 에서 Ctrl+클릭 → 트리)</summary>
+        void RevealInTree(SceneObject o)
+        {
+            if (!_leafPath.TryGetValue(o, out var path)) return;
+            var node = _treeNodes.FirstOrDefault(n => n.Path == path);
+            if (node?.Item == null) return;
+            for (var p = node.Item.Parent as TreeViewItem; p != null; p = p.Parent as TreeViewItem) p.IsExpanded = true;
+            node.Item.IsSelected = true;
+            // 펼친 뒤 배치가 끝나야 위치를 알 수 있음
+            Dispatcher.BeginInvoke(new Action(() => node.Item.BringIntoView()), DispatcherPriority.Loaded);
         }
 
         /// <summary>메뉴 대상 물체를 하늘색으로 표시. null = 메뉴 닫힘 (트리에서 고른 줄의 표시로 돌아감)</summary>
