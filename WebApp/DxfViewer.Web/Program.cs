@@ -5,23 +5,30 @@ using System.Runtime.InteropServices;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.AspNetCore.Server.IIS;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.WindowsServices;
 
 namespace DxfViewer.Web
 {
     /// <summary>
     /// Web 판: 서버 (ASP.NET Core) 가 도면을 읽고 인식 (Core 공유), 브라우저 (three.js) 가 3D 표시
     /// 실행: dotnet run --project WebApp/DxfViewer.Web  → http://localhost:5080
+    /// 서버 기: DxfViewer.Web.exe --urls http://0.0.0.0:5080 (Windows 서비스로도 실행 가능, README 참조)
     /// </summary>
     public static class Program
     {
         public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
-            // 큰 도면 (수백 MB) 업로드 허용
+            // Windows 서비스로 실행된 경우 서비스로 동작 (아니면 아무 일도 안 함)
+            builder.Host.UseWindowsService(o => o.ServiceName = "DxfViewerWeb");
+            // 큰 도면 (수백 MB) 업로드 허용 (Kestrel / IIS)
             builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = null);
-            // 주소 지정이 없으면 이 PC 에서만 접속 (다른 PC 에서 쓰려면 --urls http://0.0.0.0:5080)
+            builder.Services.Configure<IISServerOptions>(o => o.MaxRequestBodySize = null);
+            // 주소 지정 (--urls 또는 ASPNETCORE_URLS) 이 없으면 이 PC 에서만 접속
             if (string.IsNullOrEmpty(builder.Configuration["urls"]) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
                 builder.WebHost.UseUrls("http://localhost:5080");
             builder.Services.AddResponseCompression(o =>
@@ -32,20 +39,32 @@ namespace DxfViewer.Web
             });
 
             var app = builder.Build();
+            var store = new SessionStore(SessionOptions.From(app.Configuration.GetSection("DxfViewer")));
             app.UseResponseCompression();
             app.UseDefaultFiles();
             app.UseStaticFiles();
-            Api.Map(app, new SessionStore());
+            Api.Map(app, store);
 
-            // Windows 에서 실행하면 브라우저를 자동으로 연다 (NOBROWSER=1 이면 열지 않음)
             app.Lifetime.ApplicationStarted.Register(() =>
             {
-                var url = app.Urls.FirstOrDefault()?.Replace("0.0.0.0", "localhost").Replace("[::]", "localhost");
-                Console.WriteLine($"DXF / DWG 3D 뷰어 (Web): {url}");
-                if (url == null || Environment.GetEnvironmentVariable("NOBROWSER") == "1" || !RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return;
-                try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { /* 브라우저 실행 실패는 무시 */ }
+                var url = app.Urls.FirstOrDefault();
+                Console.WriteLine($"DXF / DWG 3D 뷰어 (Web): {url?.Replace("0.0.0.0", "localhost").Replace("[::]", "localhost")}");
+                if (ShouldOpenBrowser(url))
+                    try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { /* 브라우저 실행 실패는 무시 */ }
             });
             app.Run();
+        }
+
+        /// <summary>
+        /// 이 PC 에서 직접 실행했을 때만 브라우저를 자동으로 연다.
+        /// 서비스·서버용 주소 (0.0.0.0 등)·NOBROWSER=1·Windows 이외에서는 열지 않음
+        /// </summary>
+        static bool ShouldOpenBrowser(string url)
+        {
+            if (url == null || Environment.GetEnvironmentVariable("NOBROWSER") == "1") return false;
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || WindowsServiceHelpers.IsWindowsService() || !Environment.UserInteractive) return false;
+            var host = new Uri(url).Host;
+            return host == "localhost" || host == "127.0.0.1";
         }
     }
 }

@@ -19,3 +19,4 @@ WinApp/.vs/
 WebApp/**/bin/
 WebApp/**/obj/
 WebApp/.vs/
+WebApp/publish/

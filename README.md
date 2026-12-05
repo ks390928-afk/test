@@ -27,6 +27,7 @@
 | `Tools/DxfSceneCli/` | Unity 없이 Core 를 검증하는 콘솔 도구 (.NET 8) |
 | `WebApp/DxfViewer.Web/` | Web 판 서버 (API: `Api.cs`) |
 | `WebApp/DxfViewer.Web/wwwroot/` | Web 판 화면 (HTML / CSS / JavaScript, three.js 포함) |
+| `WebApp/publish-server.ps1` | 서버 기에 복사할 배포 폴더 만들기 (`server/install-service.ps1` 로 서비스 등록) |
 
 ## 사용법 (WPF 판)
 
@@ -58,7 +59,37 @@
 
 - 서버는 최근 도면 4개만 메모리에 둡니다 (임시 파일은 `%TEMP%/DxfViewerWeb`). 서버를 다시 시작하면 파일을 다시 열어야 합니다.
 - 브라우저는 WebGL 을 쓰는 최신 Chrome / Edge / Firefox.
-- 인증·HTTPS 는 없습니다. 사내 PC 에서 직접 쓰는 것을 전제로 합니다.
+- 인증·HTTPS 는 없습니다. 사내 LAN 안에서만 쓰고 인터넷에 공개하지 마세요.
+
+### 다른 서버 기에 배치 (Windows 서비스)
+
+1. **배포 폴더 만들기** (개발 PC, 저장소 폴더에서):
+   `powershell -ExecutionPolicy Bypass -File .\WebApp\publish-server.ps1`
+   → `WebApp\publish\DxfViewerWeb-win-x64\` 와 같은 이름의 `.zip` (약 100MB). .NET 런타임이 들어 있어 서버 기에 .NET 설치가 필요 없습니다.
+2. **서버 기에 복사**: 폴더 (또는 zip 을 푼 것) 를 예를 들어 `C:\DxfViewerWeb` 에 둔다 (사용자 폴더 아래는 피함).
+3. **서비스 등록** (서버 기, 관리자 PowerShell, 그 폴더에서):
+   `powershell -ExecutionPolicy Bypass -File .\install-service.ps1` (다른 포트: `-Port 8080`)
+   - 서비스 `DxfViewerWeb` 를 자동 시작으로 등록 (실행 계정 LocalService, 비정상 종료 시 1분 후 재시작)
+   - Windows 방화벽에 받는 TCP 포트 허용 규칙 추가
+   - 끝나면 접속 주소 (`http://<서버 이름>:5080`) 를 표시
+4. 다른 PC 의 브라우저에서 그 주소를 연다.
+5. **갱신**: 서비스 멈춤 (`Stop-Service DxfViewerWeb`) → 새 배포 폴더로 덮어쓰기 (`appsettings.json`·`DxfRules.json` 을 고쳤다면 보관) → `Start-Service DxfViewerWeb`.
+6. **제거**: `powershell -ExecutionPolicy Bypass -File .\uninstall-service.ps1` (서비스와 방화벽 규칙 제거, 폴더는 그대로).
+
+서버 설정은 배포 폴더의 `appsettings.json` 의 `"DxfViewer"` (바꾼 뒤 `Restart-Service DxfViewerWeb`):
+
+| 키 | 기본값 | 내용 |
+|---|---|---|
+| `MaxSessions` | 4 | 메모리에 남겨 둘 도면 수. 넘으면 오래된 것부터 지움 (사용자 수 + 여유) |
+| `SessionIdleMinutes` | 120 | 이 시간 (분) 동안 쓰지 않은 도면은 지움 (그 뒤 내보내기 하면 "파일을 다시 여세요") |
+| `MaxConcurrentJobs` | 1 | 동시에 분석·3D 생성하는 도면 수. 나머지는 "대기 중" 으로 차례를 기다림 |
+| `TempDir` | (빈칸) | 업로드 파일 임시 폴더. 비우면 서비스 계정의 `%TEMP%\DxfViewerWeb` |
+
+- 메모리 기준: 300MB 도면의 분석에 약 3.3GB, 480MB 도면 (K.dxf) 에 약 5.3GB. 큰 도면을 다루면 8GB 이상, 여러 사람이 쓰면 16GB 이상 권장 (`MaxConcurrentJobs` 를 늘리면 그만큼 더 필요).
+- 디스크: 열린 도면 수 × 도면 크기 만큼의 임시 공간.
+- 서비스로 실행하지 않고 시험할 때: 배포 폴더에서 `DxfViewer.Web.exe --urls http://0.0.0.0:5080` (방화벽 허용은 따로 필요).
+- 오류는 이벤트 뷰어 > Windows 로그 > 응용 프로그램 (원본 `DxfViewerWeb`).
+- 내보내기 설정은 각 사용자의 브라우저에 저장되고, 인식 규칙 (`DxfRules.json`) 은 서버의 것을 모두가 같이 씁니다.
 
 ## 사용법 (Unity 판)
 
