@@ -10,8 +10,9 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ACadSharp" Version="3.8.30" />
-    <!-- Windows 서비스로 실행 (서버 기에 상주) -->
+    <!-- 서버 기에 상주: Windows 서비스 / Linux systemd -->
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" Version="8.0.1" />
   </ItemGroup>
   <ItemGroup>
     <!-- 인식 처리(Core)는 WPF 판·Unity 판과 같은 소스를 공유 -->
@@ -21,6 +22,6 @@
     <!-- 화면 파일도 실행 파일 옆에 복사 (어느 폴더에서 실행해도 같은 위치에서 읽음) -->
     <Content Update="wwwroot/**" CopyToOutputDirectory="PreserveNewest" />
     <!-- 서버 기 설치 스크립트 (배포 폴더에 포함) -->
-    <None Update="server/*.ps1" CopyToPublishDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+    <None Update="server/*.ps1;server/*.sh" CopyToPublishDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

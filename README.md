@@ -76,19 +76,43 @@
 5. **갱신**: 서비스 멈춤 (`Stop-Service DxfViewerWeb`) → 새 배포 폴더로 덮어쓰기 (`appsettings.json`·`DxfRules.json` 을 고쳤다면 보관) → `Start-Service DxfViewerWeb`.
 6. **제거**: `powershell -ExecutionPolicy Bypass -File .\uninstall-service.ps1` (서비스와 방화벽 규칙 제거, 폴더는 그대로).
 
-서버 설정은 배포 폴더의 `appsettings.json` 의 `"DxfViewer"` (바꾼 뒤 `Restart-Service DxfViewerWeb`):
+### 다른 서버 기에 배치 (Linux 서버, systemd)
+
+Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 systemd 를 쓰는 배포판. 서버에 .NET 설치는 필요 없습니다.
+
+1. **배포 파일 만들기** (개발 PC, 저장소 폴더에서):
+   - Windows: `powershell -ExecutionPolicy Bypass -File .\WebApp\publish-server.ps1 -Runtime linux-x64`
+   - Linux (.NET 8 SDK 있음): `bash WebApp/publish-server.sh`
+   → `WebApp/publish/DxfViewerWeb-linux-x64.tar.gz` (약 45MB, 풀면 약 100MB). ARM 서버는 `linux-arm64`, Alpine 은 `linux-musl-x64`.
+2. **서버에 복사해서 풀기** (예: `scp` 로 복사):
+   `mkdir dxfviewer && tar -xzf DxfViewerWeb-linux-x64.tar.gz -C dxfviewer && cd dxfviewer`
+3. **서비스 등록**: `sudo bash install-service.sh` (다른 포트: `--port 8080`, 설치 위치: `--dest /opt/dxfviewer-web` 가 기본)
+   - `/opt/dxfviewer-web` 에 복사, 전용 사용자 `dxfviewer` 로 실행하는 서비스 `dxfviewer-web` 를 자동 시작으로 등록 (비정상 종료 시 1분 후 재시작)
+   - 업로드 임시 파일은 `/var/lib/dxfviewer-web/uploads`
+   - ufw / firewalld 가 켜져 있으면 포트 허용
+   - libicu 가 없으면 국제화 없는 모드 (`DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`) 로 실행 (화면·내보내기에는 영향 없음)
+   - 끝나면 접속 주소 (`http://<서버 IP>:5080`) 를 표시
+4. **갱신**: 새 tar.gz 를 푼 폴더에서 다시 `sudo bash install-service.sh`. 포트는 그대로 유지되고, 서버에서 고친 `appsettings.json`·`DxfRules.json` 은 `*.bak-날짜` 로 보관됩니다 (필요하면 다시 반영).
+5. **제거**: `sudo bash /opt/dxfviewer-web/uninstall-service.sh` (서비스·방화벽 허용 제거, 파일은 그대로). `--purge` 를 붙이면 설치 폴더·임시 폴더·사용자도 삭제.
+
+- 상태: `systemctl status dxfviewer-web` / 로그: `journalctl -u dxfviewer-web -f` / 다시 시작: `sudo systemctl restart dxfviewer-web`
+- 서버 설정은 `/opt/dxfviewer-web/appsettings.json` 의 `"DxfViewer"` (아래 표와 같음, 바꾼 뒤 다시 시작). 인식 규칙은 `/opt/dxfviewer-web/DxfRules.json`.
+- 서비스로 실행하지 않고 시험할 때: 푼 폴더에서 `./DxfViewer.Web --urls http://0.0.0.0:5080`.
+- 클라우드 서버 (AWS·Azure 등) 는 보안 그룹에서도 포트를 허용해야 합니다. 인터넷에 공개하지 마세요.
+
+서버 설정은 배포 폴더의 `appsettings.json` 의 `"DxfViewer"` (바꾼 뒤 Windows 는 `Restart-Service DxfViewerWeb`, Linux 는 `sudo systemctl restart dxfviewer-web`):
 
 | 키 | 기본값 | 내용 |
 |---|---|---|
 | `MaxSessions` | 4 | 메모리에 남겨 둘 도면 수. 넘으면 오래된 것부터 지움 (사용자 수 + 여유) |
 | `SessionIdleMinutes` | 120 | 이 시간 (분) 동안 쓰지 않은 도면은 지움 (그 뒤 내보내기 하면 "파일을 다시 여세요") |
 | `MaxConcurrentJobs` | 1 | 동시에 분석·3D 생성하는 도면 수. 나머지는 "대기 중" 으로 차례를 기다림 |
-| `TempDir` | (빈칸) | 업로드 파일 임시 폴더. 비우면 서비스 계정의 `%TEMP%\DxfViewerWeb` |
+| `TempDir` | (빈칸) | 업로드 파일 임시 폴더. 비우면 서비스 계정의 `%TEMP%\DxfViewerWeb` (Linux 서비스는 `/var/lib/dxfviewer-web/uploads`) |
 
 - 메모리 기준: 300MB 도면의 분석에 약 3.3GB, 480MB 도면 (K.dxf) 에 약 5.3GB. 큰 도면을 다루면 8GB 이상, 여러 사람이 쓰면 16GB 이상 권장 (`MaxConcurrentJobs` 를 늘리면 그만큼 더 필요).
 - 디스크: 열린 도면 수 × 도면 크기 만큼의 임시 공간.
 - 서비스로 실행하지 않고 시험할 때: 배포 폴더에서 `DxfViewer.Web.exe --urls http://0.0.0.0:5080` (방화벽 허용은 따로 필요).
-- 오류는 이벤트 뷰어 > Windows 로그 > 응용 프로그램 (원본 `DxfViewerWeb`).
+- 오류는 Windows: 이벤트 뷰어 > Windows 로그 > 응용 프로그램 (원본 `DxfViewerWeb`), Linux: `journalctl -u dxfviewer-web`.
 - 내보내기 설정은 각 사용자의 브라우저에 저장되고, 인식 규칙 (`DxfRules.json`) 은 서버의 것을 모두가 같이 씁니다.
 
 ## 사용법 (Unity 판)
