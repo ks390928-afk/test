@@ -128,35 +128,38 @@ namespace DxfScene.Core.Export
                 My = floorInfos.Count == 0 ? 0 : s.SplitFloor ? overall.Height : floorInfos.Max(f => f.Rect.Height),
             });
 
-            void FloorElement(int type, FloorInfo f, Bounds2 r, string name)
+            // pz: 층 높이 (91 / 92 / 93). 94 는 그 층 93 에 대한 상대 좌표라 0 (93 이 전체에 1개면 층 높이)
+            void FloorElement(int type, FloorInfo f, Bounds2 r, string name, double pz)
             {
                 var c = FloorCenter(f.Number);
                 var col = FloorCol(f);
                 Add(new LayoutElement
                 {
                     Type = type, Id = NextId(type), Group = 4, Name = name, Floor = f.Number,
-                    Px = r.Center.X - c.X, Py = r.Center.Y - c.Y, Pz = (f.Number - 1) * s.FloorHeight, Qx = r.Width, Qy = r.Height,
+                    Px = r.Center.X - c.X, Py = r.Center.Y - c.Y, Pz = pz, Qx = r.Width, Qy = r.Height,
                     Cr = col.R, Cg = col.G, Cb = col.B,
                 });
             }
             string FlrName(FloorInfo f) => $"FLR_{f.Number:00}";
+            double LevelZ(FloorInfo f) => (f.Number - 1) * s.FloorHeight;
 
             if (!s.SplitFloor)
             {
                 // 예전 형식: 층마다 Type 91 1개 (그 층 바닥의 외접 사각형, 각 층 중심 기준)
-                foreach (var f in floorInfos) FloorElement(91, f, f.Rect, FlrName(f));
+                foreach (var f in floorInfos) FloorElement(91, f, f.Rect, FlrName(f), LevelZ(f));
             }
             else if (floorInfos.Count > 0)
             {
                 var withFloor = floorInfos.Where(f => f.Parts.Count > 0).ToList();
                 // Type 93: 전체 범위 (바닥이 있는 층마다 같은 크기·같은 중심, 또는 전체에 1개)
-                if (s.OverallPerFloor) foreach (var f in withFloor) FloorElement(93, f, overall, FlrName(f));
-                else if (withFloor.Count > 0) FloorElement(93, withFloor[0], overall, "FLR_ALL");
+                if (s.OverallPerFloor) foreach (var f in withFloor) FloorElement(93, f, overall, FlrName(f), LevelZ(f));
+                else if (withFloor.Count > 0) FloorElement(93, withFloor[0], overall, "FLR_ALL", 0);
                 // 바닥이 하나도 없는 층: Type 92 (설정으로 91), 크기는 전체 범위
-                foreach (var f in floorInfos.Where(f => f.Parts.Count == 0)) FloorElement(s.NoFloorType, f, overall, FlrName(f));
-                // Type 94: 실제로 바닥이 있는 부분 (바닥 물체마다 외접 사각형)
+                foreach (var f in floorInfos.Where(f => f.Parts.Count == 0)) FloorElement(s.NoFloorType, f, overall, FlrName(f), LevelZ(f));
+                // Type 94: 실제로 바닥이 있는 부분 (바닥 물체마다 외접 사각형). 93 에 대한 상대 좌표 (Pz = 0)
                 foreach (var f in withFloor)
-                    foreach (var r in f.Parts.OrderBy(b => Math.Round(b.MinY, 3)).ThenBy(b => b.MinX)) FloorElement(94, f, r, FlrName(f));
+                    foreach (var r in f.Parts.OrderBy(b => Math.Round(b.MinY, 3)).ThenBy(b => b.MinX))
+                        FloorElement(94, f, r, FlrName(f), s.OverallPerFloor ? 0 : LevelZ(f));
             }
 
             // ---- WALL: (층, 색) 별로 닫힌 외곽 → 연결된 중심선 순 ----
