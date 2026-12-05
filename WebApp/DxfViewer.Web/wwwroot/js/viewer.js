@@ -1,7 +1,8 @@
 // 3D 뷰 (three.js). 마우스 조작은 WPF 판과 같음
 //  - 왼쪽 드래그: 회전 (Z 축 기준 턴테이블)       - 왼쪽+오른쪽 드래그 / 가운데 드래그: 이동
 //  - 휠: 확대·축소 (마우스 위치 기준)             - 더블클릭: 주시점
-//  - 오른쪽 클릭 (움직이지 않음): onRightClick     - Shift + 왼쪽 드래그: onBoxSelect (사각형 범위)
+//  - Ctrl + 왼쪽 클릭 (움직이지 않음): onMenuClick  - Shift + 왼쪽 드래그: onBoxSelect (사각형 범위)
+//  - setSelection: 메뉴 대상 물체를 하늘색 반투명 + 테두리로 표시
 import * as THREE from 'three';
 import { findObject, outline, buildHighlight } from './meshes.js';
 
@@ -31,9 +32,12 @@ export class Viewer {
 
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.hlGroup = new THREE.Group(); this.scene.add(this.hlGroup);
+    this.selGroup = new THREE.Group(); this.scene.add(this.selGroup);   // 선택 표시 (메뉴 대상)
     this.labels = [];             // { el, pos: Vector3 }
-    this.onRightClick = null; this.onBoxSelect = null;
+    this.onMenuClick = null; this.onBoxSelect = null;
     this.hlMaterial = new THREE.MeshLambertMaterial({ color: 0xFFEB3B, emissive: 0xFFA000, side: THREE.DoubleSide });
+    this.selMaterial = new THREE.MeshBasicMaterial({ color: 0x00B8FF, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
+    this.selEdgeMaterial = new THREE.LineBasicMaterial({ color: 0x0077FF, depthTest: false, transparent: true });
     this.blink = null; this.blinkOn = true;
 
     this._needRender = true;
@@ -109,7 +113,7 @@ export class Viewer {
   // ---------------- 마우스 ----------------
   installMouse() {
     const el = this.renderer.domElement;
-    let drag = null;   // { last, down, rightOnly, moved }
+    let drag = null;   // { last, down, ctrl, moved }
     let box = null;    // 범위 선택 시작점
     el.addEventListener('contextmenu', e => e.preventDefault());
     el.addEventListener('pointerdown', e => {
@@ -121,8 +125,9 @@ export class Viewer {
       }
       if (e.button === 1) { e.preventDefault(); drag = { last: p, down: p, middle: true, moved: false }; el.setPointerCapture(e.pointerId); return; }
       if (e.button !== 0 && e.button !== 2) return;
-      if (!drag) { drag = { last: p, down: p, rightOnly: e.button === 2, moved: false }; el.setPointerCapture(e.pointerId); }
-      else if (e.button === 0) drag.rightOnly = false;
+      // ctrl = Ctrl (Mac 은 ⌘) + 왼쪽만 눌렀는지 (메뉴 클릭 판정)
+      if (!drag) { drag = { last: p, down: p, ctrl: e.button === 0 && (e.ctrlKey || e.metaKey), moved: false }; el.setPointerCapture(e.pointerId); }
+      else drag.ctrl = false;
     });
     el.addEventListener('pointermove', e => {
       const p = this.pos(e);
@@ -149,8 +154,8 @@ export class Viewer {
       if (!drag) return;
       if (e.buttons === 0) {
         const d = drag; drag = null;
-        // 오른쪽 버튼만, 거의 움직이지 않고 뗌 → 클릭
-        if (d.rightOnly && !d.moved && e.button === 2) this.onRightClick?.(p, e);
+        // Ctrl + 왼쪽, 거의 움직이지 않고 뗌 → 메뉴
+        if (d.ctrl && !d.moved && e.button === 0) this.onMenuClick?.(p, e);
       }
     });
     el.addEventListener('pointercancel', () => { drag = null; box = null; this.selectBox.hidden = true; });
@@ -269,6 +274,25 @@ export class Viewer {
     };
     apply();
     this.blink = { orig, timer: setInterval(() => { this.blinkOn = !this.blinkOn; apply(); }, 400) };
+  }
+
+  // ---------------- 선택 표시 (메뉴 대상, 하늘색 반투명 + 테두리) ----------------
+  setSelection(objects, ids) {
+    this.clearSelection(false);
+    const m = ids && ids.length ? buildHighlight(objects, ids, this.selMaterial) : null;
+    if (m) {
+      m.renderOrder = 1e6;
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 20), this.selEdgeMaterial);
+      edges.renderOrder = 1e6 + 1;
+      this.selGroup.add(m, edges);
+    }
+    this.render();
+  }
+
+  clearSelection(render = true) {
+    for (const c of this.selGroup.children) c.geometry?.dispose();
+    this.selGroup.clear();
+    if (render) this.render();
   }
 
   clearHighlight() {

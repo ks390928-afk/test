@@ -13,7 +13,7 @@ namespace DxfViewer.Wpf
     /// 3D 뷰 마우스 조작 변경
     ///  - 왼쪽 드래그: 회전 (Z 축 기준 턴테이블)
     ///  - 왼쪽 + 오른쪽 버튼 드래그: 이동
-    ///  - 오른쪽 클릭 (움직이지 않음): RightClicked 이벤트 (숨기기 메뉴)
+    ///  - Ctrl + 왼쪽 클릭 (움직이지 않음): MenuClicked 이벤트 (숨기기 메뉴)
     ///  - Shift + 왼쪽 드래그: 사각형 범위 선택 → BoxSelected 이벤트
     /// 휠 확대·축소, 가운데 드래그 이동, 더블클릭, 그 밖의 수정 키 조합은 HelixToolkit 기본 동작 그대로.
     /// </summary>
@@ -27,12 +27,12 @@ namespace DxfViewer.Wpf
         bool _dragging;
         Point _last;
         Point _down;                            // 누른 위치
-        bool _rightOnly;                        // 오른쪽 버튼만 눌렀다 뗐는지 (클릭 판정)
+        bool _ctrl;                             // Ctrl + 왼쪽만 눌렀다 뗐는지 (메뉴 클릭 판정)
         bool _moved;
         Rectangle _box;                         // 범위 선택 중인 사각형 (null = 선택 중 아님)
 
-        /// <summary>오른쪽 클릭 위치 (뷰포트 기준)</summary>
-        public event Action<Point> RightClicked;
+        /// <summary>Ctrl + 왼쪽 클릭 위치 (뷰포트 기준)</summary>
+        public event Action<Point> MenuClicked;
         /// <summary>Shift + 드래그로 고른 사각형 (뷰포트 기준)</summary>
         public event Action<Rect> BoxSelected;
 
@@ -69,15 +69,17 @@ namespace DxfViewer.Wpf
                     e.Handled = true;
                     return;
                 }
+                // Ctrl + 왼쪽: 메뉴 클릭 (움직이면 보통 회전)
+                bool ctrlLeft = e.ChangedButton == MouseButton.Left && Keyboard.Modifiers == ModifierKeys.Control && e.ClickCount == 1;
                 // 그 밖의 수정 키 / 더블클릭 / 뷰 큐브·좌표축 위 클릭은 Helix 에 맡김
-                if (Keyboard.Modifiers != ModifierKeys.None || e.ClickCount > 1) return;
+                if ((Keyboard.Modifiers != ModifierKeys.None && !ctrlLeft) || e.ClickCount > 1) return;
                 _dragging = true;
                 _last = _down = e.GetPosition(_vp);
-                _rightOnly = e.ChangedButton == MouseButton.Right;
+                _ctrl = ctrlLeft;
                 _moved = false;
                 _vp.CaptureMouse();
             }
-            else if (e.ChangedButton == MouseButton.Left) _rightOnly = false;
+            else _ctrl = false;
             e.Handled = true;
         }
 
@@ -117,8 +119,8 @@ namespace DxfViewer.Wpf
             {
                 _dragging = false;
                 _vp.ReleaseMouseCapture();
-                // 오른쪽 버튼만, 거의 움직이지 않고 뗌 → 클릭
-                if (_rightOnly && !_moved && e.ChangedButton == MouseButton.Right) RightClicked?.Invoke(e.GetPosition(_vp));
+                // Ctrl + 왼쪽, 거의 움직이지 않고 뗌 → 메뉴
+                if (_ctrl && !_moved && e.ChangedButton == MouseButton.Left) MenuClicked?.Invoke(e.GetPosition(_vp));
             }
         }
 

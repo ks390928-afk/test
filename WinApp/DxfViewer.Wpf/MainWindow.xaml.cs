@@ -58,6 +58,8 @@ namespace DxfViewer.Wpf
         Model3D _hlObjModel;          // 묶음 강조 (내보내기 창에서 콤보를 연 묶음): 조금 크게 만든 노란 모델
         ModelVisual3D _hlObjVisual;
         static readonly Material HighlightMaterial = MakeHighlightMaterial();
+        static readonly Material SelectionMaterial = MakeSelectionMaterial();
+        Model3D _selModel;            // 선택 표시 (Ctrl+클릭·범위 선택 메뉴의 대상): 조금 크게 만든 하늘색 반투명 모델
 
         // 개요도 좌표 변환용
         Bounds2 _ovBounds;
@@ -69,7 +71,7 @@ namespace DxfViewer.Wpf
         {
             InitializeComponent();
             _mouse = new ViewportMouseControl(Viewport, SelectOverlay); // 왼쪽 드래그 회전, 왼쪽+오른쪽 드래그 이동
-            _mouse.RightClicked += OnViewRightClick;                    // 오른쪽 클릭: 숨기기 메뉴
+            _mouse.MenuClicked += OnViewMenuClick;                      // Ctrl+클릭: 숨기기 메뉴
             _mouse.BoxSelected += OnBoxSelected;                        // Shift+드래그: 범위 선택
             Loaded += (s, e) =>
             {
@@ -324,6 +326,7 @@ namespace DxfViewer.Wpf
         {
             _exportDlg?.Close(); // 장면이 바뀌면 내보내기 창도 닫음
             _hlCat = null; _hlObjModel = null; _hlTimer?.Stop(); _hlVisuals.Clear();
+            _selModel = null;
             SceneRoot.Children.Clear();
             _parts.Clear(); _labels.Clear(); _hiddenFloors.Clear(); _hiddenCats.Clear();
             _partData.Clear(); _pick.Clear(); _hiddenObjs.Clear(); _undo.Clear();
@@ -374,6 +377,7 @@ namespace DxfViewer.Wpf
                 _hlObjVisual = new ModelVisual3D { Content = _hlOn ? _hlObjModel : null };
                 SceneRoot.Children.Add(_hlObjVisual);
             }
+            if (_selModel != null) SceneRoot.Children.Add(new ModelVisual3D { Content = _selModel }); // 선택 표시 (반투명이라 맨 뒤)
         }
 
         /// <summary>카테고리 강조 시작 (null 이면 종료). 0.4초 간격으로 노란색 ↔ 원래 색 점멸</summary>
@@ -420,6 +424,15 @@ namespace DxfViewer.Wpf
             var m = new GeometryModel3D(gm.Geometry, HighlightMaterial) { BackMaterial = HighlightMaterial };
             m.Freeze();
             return m;
+        }
+
+        static Material MakeSelectionMaterial()
+        {
+            var mg = new MaterialGroup();
+            mg.Children.Add(new DiffuseMaterial(new SolidColorBrush(Color.FromArgb(100, 0, 184, 255))));
+            mg.Children.Add(new EmissiveMaterial(new SolidColorBrush(Color.FromArgb(90, 0, 120, 255)))); // 어두운 면도 보이게
+            mg.Freeze();
+            return mg;
         }
 
         static Material MakeHighlightMaterial()
@@ -698,7 +711,7 @@ namespace DxfViewer.Wpf
         }
 
         // ------------------------------------------------------------
-        // 3D 화면에서 고르기 (오른쪽 클릭 / Shift+드래그)
+        // 3D 화면에서 고르기 (Ctrl+클릭 / Shift+드래그). 메뉴가 열려 있는 동안 대상을 하늘색으로 표시
         // ------------------------------------------------------------
 
         /// <summary>화면 위치의 물체 (반투명 요소보다 불투명 요소 우선). 없으면 null</summary>
@@ -719,7 +732,7 @@ namespace DxfViewer.Wpf
             return hits[0].o;
         }
 
-        void OnViewRightClick(Point p)
+        void OnViewMenuClick(Point p)
         {
             if (_model == null) return;
             var menu = new ContextMenu { PlacementTarget = Viewport, Placement = PlacementMode.MousePoint };
@@ -745,7 +758,19 @@ namespace DxfViewer.Wpf
                 }
             }
             AddUndoItems(menu);
-            if (menu.Items.Count > 0) menu.IsOpen = true;
+            if (menu.Items.Count == 0) return;
+            if (o != null) ShowSelection(new[] { o });
+            menu.Closed += (s, e) => ShowSelection(null);
+            menu.IsOpen = true;
+        }
+
+        /// <summary>선택 표시 (메뉴 대상 물체를 하늘색 반투명으로). null 이면 지움</summary>
+        void ShowSelection(IEnumerable<SceneObject> objs)
+        {
+            var list = objs?.ToList();
+            if (_selModel == null && (list == null || list.Count == 0)) return;
+            _selModel = list == null || list.Count == 0 ? null : WpfSceneBuilder.BuildHighlight(list, SelectionMaterial);
+            ApplyVisibility();
         }
 
         void OnBoxSelected(Rect r)
@@ -772,6 +797,8 @@ namespace DxfViewer.Wpf
                 menu.Items.Add(Item("선택한 것만 표시", () => ShowOnly(sel)));
             }
             AddUndoItems(menu);
+            if (sel.Count > 0) ShowSelection(sel);
+            menu.Closed += (s, e) => ShowSelection(null);
             menu.IsOpen = true;
         }
 

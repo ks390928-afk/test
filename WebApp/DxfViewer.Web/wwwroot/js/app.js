@@ -27,7 +27,7 @@ const S = {
 };
 
 const viewer = new Viewer($('viewport'), $('labels'), $('selectBox'));
-viewer.onRightClick = onViewRightClick;
+viewer.onMenuClick = onViewMenuClick;
 viewer.onBoxSelect = onBoxSelected;
 
 // ---------------- 공통 ----------------
@@ -535,7 +535,8 @@ function undoItems(items) {
   items.push({ text: '모두 표시', act: showAll });
 }
 
-function onViewRightClick(p, e) {
+/** Ctrl + 클릭: 클릭한 물체 메뉴 (메뉴가 열려 있는 동안 그 물체를 하늘색으로 표시) */
+function onViewMenuClick(p, e) {
   if (!S.objects.length) return;
   const items = [];
   const id = viewer.pick(p);
@@ -561,7 +562,9 @@ function onViewRightClick(p, e) {
     }
   }
   undoItems(items);
-  if (items.length) showMenu(e.clientX, e.clientY, items);
+  if (!items.length) return;
+  if (id >= 0) viewer.setSelection(S.objects, [id]);
+  showMenu(e.clientX, e.clientY, items, () => viewer.clearSelection());
 }
 
 function onBoxSelected(r, e) {
@@ -583,7 +586,8 @@ function onBoxSelected(r, e) {
     items.push({ text: '선택한 것만 표시', act: () => showOnly(sel) });
   }
   undoItems(items);
-  showMenu(e.clientX, e.clientY, items);
+  if (sel.length) viewer.setSelection(S.objects, sel);
+  showMenu(e.clientX, e.clientY, items, () => viewer.clearSelection());
 }
 
 // ---------------- 강조 (내보내기 창에서 종류·모델 칸을 고른 요소·묶음) ----------------

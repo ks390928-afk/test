@@ -5,7 +5,7 @@
 # 결과: UnityApp/Assets/StreamingAssets/Textures/{machine,rack,vehicle}.png
 #   각 그림은 2048×512 = 512×512 칸 4개: 정면 | 옆면 | 뒷면 | 윗면 (윗면 그림의 위쪽 = 물체의 뒤쪽)
 #   어느 변이 정면인지는 SurfaceLook.cs 참조 (가장 긴 변 = 정면, 그 반대 = 뒷면, 나머지 = 옆면. 차량은 짧은 변이 정면·뒷면)
-#   면은 물체 크기에 맞춰 가로로 여러 칸 반복해서 붙임 (이음매가 자연스럽게 이어지도록 그림)
+#   각 면에 그림 1장을 면 크기에 맞춰 늘려 붙임 (반복하지 않음)
 #   화면에서는 요소 색을 살짝 곱해서 씀 → 기본 색은 밝은 회색 위주
 import os
 from PIL import Image, ImageDraw

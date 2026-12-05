@@ -8,7 +8,7 @@ namespace DxfScene.Core
     /// 그림 파일: Textures/{look}.png (2048×512) = 512×512 칸 4개: 정면 | 옆면 | 뒷면 | 윗면 (윗면 그림의 위쪽 = 물체 뒤쪽)
     /// 어느 변이 어느 면인지: 가장 긴 변 = 정면, 그 반대쪽 = 뒷면, 나머지 = 옆면
     ///  (랙은 긴 변 양쪽 모두 정면 그림, 차량은 긴 변 = 옆면이고 짧은 변이 정면·뒷면)
-    /// 면은 길이에 맞춰 칸으로 나누어 반복해서 붙인다 (그림이 늘어나지 않게).
+    /// 각 면에 그림 1장을 면 크기에 맞춰 늘려 붙인다 (반복하지 않음).
     /// WPF (WpfMeshBuilder) 와 Web (meshes.js) 이 같은 규칙을 쓴다
     /// </summary>
     public static class SurfaceLook
@@ -24,23 +24,6 @@ namespace DxfScene.Core
             s = s?.Trim().ToLowerInvariant();
             return Array.IndexOf(Names, s) >= 0 ? s : null;
         }
-
-        /// <summary>면 칸 수 (면의 길이 len, 높이 h, m). 설비 = 높이의 1.2배 (최소 1m) 마다, 랙 = 2.4m 마다, 차량 = 1칸</summary>
-        public static int SideCount(string look, double len, double h)
-        {
-            double unit = look == "rack" ? 2.4 : look == "machine" ? Math.Max(h * 1.2, 1.0) : double.PositiveInfinity;
-            return Count(len / unit);
-        }
-
-        /// <summary>윗면 칸 수 (긴 변 L, 짧은 변 S, m). 설비 = 짧은 변 길이 (최소 1m) 마다, 랙 = 2.4m 마다, 차량 = 1칸</summary>
-        public static int TopCount(string look, double L, double S)
-        {
-            double unit = look == "rack" ? 2.4 : look == "machine" ? Math.Max(S, 1.0) : double.PositiveInfinity;
-            return Count(L / unit);
-        }
-
-        // 반올림은 JavaScript 의 Math.round 와 같게 (x.5 는 올림)
-        static int Count(double v) => double.IsNaN(v) ? 1 : Math.Max(1, Math.Min(64, (int)Math.Floor(v + 0.5)));
 
         /// <summary>
         /// 가장 긴 변의 방향 t0 와 바깥쪽 법선 n0 (다각형은 반시계). 정면 = n0 쪽, 윗면 그림의 위쪽 (뒤) = -n0 쪽

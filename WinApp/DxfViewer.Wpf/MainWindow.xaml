@@ -43,7 +43,7 @@
             <DockPanel x:Name="ViewPanel" Visibility="Collapsed" Margin="10,0,10,10">
                 <StackPanel DockPanel.Dock="Bottom">
                     <TextBlock TextWrapping="Wrap" Foreground="#555" Margin="0,6" FontSize="11"
-                               Text="왼쪽 드래그: 회전 / 왼쪽+오른쪽 드래그 (또는 가운데 드래그): 이동 / 휠: 확대·축소 / 더블클릭: 주시점&#x0a;오른쪽 클릭: 숨기기 메뉴 / Shift+드래그: 범위 선택 (완전히 들어간 물체) / Ctrl+Z: 되돌리기"/>
+                               Text="왼쪽 드래그: 회전 / 왼쪽+오른쪽 드래그 (또는 가운데 드래그): 이동 / 휠: 확대·축소 / 더블클릭: 주시점&#x0a;Ctrl+클릭: 숨기기 메뉴 (대상은 하늘색으로 표시) / Shift+드래그: 범위 선택 (완전히 들어간 물체) / Ctrl+Z: 되돌리기"/>
                     <Button x:Name="ExportButton" Content="Layout JSON 내보내기…" Click="Export_Click" Height="30" Margin="0,0,0,6" FontWeight="Bold"/>
                     <Button Content="층·안 다시 선택" Click="Reselect_Click"/>
                     <Button Content="규칙 다시 읽고 재분석" Click="Reload_Click"/>

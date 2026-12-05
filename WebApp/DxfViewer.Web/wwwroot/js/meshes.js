@@ -11,11 +11,6 @@ const EpsU = 2 / 2048, EpsV = 2 / 512;      // 칸 가장자리에서 옆 칸 �
 const tileUV = (t, u, v) => [t / 4 + EpsU + u * (0.25 - 2 * EpsU), EpsV + v * (1 - 2 * EpsV)];
 const topUV = (u, v) => tileUV(Tile.Top, u, v);
 const DefaultUV = tileUV(Tile.Side, 0.5, 0.5); // 그림 규칙이 없는 형태 (옆면 판 가운데 색)
-const count = v => Number.isNaN(v) ? 1 : Math.max(1, Math.min(64, Math.round(v)));
-/** 옆면 칸 수: 설비 = 높이의 1.2배 (최소 1m) 마다, 랙 = 2.4m 마다, 차량 = 1칸 */
-const sideCount = (look, len, h) => count(len / (look === 'rack' ? 2.4 : look === 'machine' ? Math.max(h * 1.2, 1) : Infinity));
-/** 윗면 칸 수 (긴 변 L, 짧은 변 S): 설비 = 짧은 변 (최소 1m) 마다, 랙 = 2.4m 마다, 차량 = 1칸 */
-const topCount = (look, L, S) => count(L / (look === 'rack' ? 2.4 : look === 'machine' ? Math.max(S, 1) : Infinity));
 
 /** 정점/삼각형을 모아 BufferGeometry 로. textured = 텍스처 좌표도 만듦 */
 class MeshBuilder {
@@ -62,19 +57,13 @@ class MeshBuilder {
 
   box(r, z0, h) { this.prism(corners(r), z0, h); }
 
-  /** 그림을 붙인 옆면: 변마다 정면·옆면·뒷면 그림을 골라, 길이에 맞춰 칸으로 나누어 반복 (p 는 반시계) */
+  /** 그림을 붙인 옆면: 변마다 정면·옆면·뒷면 그림 1장을 골라 면 크기에 맞춰 붙임 (p 는 반시계) */
   sidesLook(p, z0, h, look) {
     const z1 = z0 + h, tiles = edgeTiles(look, p);
     for (let i = 0; i < p.length; i++) {
       const a = p[i], b = p[(i + 1) % p.length], t = tiles[i];
-      const uvs = [tileUV(t, 0, 0), tileUV(t, 1, 0), tileUV(t, 1, 1), tileUV(t, 0, 1)];
-      const n = sideCount(look, Math.hypot(b[0] - a[0], b[1] - a[1]), h);
-      for (let k = 0; k < n; k++) {
-        const t0 = k / n, t1 = (k + 1) / n;
-        const x0 = a[0] + (b[0] - a[0]) * t0, y0 = a[1] + (b[1] - a[1]) * t0;
-        const x1 = a[0] + (b[0] - a[0]) * t1, y1 = a[1] + (b[1] - a[1]) * t1;
-        this.quad([x0, y0, z0], [x1, y1, z0], [x1, y1, z1], [x0, y0, z1], uvs);
-      }
+      this.quad([a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1], [a[0], a[1], z1],
+        [tileUV(t, 0, 0), tileUV(t, 1, 0), tileUV(t, 1, 1), tileUV(t, 0, 1)]);
     }
   }
 
@@ -91,20 +80,15 @@ class MeshBuilder {
     this.cap(p, z0 + h, q => topUV((U(q) - u0) / w, (V(q) - v0) / d));
   }
 
-  /** 그림을 붙인 상자 (윗면은 긴 변 방향으로 칸을 나누어 윗면 그림을 반복) */
+  /** 그림을 붙인 상자 (윗면 그림 1장, 그림의 가로 = 긴 변) */
   boxLook(r, z0, h, look) {
     this.sidesLook(corners(r), z0, h, look);
     const [cx, cy, w, d, rot] = r, c = Math.cos(rot), s = Math.sin(rot);
-    // 긴 변 = 그림의 가로. ux × uy 가 위를 향하도록
+    // ux × uy 가 위를 향하도록
     let ux = [c, s], uy = [-s, c], L = w, S = d;
     if (d > w) { ux = [-s, c]; uy = [-c, -s]; L = d; S = w; }
-    const n = topCount(look, L, S), z1 = z0 + h;
-    const P = (al, ac) => [cx + ux[0] * al + uy[0] * ac, cy + ux[1] * al + uy[1] * ac, z1];
-    const uvs = [topUV(0, 0), topUV(1, 0), topUV(1, 1), topUV(0, 1)];
-    for (let k = 0; k < n; k++) {
-      const a0 = -L / 2 + L * k / n, a1 = -L / 2 + L * (k + 1) / n;
-      this.quad(P(a0, -S / 2), P(a1, -S / 2), P(a1, S / 2), P(a0, S / 2), uvs);
-    }
+    const z1 = z0 + h, P = (al, ac) => [cx + ux[0] * al + uy[0] * ac, cy + ux[1] * al + uy[1] * ac, z1];
+    this.quad(P(-L / 2, -S / 2), P(L / 2, -S / 2), P(L / 2, S / 2), P(-L / 2, S / 2), [topUV(0, 0), topUV(1, 0), topUV(1, 1), topUV(0, 1)]);
   }
 
   /** 원기둥/원뿔대 */

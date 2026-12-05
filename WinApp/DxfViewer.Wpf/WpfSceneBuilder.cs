@@ -77,7 +77,7 @@ namespace DxfViewer.Wpf
 
         public void Box(OrientedRect r, double z0, double h) => Prism(r.Corners(), z0, h);
 
-        /// <summary>그림을 붙인 옆면: 변마다 정면·옆면·뒷면 그림을 골라, 길이에 맞춰 칸으로 나누어 반복 (p 는 반시계)</summary>
+        /// <summary>그림을 붙인 옆면: 변마다 정면·옆면·뒷면 그림 1장을 골라 면 크기에 맞춰 붙임 (p 는 반시계)</summary>
         void SidesLook(IList<Vec2> p, double z0, double h, string look)
         {
             double z1 = z0 + h;
@@ -85,13 +85,7 @@ namespace DxfViewer.Wpf
             for (int i = 0; i < p.Count; i++)
             {
                 var a = p[i]; var b = p[(i + 1) % p.Count]; int t = tiles[i];
-                var uv = new[] { TileUV(t, 0, 0), TileUV(t, 1, 0), TileUV(t, 1, 1), TileUV(t, 0, 1) };
-                int n = SurfaceLook.SideCount(look, (b - a).Length, h);
-                for (int k = 0; k < n; k++)
-                {
-                    var q0 = a + (b - a) * ((double)k / n); var q1 = a + (b - a) * ((double)(k + 1) / n);
-                    Quad(P(q0, z0), P(q1, z0), P(q1, z1), P(q0, z1), uv);
-                }
+                Quad(P(a, z0), P(b, z0), P(b, z1), P(a, z1), new[] { TileUV(t, 0, 0), TileUV(t, 1, 0), TileUV(t, 1, 1), TileUV(t, 0, 1) });
             }
         }
 
@@ -110,24 +104,18 @@ namespace DxfViewer.Wpf
             Cap(p, z0 + h, q => TopUV((U(q) - u0) / w, (V(q) - v0) / d));
         }
 
-        /// <summary>그림을 붙인 상자 (윗면은 긴 변 방향으로 칸을 나누어 윗면 그림을 반복)</summary>
+        /// <summary>그림을 붙인 상자 (윗면 그림 1장, 그림의 가로 = 긴 변)</summary>
         public void BoxLook(OrientedRect r, double z0, double h, string look)
         {
             SidesLook(r.Corners(), z0, h, look);
             double c = Math.Cos(r.Rotation), s = Math.Sin(r.Rotation);
-            // 긴 변 = 그림의 가로. ux × uy 가 위를 향하도록
+            // ux × uy 가 위를 향하도록
             Vec2 ux = new Vec2(c, s), uy = new Vec2(-s, c);
             double L = r.Width, S = r.Depth;
             if (r.Depth > r.Width) { ux = new Vec2(-s, c); uy = new Vec2(-c, -s); L = r.Depth; S = r.Width; }
-            int n = SurfaceLook.TopCount(look, L, S);
             double z1 = z0 + h;
             Point3D Pt(double al, double ac) => P(r.Center + ux * al + uy * ac, z1);
-            var uv = new[] { TopUV(0, 0), TopUV(1, 0), TopUV(1, 1), TopUV(0, 1) };
-            for (int k = 0; k < n; k++)
-            {
-                double a0 = -L / 2 + L * k / n, a1 = -L / 2 + L * (k + 1) / n;
-                Quad(Pt(a0, -S / 2), Pt(a1, -S / 2), Pt(a1, S / 2), Pt(a0, S / 2), uv);
-            }
+            Quad(Pt(-L / 2, -S / 2), Pt(L / 2, -S / 2), Pt(L / 2, S / 2), Pt(-L / 2, S / 2), new[] { TopUV(0, 0), TopUV(1, 0), TopUV(1, 1), TopUV(0, 1) });
         }
 
         /// <summary>원기둥/원뿔대</summary>
