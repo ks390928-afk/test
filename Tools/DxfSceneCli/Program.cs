@@ -73,7 +73,20 @@ class Program
         var lay = Environment.GetEnvironmentVariable("LAYOUT");
         if (lay != null)
         {
-            var doc = LayoutExporter.Build(model, Path.GetFileName(args[1]), LayoutExportSettings.FromRules(rules), DateTime.Now);
+            var ls = LayoutExportSettings.FromRules(rules);
+            // 요소 트리 경로별 모델 지정 (nodeModels) 을 화면과 같게 적용: 얕은 줄 → 깊은 줄 순으로 덮어씀
+            var modelOf = new Dictionary<SceneObject, string>();
+            void Walk(string path, List<SceneObject> objs, List<ObjGroup> kids)
+            {
+                if (ls.NodeModels.TryGetValue(path, out var m)) foreach (var o in objs) modelOf[o] = m;
+                foreach (var g in kids) Walk(path + LayoutExportSettings.PathSep + g.Label, g.Objs, g.Children);
+            }
+            foreach (var g in model.Objects.Where(o => o.Cat != null).GroupBy(o => o.Cat.Id))
+            {
+                var objs = g.ToList();
+                Walk(g.Key, objs, ObjectGrouper.Group(objs));
+            }
+            var doc = LayoutExporter.Build(model, Path.GetFileName(args[1]), ls, DateTime.Now, null, null, o => modelOf.TryGetValue(o, out var mm) ? mm : null);
             File.WriteAllText(lay, LayoutJson.Serialize(doc, Environment.GetEnvironmentVariable("ONELINE") != "0"), new UTF8Encoding(false));
             Console.WriteLine("layout: " + string.Join(" ", doc.CountByType().Select(kv => $"T{kv.Key}={kv.Value}")));
         }

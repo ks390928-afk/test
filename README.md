@@ -142,7 +142,8 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   종류·모델 콤보를 연 동안 그 행은 노란색, 3D 화면에서는 해당 요소·묶음이 노란색으로 점멸합니다.
   메인 화면의 트리 줄 오른쪽 클릭 또는 3D 화면 물체의 Ctrl+클릭 "모델 지정…" 으로 이 창의 해당 줄로 바로 갈 수 있습니다.
 - **모델 목록**: 모델 칸에서 고를 모델을 한 줄에 1개 "이름, X, Y, 높이" (모델 원래 크기 m) 로 적습니다. BOX 는 Q = 물체 크기 / 원래 크기 (X, Y, 높이), MACHINE 은 Qx·Qy 만 (Qz = 1). 목록에 없는 이름은 종류의 기본 모델 크기를 씁니다.
-  기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 벽 (벽·자동 추정 벽·창·경계선) → WALL, 설비 관련 (설비·형상 추정 설비·랙·차량) → MACHINE, **그 밖 (벽이 아닌 물체) 은 BOX** 입니다. 도로·주차장·구역·수목·미분류 블록은 처음에 체크 해제되어 있습니다.
+  기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 벽 (벽·자동 추정 벽·창·경계선) → WALL, 설비 관련 (설비·형상 추정 설비·랙·차량) → MACHINE, **그 밖 (벽이 아닌 물체) 은 BOX** 입니다. 도로·주차장·구역·미분류 블록은 처음에 체크 해제되어 있습니다.
+  **수목** 은 BOX 로 나가며 모델은 나무 모델 `A/02/Tree1_0` (원래 크기 5.5 × 5.5, 높이 9.3) 이 기본입니다. 나무는 모양이 찌그러지지 않도록 가로·세로·높이를 같은 배율 (도면의 지름 / 5.5) 로 늘립니다 (예: 지름 5.5 m → 높이 9.3 m, 1.4 m → 2.4 m).
 - **출력 설정**: FLOOR 높이, WALL 높이·두께, FLOOR/WALL 색 (R,G,B 0~1), DOOR/MACHINE/BOX 모델명과 모델 원래 크기, FLOOR 형식 (93 + 94 / 91) 과 바닥 없는 층의 Type (92 / 91), WALL 겹침 정리 (합칠 간격).
 - 설정은 `%AppData%\DxfViewer\LayoutExportSettings.json` 에 저장되어 다음에도 사용됩니다 (종류·체크는 규칙 파일 기본값과 다른 것만 저장). "기본값으로" 는 `DxfRules.json` 의 `layoutExport` 값으로 되돌립니다.
   모델 지정은 트리 경로 (`"EquipmentAuto > 형상: 닫힌 도형 > 1.0×1.0m"` 등) 로 저장되므로, 같은 레이어·블록·크기의 묶음이 있는 다른 도면에도 그대로 적용됩니다.
@@ -159,7 +160,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 | (예전 형식) | 91 | "FLOOR 를 93 + 94 로 출력" 을 끄면 층마다 91 1개 (그 층 바닥의 외접 사각형) |
 | WALL | 43 | P/Q = 첫 두 점, 3번째 이후 점은 `Points` ("x,y,0,0" 반복) 와 `Oz` (점 수). Mx = 두께, My = 높이, Group 2 |
 | MACHINE | 22 | Name = `M/01/5AM_0`. 외접 사각형 중심 / 크기, Qx/Qy = 크기 / 2.8 (모델 크기), Rz = 180 |
-| BOX | 22 | Name = `W/01/Box____00_0`. 방향 있는 상자: P = 중심, Pz = 띄움 높이, M = 크기·높이 (m), Q = M / 모델 크기 (X 1, Y 1, 높이 0.36), Rz = 회전 (도), Cr/Cg/Cb = 3D 화면의 표시 색 |
+| BOX | 22 | Name = `W/01/Box____00_0`. 방향 있는 상자: P = 중심, Pz = 띄움 높이, M = 크기·높이 (m), Q = M / 모델 크기 (X 1, Y 1, 높이 0.36), Rz = 회전 (도), Cr/Cg/Cb = 3D 화면의 표시 색. 수목은 Name = `A/02/Tree1_0`, Qx = Qy = Qz = 지름 / 5.5, Mz = 9.3 × Q |
 | CONVEYOR | 82 / 12 | 영역 → 중심선 경로. 층마다 첫 Type 12 앞에 Type 82 |
 | DOOR | 22 | Name = DOOR 모델 (`A/03/ACC600000`), 위치 = 문 중심, Group 3 |
 
@@ -187,10 +188,10 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
              "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "WALL",
              "Equipment": "MACHINE", "EquipmentAuto": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE" },
-  "disabled": [ "Road", "Parking", "Zone", "Tree", "Unknown" ],  // 처음에 체크 해제
-  "optimizeWalls": true, "wallMergeDistance": 0.6,              // WALL 겹침 정리
-  "models": [ { "name": "M/02/RACK_0", "size": [ 2, 1, 2.5 ] } ],    // 모델 목록 (이름 + 원래 크기)
-  "nodeModels": { "Equipment > 블록: PUMP": "M/02/RACK_0" }          // 트리 경로 → 모델
+  "disabled": [ "Road", "Parking", "Zone", "Unknown" ],  // 처음에 체크 해제
+  "optimizeWalls": true, "wallMergeDistance": 0.6,      // WALL 겹침 정리
+  "models": [ { "name": "A/02/Tree1_0", "size": [ 5.5, 5.5, 9.3 ] } ],  // 모델 목록 (이름 + 원래 크기). 사용자 목록에 없어도 추가됨
+  "nodeModels": { "Tree": "A/02/Tree1_0" }                             // 트리 경로 → 모델 (예: "Equipment > 블록: PUMP")
 }
 ```
 

@@ -101,7 +101,11 @@ export class ExportDialog {
     if (saved && typeof saved === 'object') {
       for (const k of ScalarKeys) if (saved[k] !== undefined && typeof saved[k] === typeof d[k]) s[k] = saved[k];
       if (saved.types) for (const [k, v] of Object.entries(saved.types)) if (k in s.types && d.selectableTypes.includes(v)) s.types[k] = v;
-      if (Array.isArray(saved.models)) s.models = saved.models.filter(m => m && m.name && Array.isArray(m.size) && m.size.length === 3);
+      if (Array.isArray(saved.models)) {
+        s.models = saved.models.filter(m => m && m.name && Array.isArray(m.size) && m.size.length === 3);
+        // 규칙 파일의 기본 모델 (나무 등) 은 저장된 목록에 없어도 추가
+        for (const m of d.models) if (!s.models.some(x => x.name === m.name)) s.models.push(structuredClone(m));
+      }
       if (saved.nodeModels && typeof saved.nodeModels === 'object') Object.assign(s.nodeModels, saved.nodeModels);
     }
     this.settings = s;

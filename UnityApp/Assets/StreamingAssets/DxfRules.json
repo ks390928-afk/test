@@ -38,6 +38,8 @@
   //         벽 (벽·자동 추정 벽·창·경계선) 은 WALL, 설비 관련 (설비·형상 추정 설비·랙·차량) 은 MACHINE, 그 밖은 BOX
   //  BOX = 상자 모델 (boxModel, 원래 크기 boxModelSize) 을 물체 크기·높이·방향에 맞춰 늘린 Type 22, 색 = 3D 표시 색
   //  disabled: 처음에 체크를 해제해 둘 카테고리
+  //  models: 모델 목록 (이름 + 원래 크기 X, Y(평면), Z(높이)), nodeModels: 요소 트리 경로 → 모델 (화면의 "모델 지정…" 기본값)
+  //  수목은 나무 모델 A/02/Tree1_0 (5.5 × 5.5, 높이 9.3) 을 모양 그대로 (같은 배율로) 늘려서 씀
   "layoutExport": {
     "floorHeight": 8, "wallHeight": 3, "wallThickness": 0.1,
     "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
@@ -50,7 +52,9 @@
     "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
                "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "WALL",
                "Equipment": "MACHINE", "EquipmentAuto": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE" },
-    "disabled": [ "Road", "Parking", "Zone", "Tree", "Unknown" ]
+    "disabled": [ "Road", "Parking", "Zone", "Unknown" ],
+    "models": [ { "name": "A/02/Tree1_0", "size": [ 5.5, 5.5, 9.3 ] } ],
+    "nodeModels": { "Tree": "A/02/Tree1_0" }
   },
   "categories": [
     { "id": "FireExtinguisher", "name": "소화기·소화전", "mode": "Marker", "shape": "cylinder",

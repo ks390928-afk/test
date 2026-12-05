@@ -234,6 +234,7 @@ namespace DxfScene.Core.Export
 
             // ---- BOX: 벽이 아닌 물체. 상자 모델을 방향 있는 사각형 + 높이로 늘림 ----
             //  Q = 실제 크기 / 모델 크기, M = 실제 크기 (m), Rz = 회전 (도)
+            //  수목 (Tree) 은 모델 모양을 지키도록 가로·세로·높이를 같은 배율로 (배율 = 도면의 지름 / 모델 지름, 높이 = 모델 높이 × 배율)
             foreach (var o in objs.Where(o => T(o) == LayoutType.Box))
             {
                 var r = OrientedOf(o);
@@ -244,11 +245,17 @@ namespace DxfScene.Core.Export
                 string name = ModelName(o, LayoutType.Box);
                 var ms = s.ModelSize(name, LayoutType.Box);
                 var col = HexColor(o.Cat.Color); // 3D 화면의 표시 색
+                double qx = r.Width / ms[0], qy = r.Depth / ms[1], qz = h / ms[2];
+                if (o.Kind == ObjKind.Tree)
+                {
+                    qx = qy = qz = (qx + qy) / 2;
+                    h = ms[2] * qz;
+                }
                 Add(new LayoutElement
                 {
                     Type = 22, Id = NextId(22), Name = name, Floor = no,
                     Px = p.X, Py = p.Y, Pz = Math.Max(0, o.Cat.Elevation),
-                    Qx = r.Width / ms[0], Qy = r.Depth / ms[1], Qz = h / ms[2],
+                    Qx = qx, Qy = qy, Qz = qz,
                     Mx = r.Width, My = r.Depth, Mz = h, Rz = Degrees(r.Rotation),
                     Cr = col.R, Cg = col.G, Cb = col.B,
                 });

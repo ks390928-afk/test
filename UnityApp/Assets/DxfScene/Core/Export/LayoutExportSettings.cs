@@ -262,6 +262,9 @@ namespace DxfScene.Core.Export
                 foreach (var k in new[] { "types", "enabled", "boxModel" }) d.Remove(k);
             if (d != null && ver < 4) d.Remove("boxModelSize"); // (1, 0.36, 1) → (1, 1, 0.36) 축 순서 수정
             s.Apply(d);
+            // 규칙 파일의 기본 모델 (나무 등) 은 사용자 목록에 없어도 추가
+            foreach (var m in baseSettings.Models)
+                if (!s.Models.Any(x => x.Name == m.Name)) s.Models.Add(new LayoutModelDef { Name = m.Name, X = m.X, Y = m.Y, Z = m.Z });
             return s;
         }
     }
