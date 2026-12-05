@@ -1,6 +1,7 @@
 // DXF 인식 규칙 (정규식은 대소문자 무시). 위에 있는 카테고리가 우선.
 // mode: Wall / Box / Door / Window / Flat / Fence / Stair / Marker
 // 높이/두께/크기 단위는 m
+// look: 3D 화면에서 면에 붙일 그림 (모양은 상자 그대로). machine = 설비 / rack = 랙 / vehicle = 차량. 그림은 Textures/*.png
 {
   "global": {
     "storyHeight": 4.5,
@@ -13,6 +14,8 @@
     "wallAuto": { "mode": "always", "minThickness": 80, "maxThickness": 600, "minOverlap": 500, "ruleWallThreshold": 50, "layers": [] },
     // 벽 레이어의 나란한 두 선 (간격 50mm ~ 이 값) 은 실제 두께의 벽 1개로 묶음 (mm)
     "wallPairMaxThickness": 600,
+    // 카테고리의 look (설비·랙·차량 그림) 을 쓸지. false = 모두 단색 상자
+    "lookTextures": true,
     // 형상 판별 (레이어 / 블록 이름이 없어도): 문 = 약 90도 호 + 문짝 선, 계단 = 같은 간격(200~400mm)의 평행선 5개 이상,
     // 기둥 = 같은 크기의 작은 정사각형/원이 격자 위에 4개 이상, 설비 = 닫힌 도형·이어진 선 덩어리 (짧은 변 ≥ 최소, 긴 변 ≤ 최대, mm)
     // 같은 간격의 평행선 4개 이상 (간격 150~650mm) 은 벽 자동 추정에서 제외. 설비로 판별한 범위 안의 추정 벽은 지움
@@ -102,12 +105,12 @@
 
     { "id": "Rack", "name": "랙·키팅", "mode": "Box",
       "blocks": [ "RACK", "Kitting", "랙", "STORAGE" ],
-      "height": 2.5, "color": "#4FC3F7" },
+      "height": 2.5, "color": "#4FC3F7", "look": "rack" },
 
     { "id": "Vehicle", "name": "차량·지게차·AGV", "mode": "Box",
       "blocks": [ "Fork", "Towing", "^TUG", "^AGV$", "^\\d+ton$", "^RGV", "대차", "^Car$" ],
       "layers": [ "^00_Car$" ],
-      "height": 2.0, "color": "#FDD835" },
+      "height": 2.0, "color": "#FDD835", "look": "vehicle" },
 
     { "id": "Crane", "name": "크레인", "mode": "Box",
       "layers": [ "^CRANE$" ],
@@ -117,10 +120,10 @@
       "blocks": [ "ROBOT", "^MCT", "NC PLANO", "BODY SHOT", "POST BLAST", "피킹스테이션", "Paint Shop", "Assembly Line",
                   "Lab", "C-UAS", "^HC-\\d", "^DB-\\d", "^ST_\\d", "트랜스포머", "^PTDT$", "Oven", "FURNACE", "HOIST" ],
       "layers": [ "^(EQ|EQUIP.*|M-EQ.*|설비.*|장비.*|PAD|LAY-OUT|M/C)$" ],
-      "height": 1.5, "color": "#5C6BC0" },
+      "height": 1.5, "color": "#5C6BC0", "look": "machine" },
 
     { "id": "EquipmentAuto", "name": "설비 (형상 추정)", "mode": "Box", "useSizeText": true,
-      "height": 1.5, "color": "#9575CD" },
+      "height": 1.5, "color": "#9575CD", "look": "machine" },
 
     { "id": "Toilet", "name": "위생기구·가구", "mode": "Box",
       "blocks": [ "^to-", "TOILET", "변기", "세면", "소변", "샤워", "wheelchair" ],

@@ -22,5 +22,7 @@
     <Compile Include="../../UnityApp/Assets/DxfScene/Core/**/*.cs" Link="Core/%(Filename)%(Extension)" />
     <!-- 인식 규칙: exe 옆에 복사 (실행 후에도 수정 가능) -->
     <None Include="../../UnityApp/Assets/StreamingAssets/DxfRules.json" Link="DxfRules.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 설비·랙·차량 면 그림 (Web 판과 공유) -->
+    <None Include="../../UnityApp/Assets/StreamingAssets/Textures/*.png" Link="Textures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

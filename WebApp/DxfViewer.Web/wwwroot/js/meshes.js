@@ -4,19 +4,34 @@ import * as THREE from 'three';
 
 export const Kind = { Prism: 0, Box: 1, Flat: 2, Stair: 3, Cylinder: 4, Tree: 5, Label: 6 };
 
-/** 정점/삼각형을 모아 BufferGeometry 로 */
+// ---------------- 면 그림 (텍스처). 규칙은 SurfaceLook.cs 와 같음 ----------------
+// 그림 textures/{look}.png: 왼쪽 절반 = 옆면 1칸, 오른쪽 절반 = 윗면 1칸 (그림 위쪽 = 물체 뒤쪽)
+const Eps = 2 / 1024;                       // 칸 가장자리에서 옆 칸 색이 번지지 않게 조금 안쪽만 씀
+const sideUV = (u, v) => [Eps + u * (0.5 - 2 * Eps), Eps + v * (1 - 2 * Eps)];
+const topUV = (u, v) => [0.5 + Eps + u * (0.5 - 2 * Eps), Eps + v * (1 - 2 * Eps)];
+const DefaultUV = [0.25, 0.5];              // 그림 규칙이 없는 형태 (옆면 판 가운데 색)
+const count = v => Number.isNaN(v) ? 1 : Math.max(1, Math.min(64, Math.round(v)));
+/** 옆면 칸 수: 설비 = 높이의 1.2배 (최소 1m) 마다, 랙 = 2.4m 마다, 차량 = 1칸 */
+const sideCount = (look, len, h) => count(len / (look === 'rack' ? 2.4 : look === 'machine' ? Math.max(h * 1.2, 1) : Infinity));
+/** 윗면 칸 수 (긴 변 L, 짧은 변 S): 설비 = 짧은 변 (최소 1m) 마다, 랙 = 2.4m 마다, 차량 = 1칸 */
+const topCount = (look, L, S) => count(L / (look === 'rack' ? 2.4 : look === 'machine' ? Math.max(S, 1) : Infinity));
+
+/** 정점/삼각형을 모아 BufferGeometry 로. textured = 텍스처 좌표도 만듦 */
 class MeshBuilder {
-  constructor() { this.p = []; this.n = []; this.t = []; }
+  constructor(textured = false) { this.p = []; this.n = []; this.t = []; this.uv = textured ? [] : null; }
   get count() { return this.p.length / 3; }
 
-  /** 사각형 면 (반시계 = 앞면) */
-  quad(a, b, c, d) {
+  /** 사각형 면 (반시계 = 앞면). uvs = 꼭짓점별 텍스처 좌표 (없으면 기본) */
+  quad(a, b, c, d, uvs) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
     const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
     const i = this.count;
-    for (const q of [a, b, c, d]) { this.p.push(q[0], q[1], q[2]); this.n.push(nx, ny, nz); }
+    [a, b, c, d].forEach((q, k) => {
+      this.p.push(q[0], q[1], q[2]); this.n.push(nx, ny, nz);
+      if (this.uv) this.uv.push(...(uvs ? uvs[k] : DefaultUV));
+    });
     this.t.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
 
@@ -32,16 +47,61 @@ class MeshBuilder {
     this.cap(p, z1);
   }
 
-  /** 위를 향한 수평면 */
-  cap(poly, z) {
+  /** 위를 향한 수평면. uvf = 점 → 텍스처 좌표 (없으면 기본) */
+  cap(poly, z, uvf) {
     const p = ccw(poly);
     const tris = THREE.ShapeUtils.triangulateShape(p.map(q => new THREE.Vector2(q[0], q[1])), []);
     const i0 = this.count;
-    for (const q of p) { this.p.push(q[0], q[1], z); this.n.push(0, 0, 1); }
+    for (const q of p) {
+      this.p.push(q[0], q[1], z); this.n.push(0, 0, 1);
+      if (this.uv) this.uv.push(...(uvf ? uvf(q) : DefaultUV));
+    }
     for (const t of tris) this.t.push(i0 + t[0], i0 + t[1], i0 + t[2]);
   }
 
   box(r, z0, h) { this.prism(corners(r), z0, h); }
+
+  /** 그림을 붙인 옆면: 변마다 길이에 맞춰 칸으로 나누어 옆면 그림을 반복 */
+  sidesLook(p, z0, h, look) {
+    const z1 = z0 + h, uvs = [sideUV(0, 0), sideUV(1, 0), sideUV(1, 1), sideUV(0, 1)];
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length];
+      const n = sideCount(look, Math.hypot(b[0] - a[0], b[1] - a[1]), h);
+      for (let k = 0; k < n; k++) {
+        const t0 = k / n, t1 = (k + 1) / n;
+        const x0 = a[0] + (b[0] - a[0]) * t0, y0 = a[1] + (b[1] - a[1]) * t0;
+        const x1 = a[0] + (b[0] - a[0]) * t1, y1 = a[1] + (b[1] - a[1]) * t1;
+        this.quad([x0, y0, z0], [x1, y1, z0], [x1, y1, z1], [x0, y0, z1], uvs);
+      }
+    }
+  }
+
+  /** 그림을 붙인 다각형 돌출 (윗면은 경계 상자에 맞춰 윗면 그림 1장) */
+  prismLook(poly, z0, h, look) {
+    if (poly.length < 3) return;
+    const p = ccw(poly);
+    this.sidesLook(p, z0, h, look);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const q of p) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+    const w = x1 - x0 || 1, d = y1 - y0 || 1;
+    this.cap(p, z0 + h, q => topUV((q[0] - x0) / w, (q[1] - y0) / d));
+  }
+
+  /** 그림을 붙인 상자 (윗면은 긴 변 방향으로 칸을 나누어 윗면 그림을 반복) */
+  boxLook(r, z0, h, look) {
+    this.sidesLook(corners(r), z0, h, look);
+    const [cx, cy, w, d, rot] = r, c = Math.cos(rot), s = Math.sin(rot);
+    // 긴 변 = 그림의 가로. ux × uy 가 위를 향하도록
+    let ux = [c, s], uy = [-s, c], L = w, S = d;
+    if (d > w) { ux = [-s, c]; uy = [-c, -s]; L = d; S = w; }
+    const n = topCount(look, L, S), z1 = z0 + h;
+    const P = (al, ac) => [cx + ux[0] * al + uy[0] * ac, cy + ux[1] * al + uy[1] * ac, z1];
+    const uvs = [topUV(0, 0), topUV(1, 0), topUV(1, 1), topUV(0, 1)];
+    for (let k = 0; k < n; k++) {
+      const a0 = -L / 2 + L * k / n, a1 = -L / 2 + L * (k + 1) / n;
+      this.quad(P(a0, -S / 2), P(a1, -S / 2), P(a1, S / 2), P(a0, S / 2), uvs);
+    }
+  }
 
   /** 원기둥/원뿔대 */
   frustum(cx, cy, r0, r1, z0, h, seg = 16) {
@@ -68,11 +128,11 @@ class MeshBuilder {
     }
   }
 
-  /** 물체 하나 추가 */
-  add(o) {
+  /** 물체 하나 추가. look = 면 그림 이름 (없으면 단색) */
+  add(o, look) {
     switch (o.k) {
-      case Kind.Prism: if (o.p) this.prism(pts(o.p), o.b, o.h); break;
-      case Kind.Box: this.box(o.r, o.b, o.h); break;
+      case Kind.Prism: if (o.p) { if (look) this.prismLook(pts(o.p), o.b, o.h, look); else this.prism(pts(o.p), o.b, o.h); } break;
+      case Kind.Box: if (look) this.boxLook(o.r, o.b, o.h, look); else this.box(o.r, o.b, o.h); break;
       case Kind.Flat: if (o.p) this.cap(pts(o.p), o.b); break;
       case Kind.Stair: this.stair(o.r, o.b, o.h, o.n); break;
       case Kind.Cylinder: this.frustum(o.r[0], o.r[1], o.r[2] * 0.5, o.r[2] * 0.5, o.b, o.h); break;
@@ -89,6 +149,7 @@ class MeshBuilder {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    if (this.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setIndex(this.count > 65535 ? new THREE.Uint32BufferAttribute(this.t, 1) : new THREE.Uint16BufferAttribute(this.t, 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
@@ -126,13 +187,40 @@ function signedArea(p) {
 }
 function ccw(p) { return signedArea(p) < 0 ? p.slice().reverse() : p; }
 
-/** 재질 (요소 색·투명도) */
-export function makeMaterial(cat) {
+const textures = new Map();   // 그림 이름 → { tex, ok, waiters }
+
+/**
+ * 재질 (요소 색·투명도). 요소에 면 그림 (look) 이 있으면 그림을 읽은 뒤 붙임
+ * (그림에 요소 색을 살짝 곱함). 읽기 전·실패하면 단색. onChange = 그림을 붙였을 때 (다시 그리기용)
+ */
+export function makeMaterial(cat, onChange) {
   const transparent = cat.alpha < 0.99;
-  return new THREE.MeshLambertMaterial({
+  const m = new THREE.MeshLambertMaterial({
     color: new THREE.Color(cat.color), transparent, opacity: Math.max(0, Math.min(1, cat.alpha)),
     side: THREE.DoubleSide, depthWrite: !transparent,
   });
+  if (!cat.look) return m;
+  m.userData.look = cat.look;
+  const apply = tex => {
+    m.map = tex;
+    m.color = new THREE.Color(0xffffff).lerp(new THREE.Color(cat.color), 0.35);
+    m.needsUpdate = true;
+    onChange?.();
+  };
+  let e = textures.get(cat.look);
+  if (!e) {
+    e = { tex: null, ok: false, waiters: [] };
+    textures.set(cat.look, e);
+    new THREE.TextureLoader().load(`textures/${cat.look}.png`, tex => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      e.tex = tex; e.ok = true;
+      for (const f of e.waiters) f(tex);
+      e.waiters = [];
+    }, undefined, () => { e.waiters = []; });   // 그림이 없으면 단색 그대로
+  }
+  if (e.ok) apply(e.tex); else e.waiters.push(apply);
+  return m;
 }
 
 /**
@@ -140,12 +228,13 @@ export function makeMaterial(cat) {
  * starts[i] = 보이는 i 번째 물체의 첫 정점 번호 → 클릭한 정점에서 물체를 찾는다
  */
 export function buildPart(objects, indices, hidden, material) {
-  const mb = new MeshBuilder();
+  const look = material.userData.look;
+  const mb = new MeshBuilder(!!look);
   const starts = [], ids = [];
   for (const id of indices) {
     if (hidden && hidden.has(id)) continue;
     const v = mb.count;
-    mb.add(objects[id]);
+    mb.add(objects[id], look);
     if (mb.count > v) { starts.push(v); ids.push(id); }
   }
   if (mb.count === 0) return { mesh: null, starts, ids };

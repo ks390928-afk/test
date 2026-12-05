@@ -21,6 +21,8 @@
     <None Include="../../UnityApp/Assets/StreamingAssets/DxfRules.json" Link="DxfRules.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- 화면 파일도 실행 파일 옆에 복사 (어느 폴더에서 실행해도 같은 위치에서 읽음) -->
     <Content Update="wwwroot/**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 설비·랙·차량 면 그림 (WPF 판과 공유) → wwwroot/textures -->
+    <Content Include="../../UnityApp/Assets/StreamingAssets/Textures/*.png" Link="wwwroot/textures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- 서버 기 설치 스크립트 (배포 폴더에 포함) -->
     <None Update="server/*.ps1;server/*.sh" CopyToPublishDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
   </ItemGroup>

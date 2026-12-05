@@ -36,6 +36,7 @@ namespace DxfScene.Core
         public double Alpha = 1.0;
         public bool Visible = true;
         public bool UseSizeText = false; // "4.0 X 4.5", "H : 14m" 같은 문자로 크기 보정
+        public string Look;              // 면에 붙일 그림 (표시 전용): machine (설비) / rack (랙) / vehicle (차량). 없으면 단색
 
         public bool MatchLayer(string s) => Any(Layers, s);
         public bool MatchBlock(string s) => Any(Blocks, s);
@@ -66,6 +67,7 @@ namespace DxfScene.Core
         public double ShapeEquipMinSide = 500, ShapeEquipMaxSide = 30000; // mm
         public int ShapeEquipMinSegs = 4;
         public double WallPairMaxThickness = 600;   // 벽 레이어의 평행 두 선을 벽 1개로 묶는 최대 간격 (mm)
+        public bool LookTextures = true;            // 설비·랙·차량의 면에 그림 (텍스처) 을 붙여 표시 (false = 단색 상자)
         public List<Regex> FloorLabels = new List<Regex>();
         public List<Regex> AltLabels = new List<Regex>();
         public List<Regex> IgnoreLayers = new List<Regex>();
@@ -132,6 +134,7 @@ namespace DxfScene.Core
             rs.ShapeEquipMaxSide = sa.GetNum("equipmentMaxSide", rs.ShapeEquipMaxSide);
             rs.ShapeEquipMinSegs = (int)sa.GetNum("equipmentMinLines", rs.ShapeEquipMinSegs);
             rs.WallPairMaxThickness = g.GetNum("wallPairMaxThickness", rs.WallPairMaxThickness);
+            rs.LookTextures = g.GetBool("lookTextures", rs.LookTextures);
             rs.AltLabels = Rx(g.GetStrList("alternativeLabels"));
             rs.IgnoreLayers = Rx(g.GetStrList("ignoreLayers"));
             rs.RoomLabelLayers = Rx(g.GetStrList("roomLabelLayers"));
@@ -161,6 +164,7 @@ namespace DxfScene.Core
                     c.Shape = d.GetStr("shape", c.Shape);
                     c.Visible = d.GetBool("visible", c.Visible);
                     c.UseSizeText = d.GetBool("useSizeText", c.UseSizeText);
+                    c.Look = rs.LookTextures ? SurfaceLook.Normalize(d.GetStr("look", null)) : null;
                     var ms = d.GetNumList("markerSize");
                     if (ms.Count == 3) c.MarkerSize = ms.ToArray();
                     rs.Categories.Add(c);

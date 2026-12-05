@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 using DxfScene.Core;
 using HelixToolkit.Wpf;
@@ -18,18 +21,29 @@ namespace DxfViewer.Wpf
         readonly Point3DCollection _p = new Point3DCollection();
         readonly Vector3DCollection _n = new Vector3DCollection();
         readonly Int32Collection _t = new Int32Collection();
+        readonly PointCollection _uv;    // 텍스처 좌표 (면 그림을 붙일 때만)
         public int VertexCount => _p.Count;
+
+        /// <param name="textured">true = 텍스처 좌표도 만듦 (면 그림용)</param>
+        public WpfMeshBuilder(bool textured = false) { if (textured) _uv = new PointCollection(); }
 
         static Point3D P(Vec2 v, double z) => new Point3D(v.X, v.Y, z);
 
-        /// <summary>사각형 면 (반시계 = 앞면)</summary>
-        void Quad(Point3D a, Point3D b, Point3D c, Point3D d)
+        // 면 그림 (Textures/{look}.png): 왼쪽 절반 = 옆면 1칸, 오른쪽 절반 = 윗면 1칸. 규칙은 SurfaceLook / meshes.js 와 같음
+        // WPF 의 텍스처 좌표는 그림 위쪽이 v = 0 이므로 위아래를 뒤집음
+        const double Eps = 2.0 / 1024;   // 칸 가장자리에서 옆 칸 색이 번지지 않게 조금 안쪽만 씀
+        static Point SideUV(double u, double v) => new Point(Eps + u * (0.5 - 2 * Eps), 1 - (Eps + v * (1 - 2 * Eps)));
+        static Point TopUV(double u, double v) => new Point(0.5 + Eps + u * (0.5 - 2 * Eps), 1 - (Eps + v * (1 - 2 * Eps)));
+        static readonly Point DefaultUV = new Point(0.25, 0.5); // 그림 규칙이 없는 형태 (옆면 판 가운데 색)
+
+        /// <summary>사각형 면 (반시계 = 앞면). uv = 꼭짓점별 텍스처 좌표 (없으면 기본)</summary>
+        void Quad(Point3D a, Point3D b, Point3D c, Point3D d, Point[] uv = null)
         {
             var nrm = Vector3D.CrossProduct(b - a, c - a);
             nrm.Normalize();
             int i = _p.Count;
             _p.Add(a); _p.Add(b); _p.Add(c); _p.Add(d);
-            for (int k = 0; k < 4; k++) _n.Add(nrm);
+            for (int k = 0; k < 4; k++) { _n.Add(nrm); _uv?.Add(uv != null ? uv[k] : DefaultUV); }
             _t.Add(i); _t.Add(i + 1); _t.Add(i + 2);
             _t.Add(i); _t.Add(i + 2); _t.Add(i + 3);
         }
@@ -49,18 +63,67 @@ namespace DxfViewer.Wpf
             Cap(p, z1);
         }
 
-        /// <summary>위를 향한 수평면</summary>
-        public void Cap(IList<Vec2> poly, double z)
+        /// <summary>위를 향한 수평면. uv = 점 → 텍스처 좌표 (없으면 기본)</summary>
+        public void Cap(IList<Vec2> poly, double z, Func<Vec2, Point> uv = null)
         {
             var p = new List<Vec2>(poly);
             if (PolygonUtil.SignedArea(p) < 0) p.Reverse();
             var tris = PolygonUtil.Triangulate(p);
             int i0 = _p.Count;
-            foreach (var q in p) { _p.Add(P(q, z)); _n.Add(new Vector3D(0, 0, 1)); }
+            foreach (var q in p) { _p.Add(P(q, z)); _n.Add(new Vector3D(0, 0, 1)); _uv?.Add(uv != null ? uv(q) : DefaultUV); }
             foreach (var k in tris) _t.Add(i0 + k);
         }
 
         public void Box(OrientedRect r, double z0, double h) => Prism(r.Corners(), z0, h);
+
+        /// <summary>그림을 붙인 옆면: 변마다 길이에 맞춰 칸으로 나누어 옆면 그림을 반복 (p 는 반시계)</summary>
+        void SidesLook(IList<Vec2> p, double z0, double h, string look)
+        {
+            double z1 = z0 + h;
+            var uv = new[] { SideUV(0, 0), SideUV(1, 0), SideUV(1, 1), SideUV(0, 1) };
+            for (int i = 0; i < p.Count; i++)
+            {
+                var a = p[i]; var b = p[(i + 1) % p.Count];
+                int n = SurfaceLook.SideCount(look, (b - a).Length, h);
+                for (int k = 0; k < n; k++)
+                {
+                    var q0 = a + (b - a) * ((double)k / n); var q1 = a + (b - a) * ((double)(k + 1) / n);
+                    Quad(P(q0, z0), P(q1, z0), P(q1, z1), P(q0, z1), uv);
+                }
+            }
+        }
+
+        /// <summary>그림을 붙인 다각형 돌출 (윗면은 경계 상자에 맞춰 윗면 그림 1장)</summary>
+        public void PrismLook(IList<Vec2> poly, double z0, double h, string look)
+        {
+            if (poly.Count < 3) return;
+            var p = new List<Vec2>(poly);
+            if (PolygonUtil.SignedArea(p) < 0) p.Reverse();
+            SidesLook(p, z0, h, look);
+            var b = Bounds2.Of(p);
+            double w = b.Width > 0 ? b.Width : 1, d = b.Height > 0 ? b.Height : 1;
+            Cap(p, z0 + h, q => TopUV((q.X - b.MinX) / w, (q.Y - b.MinY) / d));
+        }
+
+        /// <summary>그림을 붙인 상자 (윗면은 긴 변 방향으로 칸을 나누어 윗면 그림을 반복)</summary>
+        public void BoxLook(OrientedRect r, double z0, double h, string look)
+        {
+            SidesLook(r.Corners(), z0, h, look);
+            double c = Math.Cos(r.Rotation), s = Math.Sin(r.Rotation);
+            // 긴 변 = 그림의 가로. ux × uy 가 위를 향하도록
+            Vec2 ux = new Vec2(c, s), uy = new Vec2(-s, c);
+            double L = r.Width, S = r.Depth;
+            if (r.Depth > r.Width) { ux = new Vec2(-s, c); uy = new Vec2(-c, -s); L = r.Depth; S = r.Width; }
+            int n = SurfaceLook.TopCount(look, L, S);
+            double z1 = z0 + h;
+            Point3D Pt(double al, double ac) => P(r.Center + ux * al + uy * ac, z1);
+            var uv = new[] { TopUV(0, 0), TopUV(1, 0), TopUV(1, 1), TopUV(0, 1) };
+            for (int k = 0; k < n; k++)
+            {
+                double a0 = -L / 2 + L * k / n, a1 = -L / 2 + L * (k + 1) / n;
+                Quad(Pt(a0, -S / 2), Pt(a1, -S / 2), Pt(a1, S / 2), Pt(a0, S / 2), uv);
+            }
+        }
 
         /// <summary>원기둥/원뿔대</summary>
         public void Frustum(Vec2 c, double r0, double r1, double z0, double h, int seg = 16)
@@ -95,6 +158,14 @@ namespace DxfViewer.Wpf
         public MeshGeometry3D ToMesh()
         {
             var m = new MeshGeometry3D { Positions = _p, Normals = _n, TriangleIndices = _t };
+            if (_uv != null && _p.Count > 0)
+            {
+                // 텍스처 좌표의 범위가 그림 전체 (0~1) 가 되도록 삼각형에 쓰지 않는 점 2개를 덧붙임 (그림이 늘어나지 않게)
+                var last = _p[_p.Count - 1]; var ln = _n[_n.Count - 1];
+                _p.Add(last); _n.Add(ln); _uv.Add(new Point(0, 0));
+                _p.Add(last); _n.Add(ln); _uv.Add(new Point(1, 1));
+                m.TextureCoordinates = _uv;
+            }
             m.Freeze();
             return m;
         }
@@ -142,20 +213,23 @@ namespace DxfViewer.Wpf
         /// <summary>물체 목록 → 메시 (hidden 에 든 물체는 뺌)</summary>
         public static ScenePart BuildPart(Category cat, List<SceneObject> all, ICollection<SceneObject> hidden)
         {
-            var mb = new WpfMeshBuilder();
+            // 면 그림 (설비·랙·차량) 이 있으면 그림 재질, 그림 파일이 없으면 단색
+            var lookMat = LookMaterial(cat);
+            string look = lookMat != null ? cat.Look : null;
+            var mb = new WpfMeshBuilder(look != null);
             var starts = new List<int>();
             var objs = new List<SceneObject>();
             foreach (var o in all)
             {
                 if (hidden != null && hidden.Contains(o)) continue;
                 int v = mb.VertexCount;
-                Add(mb, o);
+                Add(mb, o, look);
                 if (mb.VertexCount > v) { starts.Add(v); objs.Add(o); }
             }
             var part = new ScenePart { Cat = cat, All = all, Starts = starts.ToArray(), Objs = objs.ToArray() };
             if (mb.VertexCount == 0) return part;
             var mesh = mb.ToMesh();
-            var mat = MakeMaterial(cat);
+            var mat = lookMat ?? MakeMaterial(cat);
             var gm = new GeometryModel3D(mesh, mat) { BackMaterial = mat };
             gm.Freeze();
             part.Model = gm;
@@ -163,12 +237,13 @@ namespace DxfViewer.Wpf
             return part;
         }
 
-        static void Add(WpfMeshBuilder mb, SceneObject o)
+        /// <param name="look">면 그림 이름 (없으면 단색)</param>
+        static void Add(WpfMeshBuilder mb, SceneObject o, string look)
         {
             switch (o.Kind)
             {
-                case ObjKind.Prism: mb.Prism(o.Poly, o.Base, o.Height); break;
-                case ObjKind.Box: mb.Box(o.Rect, o.Base, o.Height); break;
+                case ObjKind.Prism: if (look != null) mb.PrismLook(o.Poly, o.Base, o.Height, look); else mb.Prism(o.Poly, o.Base, o.Height); break;
+                case ObjKind.Box: if (look != null) mb.BoxLook(o.Rect, o.Base, o.Height, look); else mb.Box(o.Rect, o.Base, o.Height); break;
                 case ObjKind.Flat: mb.Cap(o.Poly, o.Base); break;
                 case ObjKind.Stair: mb.Stair(o.Rect, o.Base, o.Height, o.Steps); break;
                 case ObjKind.Cylinder: mb.Frustum(o.Rect.Center, o.Rect.Width * 0.5, o.Rect.Width * 0.5, o.Base, o.Height); break;
@@ -191,6 +266,81 @@ namespace DxfViewer.Wpf
             if (cat.Alpha >= 0.99) mg.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)), 20));
             mg.Freeze();
             return mg;
+        }
+
+        // ------------------------------------------------------------
+        // 면 그림 재질
+        // ------------------------------------------------------------
+        static readonly ConcurrentDictionary<string, BitmapSource> _lookImages = new ConcurrentDictionary<string, BitmapSource>();
+        static readonly ConcurrentDictionary<string, Material> _lookMats = new ConcurrentDictionary<string, Material>();
+
+        /// <summary>요소의 면 그림 재질 (그림에 요소 색을 살짝 곱함). 그림이 없으면 null</summary>
+        static Material LookMaterial(Category cat)
+        {
+            if (string.IsNullOrEmpty(cat.Look)) return null;
+            string key = $"{cat.Look}|{cat.Color}|{cat.Alpha}";
+            if (_lookMats.TryGetValue(key, out var cached)) return cached;
+            var img = _lookImages.GetOrAdd(cat.Look, LoadLookImage);
+            Material mat = null;
+            if (img != null)
+            {
+                var c = (Color)ColorConverter.ConvertFromString(cat.Color);
+                var tinted = Tint(img, c, 0.35);
+                // 텍스처 좌표를 그대로 (0~1 = 그림 전체) 쓰도록 Absolute
+                var brush = new ImageBrush(tinted)
+                {
+                    ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 1, 1),
+                    TileMode = TileMode.None, Stretch = Stretch.Fill,
+                    Opacity = Math.Clamp(cat.Alpha, 0, 1),
+                };
+                RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.HighQuality);
+                brush.Freeze();
+                var mg = new MaterialGroup();
+                mg.Children.Add(new DiffuseMaterial(brush));
+                if (cat.Alpha >= 0.99) mg.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromArgb(30, 255, 255, 255)), 20));
+                mg.Freeze();
+                mat = mg;
+            }
+            _lookMats[key] = mat;
+            return mat;
+        }
+
+        /// <summary>실행 폴더의 Textures/{look}.png 읽기 (없거나 읽기 실패면 null)</summary>
+        static BitmapSource LoadLookImage(string look)
+        {
+            try
+            {
+                var path = Path.Combine(AppContext.BaseDirectory, "Textures", look + ".png");
+                if (!File.Exists(path)) return null;
+                var bi = new BitmapImage();
+                bi.BeginInit();
+                bi.UriSource = new Uri(path);
+                bi.CacheOption = BitmapCacheOption.OnLoad;
+                bi.EndInit();
+                bi.Freeze();
+                var conv = new FormatConvertedBitmap(bi, PixelFormats.Bgra32, null, 0);
+                conv.Freeze();
+                return conv;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>그림에 색을 곱함 (흰색과 c 를 amount 비율로 섞은 색)</summary>
+        static BitmapSource Tint(BitmapSource src, Color c, double amount)
+        {
+            int w = src.PixelWidth, h = src.PixelHeight, stride = w * 4;
+            var px = new byte[stride * h];
+            src.CopyPixels(px, stride, 0);
+            double tr = (255 + (c.R - 255) * amount) / 255, tg = (255 + (c.G - 255) * amount) / 255, tb = (255 + (c.B - 255) * amount) / 255;
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                px[i] = (byte)(px[i] * tb);         // B
+                px[i + 1] = (byte)(px[i + 1] * tg); // G
+                px[i + 2] = (byte)(px[i + 2] * tr); // R
+            }
+            var r = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, px, stride);
+            r.Freeze();
+            return r;
         }
 
         /// <summary>강조용 모델: 물체를 조금 크게 (겹친 면이 깜빡이지 않게) 만들어 한 메시로</summary>

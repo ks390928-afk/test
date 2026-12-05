@@ -286,7 +286,7 @@ function showScene(sc) {
   S.floors = sc.floors; S.bounds = sc.bounds; S.storyHeight = sc.storyHeight; S.exportDefaults = sc.exportDefaults;
   S.catById = new Map(S.cats.map(c => [c.id, c]));
   S.catIndex = new Map(S.cats.map((c, i) => [c.id, i]));
-  S.materials = new Map(S.cats.map(c => [c.id, makeMaterial(c)]));
+  S.materials = new Map(S.cats.map(c => [c.id, makeMaterial(c, () => viewer.render())]));
   S.objects.forEach((o, i) => {
     o.cat = o.c >= 0 ? S.cats[o.c] : null;
     if (!o.cat) return;

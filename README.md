@@ -24,6 +24,7 @@
 | `UnityApp/Assets/DxfScene/Editor/` | 첫 실행 시 프로젝트 설정 (API 호환 수준 등) |
 | `UnityApp/Assets/Plugins/ACadSharp/` | ACadSharp 3.8.30 (netstandard2.1) |
 | `UnityApp/Assets/StreamingAssets/DxfRules.json` | 인식 규칙 + Layout JSON 기본 설정 |
+| `UnityApp/Assets/StreamingAssets/Textures/` | 설비·랙·차량 면 그림 (WPF 판·Web 판 공유, `Tools/make_textures.py` 로 만듦) |
 | `Tools/DxfSceneCli/` | Unity 없이 Core 를 검증하는 콘솔 도구 (.NET 8) |
 | `WebApp/DxfViewer.Web/` | Web 판 서버 (API: `Api.cs`) |
 | `WebApp/DxfViewer.Web/wwwroot/` | Web 판 화면 (HTML / CSS / JavaScript, three.js 포함) |
@@ -226,6 +227,21 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 ```
 
 `mode`: `Wall` / `Box` / `Door` / `Window` / `Flat` / `Fence` / `Stair` / `Marker`
+
+### 설비·랙·차량의 면 그림 (`look`)
+
+3D 화면에서 설비·랙·차량은 모양은 상자 그대로 두고, 면에 그림 (텍스처) 을 붙여 그럴듯하게 보이게 합니다 (표시 전용, Layout JSON 출력은 그대로).
+삼각형 수는 거의 늘지 않으므로 큰 도면에서도 가볍습니다.
+
+| `look` | 기본 카테고리 | 옆면 | 윗면 |
+|---|---|---|---|
+| `machine` | 설비, 설비 (형상 추정) | 밝은 외장 판 + 검은 받침 띠 + 세로 창 + 조작반 (높이의 1.2배마다 반복) | 열린 안쪽: 작업대·기둥·주축 |
+| `rack` | 랙·키팅 | 기둥 + 주황 보 + 짐 4단 (2.4m 마다 반복) | 짐 윗면 |
+| `vehicle` | 차량·지게차·AGV | 차체 + 창 + 바퀴 | 지붕 (보호 틀) |
+
+- 카테고리에 `"look": "machine"` 처럼 지정. 그림에는 요소 색을 살짝 곱해서 씀 (요소마다 색감이 조금 다름).
+- 모두 단색 상자로 되돌리려면 `global` 의 `"lookTextures": false`.
+- 그림은 `UnityApp/Assets/StreamingAssets/Textures/{look}.png` (1024×512, 왼쪽 절반 = 옆면 1칸, 오른쪽 절반 = 윗면 1칸). 바꾸려면 같은 배치로 그린 PNG 로 교체하거나 `python Tools/make_textures.py` 를 고쳐서 다시 만듦.
 
 ## 샘플 도면 검증 결과 (Core 만, CLI 로 확인)
 

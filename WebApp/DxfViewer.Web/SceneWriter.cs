@@ -87,6 +87,7 @@ namespace DxfViewer.Web
                         w.WriteBoolean("visible", c.Visible);
                         w.WriteString("mode", c.Mode.ToString());
                         w.WriteNumber("elevation", c.Elevation);
+                        if (c.Look != null) w.WriteString("look", c.Look); // 면에 붙일 그림 (textures/{look}.png)
                         w.WriteEndObject();
                     }
                     w.WriteEndArray();
