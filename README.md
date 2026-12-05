@@ -4,8 +4,9 @@
 인식 결과는 Dxf2Json 과 같은 형식의 **Layout JSON** 으로 내보낼 수 있습니다.
 
 - **WPF 판 (메인)**: `WinApp/` — C# / .NET 8 / WPF + [HelixToolkit](https://github.com/helix-toolkit/helix-toolkit) (MIT). Unity 불필요.
+- **Web 판**: `WebApp/` — ASP.NET Core (.NET 8) 서버 + 브라우저 3D ([three.js](https://threejs.org/) 0.170.0, MIT). 분석은 서버, 표시는 브라우저.
 - Unity 판: `UnityApp/` — Unity 2022 LTS (참고 구현)
-- 인식 처리 (Core) 는 두 판이 같은 소스 (`UnityApp/Assets/DxfScene/Core/`) 를 공유합니다.
+- 인식 처리 (Core) 는 모든 판이 같은 소스 (`UnityApp/Assets/DxfScene/Core/`) 를 공유합니다.
 
 - DXF / DWG 읽기: [ACadSharp](https://github.com/DomCR/ACadSharp) (MIT 라이선스)
 - 인식 규칙: `UnityApp/Assets/StreamingAssets/DxfRules.json` (빌드 후에도 exe 옆의 `DxfRules.json` 에서 수정 가능)
@@ -24,6 +25,8 @@
 | `UnityApp/Assets/Plugins/ACadSharp/` | ACadSharp 3.8.30 (netstandard2.1) |
 | `UnityApp/Assets/StreamingAssets/DxfRules.json` | 인식 규칙 + Layout JSON 기본 설정 |
 | `Tools/DxfSceneCli/` | Unity 없이 Core 를 검증하는 콘솔 도구 (.NET 8) |
+| `WebApp/DxfViewer.Web/` | Web 판 서버 (API: `Api.cs`) |
+| `WebApp/DxfViewer.Web/wwwroot/` | Web 판 화면 (HTML / CSS / JavaScript, three.js 포함) |
 
 ## 사용법 (WPF 판)
 
@@ -40,6 +43,22 @@
    - 하나씩 숨긴 물체는 Layout JSON 내보내기에서도 빠집니다.
 5. "Layout JSON 내보내기…" 로 인식 결과를 JSON 파일로 저장 (아래 참조).
 6. 인식 규칙은 exe 와 같은 폴더의 `DxfRules.json`. 수정 후 "규칙 다시 읽고 재분석" 으로 반영.
+
+## 사용법 (Web 판)
+
+1. .NET 8 SDK 가 있는 PC 에서 `dotnet run --project WebApp/DxfViewer.Web` 실행.
+   Windows 에서는 브라우저가 자동으로 `http://localhost:5080` 을 엽니다 (자동으로 열지 않으려면 환경 변수 `NOBROWSER=1`).
+   다른 주소·포트: `dotnet run --project WebApp/DxfViewer.Web --urls http://0.0.0.0:5080` (같은 네트워크의 다른 PC 에서 접속할 때. 방화벽 허용 필요).
+2. "파일 열기…" 또는 화면에 끌어다 놓기로 DXF / DWG 를 올린다 (서버로 업로드 → 서버에서 분석).
+3. 층·안 확인 → "3D 생성" (WPF 판과 같음. 영역이 1개이고 층을 인식했으면 바로 생성).
+4. 3D 보기·요소 트리·오른쪽 클릭 메뉴·Shift+드래그 범위 선택·Ctrl+Z 되돌리기: WPF 판 4. 와 같음. 더블클릭: 클릭한 곳을 주시점으로.
+5. "Layout JSON 내보내기…": WPF 판과 같은 창 (요소 트리의 종류·모델 지정, 모델 목록, 출력 설정). "내보내기…" 를 누르면 브라우저의 다운로드로 저장됩니다.
+   설정은 브라우저 (localStorage) 에 저장되어 다음 번에 그대로 쓰입니다. "기본값으로" 는 `DxfRules.json` 의 기본값.
+6. 인식 규칙은 서버 실행 폴더 (`bin/…/DxfRules.json`) 의 파일. 수정 후 "규칙 다시 읽고 재분석" 으로 반영.
+
+- 서버는 최근 도면 4개만 메모리에 둡니다 (임시 파일은 `%TEMP%/DxfViewerWeb`). 서버를 다시 시작하면 파일을 다시 열어야 합니다.
+- 브라우저는 WebGL 을 쓰는 최신 Chrome / Edge / Firefox.
+- 인증·HTTPS 는 없습니다. 사내 PC 에서 직접 쓰는 것을 전제로 합니다.
 
 ## 사용법 (Unity 판)
 

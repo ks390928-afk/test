@@ -1,0 +1,103 @@
+/* DXF / DWG 3D 뷰어 (Web) — WPF 판과 비슷한 배치 */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: "Malgun Gothic", "Segoe UI", sans-serif; font-size: 13px; color: #222; }
+[hidden] { display: none !important; }
+#app { display: flex; height: 100vh; }
+
+/* 왼쪽 패널 */
+#side { width: 400px; min-width: 400px; background: #F4F5F7; display: flex; flex-direction: column; border-right: 1px solid #ddd; }
+#side .head { padding: 10px; }
+h1 { font-size: 20px; margin: 0 0 8px; }
+h2 { font-size: 16px; margin: 0 0 4px; }
+h3 { font-size: 13px; margin: 8px 0 4px; }
+.file { color: #444; margin-top: 6px; word-break: break-all; }
+.status { color: #1565C0; margin-top: 4px; word-break: break-all; }
+.error { color: #C62828; margin-top: 4px; }
+.note { color: #555; margin: 4px 0; line-height: 1.5; }
+.small { font-size: 11px; }
+.panel { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 0 10px 10px; }
+.panel .scroll { flex: 1; overflow: auto; min-height: 0; }
+.panel .foot { padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+
+.btn { display: inline-block; padding: 4px 10px; border: 1px solid #adadad; background: #e9e9e9; border-radius: 2px; cursor: pointer; font: inherit; text-align: center; }
+.btn:hover { background: #dbe8f7; border-color: #3c7fb1; }
+.btn:disabled { color: #999; background: #f2f2f2; border-color: #ccc; cursor: default; }
+.btn.big { padding: 7px 10px; width: 100%; }
+.btn.small { padding: 1px 6px; font-size: 12px; }
+.bold { font-weight: bold; }
+
+/* 층/안 */
+.region { background: #fff; border: 1px solid #ddd; padding: 6px; margin: 3px 0; }
+.region .det { color: dimgray; margin-left: 6px; }
+.region .row { margin-top: 4px; display: flex; align-items: center; gap: 4px; }
+.region input[type=text] { width: 48px; }
+.region input.bad { background: #FFCDD2; }
+.altgroup { margin-top: 6px; }
+.altgroup b { display: block; margin-bottom: 2px; }
+.altgroup label { display: block; margin-left: 8px; }
+
+/* 요소 트리 */
+.tree { user-select: none; }
+.tree .node > .line { display: flex; align-items: center; padding: 1px 0; white-space: nowrap; }
+.tree .node > .line:hover { background: #e3edf8; }
+.tree .node > .line.hl { background: #FFF176; }
+.tree .tw { width: 16px; text-align: center; cursor: pointer; color: #555; flex: none; }
+.tree .sw { width: 12px; height: 12px; margin-right: 5px; flex: none; border: 1px solid rgba(0,0,0,.15); }
+.tree .children { margin-left: 16px; }
+.tree label.lbl { display: flex; align-items: center; gap: 3px; cursor: pointer; overflow: hidden; }
+.tree label.lbl span { overflow: hidden; text-overflow: ellipsis; }
+.hiddenbar { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; color: #C62828; }
+.hiddenbar span { flex: 1; }
+
+/* 오른쪽 */
+#main { flex: 1; position: relative; background: #DDE3EA; overflow: hidden; }
+#viewport, #labels { position: absolute; inset: 0; }
+#viewport canvas { display: block; }
+#labels { pointer-events: none; overflow: hidden; }
+#labels div { position: absolute; transform: translate(-50%, -100%); background: rgba(255,255,255,.67); padding: 1px 2px; font-size: 11px; white-space: nowrap; }
+#selectBox { position: absolute; border: 1px dashed dodgerblue; background: rgba(30,144,255,.16); pointer-events: none; }
+#overview { position: absolute; inset: 0; background: #fff; display: flex; align-items: center; justify-content: center; padding: 10px; }
+#overview canvas { max-width: 100%; max-height: 100%; }
+#hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #666; pointer-events: none; }
+#busy { position: absolute; inset: 0; background: rgba(255,255,255,.6); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 15px; color: #1565C0; }
+.spinner { width: 36px; height: 36px; border: 4px solid #cfd8dc; border-top-color: #1565C0; border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+body.dragover #main { outline: 4px dashed #1565C0; outline-offset: -8px; }
+
+/* 메뉴 */
+.menu { position: fixed; z-index: 50; background: #fff; border: 1px solid #aaa; box-shadow: 2px 2px 6px rgba(0,0,0,.25); padding: 2px 0; min-width: 200px; }
+.menu div { padding: 4px 16px; cursor: pointer; white-space: nowrap; }
+.menu div:hover { background: #dbe8f7; }
+.menu div.title { font-weight: bold; cursor: default; color: #333; }
+.menu div.title:hover, .menu div.off:hover { background: none; }
+.menu div.off { color: #999; cursor: default; }
+.menu hr { border: 0; border-top: 1px solid #ddd; margin: 2px 0; }
+
+/* 내보내기 창 */
+.dialog { position: fixed; z-index: 40; top: 40px; right: 30px; width: 760px; height: calc(100vh - 80px); min-width: 600px; min-height: 480px;
+  background: #fff; border: 1px solid #888; box-shadow: 0 4px 20px rgba(0,0,0,.3); display: flex; flex-direction: column; resize: both; overflow: hidden; }
+.dlg-title { background: #2f4f74; color: #fff; padding: 6px 10px; font-weight: bold; cursor: move; display: flex; justify-content: space-between; }
+.dlg-title .close { background: none; border: 0; color: #fff; font-size: 18px; cursor: pointer; line-height: 1; }
+.dlg-body { flex: 1; display: flex; flex-direction: column; padding: 8px 12px; min-height: 0; gap: 6px; }
+.dlg-foot { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid #ddd; }
+.dlg-foot .error { flex: 1; margin: 0; }
+fieldset { border: 1px solid #ccc; margin: 0; padding: 4px 8px 6px; }
+fieldset.grow { flex: 1; display: flex; flex-direction: column; min-height: 120px; }
+legend { padding: 0 4px; }
+.wrap { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+.ex-head { display: flex; color: #555; margin: 2px 0; }
+.ex-head .c1 { width: 330px; padding-left: 16px; }
+.ex-head .c2 { width: 106px; }
+.tree.ex { flex: 1; overflow: auto; min-height: 0; border-top: 1px solid #eee; }
+.tree.ex select { width: 100px; margin-left: 6px; }
+.tree.ex input.model { width: 180px; margin-left: 6px; }
+.tree.ex .pad { width: 106px; flex: none; }
+.grid { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 3px 6px; align-items: center; }
+.grid input { width: 100%; }
+.color { display: flex; gap: 4px; align-items: center; }
+.color i { width: 20px; height: 18px; border: 1px solid gray; flex: none; }
+label.check { display: block; margin-top: 4px; }
+label.block { display: block; margin-top: 4px; }
+label.block textarea { width: 100%; font-family: Consolas, monospace; }
+input.short { width: 60px; }

@@ -1,0 +1,609 @@
+// 메인 화면: 파일 열기 → 층/안 확인 → 3D 생성 → 보기 (WPF 판 MainWindow 와 같은 흐름)
+import { Viewer } from './viewer.js';
+import { Kind, buildPart, makeMaterial } from './meshes.js';
+import { ExportDialog } from './export.js';
+import { showMenu, hideMenu } from './menu.js';
+
+const $ = id => document.getElementById(id);
+const MaxUndo = 30;
+
+// ---------------- 상태 ----------------
+const S = {
+  id: null,              // 서버의 도면 번호
+  token: 0,              // 파일을 새로 열면 증가 (이전 처리 중단용)
+  info: null,            // 층/안 영역 정보
+  setup: null,           // 층/안 입력 상태
+  objects: [], cats: [], catById: new Map(), catIndex: new Map(), strings: [],
+  floors: [], bounds: null, storyHeight: 4.5, exportDefaults: null,
+  parts: new Map(),      // "층|요소" → { floor, catId, ids, mesh, starts, vids }
+  materials: new Map(),
+  catObjs: new Map(),    // 요소 Id → 물체 번호 목록
+  tree: [],              // 요소 트리 (요소 → 출처 → 크기)
+  allNodes: [],
+  leafPath: new Map(),   // 물체 번호 → 가장 깊은 트리 줄의 경로 (모델 지정용)
+  hiddenFloors: new Set(), hiddenCats: new Set(), hiddenObjs: new Set(),
+  undo: [],
+  hl: null,              // 강조 중: { catId } 또는 { ids }
+};
+
+const viewer = new Viewer($('viewport'), $('labels'), $('selectBox'));
+viewer.onRightClick = onViewRightClick;
+viewer.onBoxSelect = onBoxSelected;
+
+// ---------------- 공통 ----------------
+function setStatus(s) { $('statusText').textContent = s || ''; $('busyText').textContent = s || '처리 중…'; }
+function setError(s) { $('errorText').textContent = s || ''; }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+export const floorName = f => f < 0 ? `B${-f}` : `${f}F`;
+const short = s => { s = (s || '').replace(/\n/g, ' '); return s.length > 24 ? s.slice(0, 24) + '…' : s; };
+
+/** "1", "1F", "2층", "B1", "-1" → 층 번호 (없으면 null) */
+function parseFloor(s) {
+  if (!s || !s.trim()) return null;
+  s = s.trim().toUpperCase().replace(/F/g, '').replace(/층/g, '').replace(/階/g, '').trim();
+  const neg = s.startsWith('B');
+  if (neg) s = s.slice(1);
+  if (!/^[+-]?\d+$/.test(s)) return null;
+  const n = parseInt(s, 10);
+  if (!n) return null;
+  return neg ? -Math.abs(n) : n;
+}
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  let j = {};
+  try { j = await r.json(); } catch { /* 본문 없음 */ }
+  if (!r.ok) throw new Error(j.error || `${r.status} ${r.statusText}`);
+  return j;
+}
+const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+
+/** 서버 처리가 states 중 하나가 될 때까지 기다림 (진행 문구 표시) */
+async function waitFor(states, token) {
+  for (;;) {
+    if (token !== S.token) throw new Error('취소됨');
+    const s = await api(`/api/files/${S.id}/status`);
+    if (s.message) setStatus(s.message);
+    if (s.state === 'error') throw new Error(s.error || '오류');
+    if (states.includes(s.state)) return s;
+    await sleep(400);
+  }
+}
+
+function showMode(mode) {
+  $('setupPanel').hidden = mode !== 'setup';
+  $('viewPanel').hidden = mode !== 'view';
+  $('overview').hidden = mode !== 'setup';
+  $('hint').hidden = mode !== 'start';
+  $('busy').hidden = mode !== 'busy';
+}
+
+// ---------------- 파일 열기 ----------------
+$('fileInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) startLoad(f); });
+const isCad = f => /\.(dxf|dwg)$/i.test(f.name);
+window.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('dragover'); });
+window.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('dragover'); });
+window.addEventListener('drop', e => {
+  e.preventDefault(); document.body.classList.remove('dragover');
+  const f = [...(e.dataTransfer?.files || [])].find(isCad);
+  if (f) startLoad(f);
+});
+
+function upload(file, token) {
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/files?name=' + encodeURIComponent(file.name));
+    x.upload.onprogress = e => { if (token === S.token && e.total) setStatus(`업로드 중… ${Math.round(e.loaded / e.total * 100)}%`); };
+    x.onload = () => {
+      let j = {}; try { j = JSON.parse(x.responseText); } catch { /* */ }
+      x.status < 300 ? res(j) : rej(new Error(j.error || x.statusText));
+    };
+    x.onerror = () => rej(new Error('업로드 실패 (서버에 연결할 수 없음)'));
+    x.send(file);
+  });
+}
+
+async function startLoad(file) {
+  const token = ++S.token;
+  setError('');
+  $('fileText').textContent = file.name;
+  clearScene();
+  showMode('busy');
+  try {
+    const r = await upload(file, token);
+    if (token !== S.token) return;
+    S.id = r.id;
+    await afterAnalyze(token);
+  } catch (ex) {
+    if (token !== S.token) return;
+    setError(ex.message); showMode('start');
+  }
+}
+
+/** 분석 끝 → 층/안 화면 (고를 것이 없으면 바로 생성) */
+async function afterAnalyze(token) {
+  await waitFor(['ready'], token);
+  S.info = await api(`/api/files/${S.id}/regions`);
+  buildSetupUi();
+  await drawOverview();
+  const rs = S.info.regions;
+  if (rs.length === 1 && rs[0].floor != null) await doBuild();
+  else showMode('setup');
+}
+
+$('reloadButton').addEventListener('click', async () => {
+  if (!S.id) return;
+  const token = ++S.token;
+  setError(''); clearScene(); showMode('busy');
+  try { await post(`/api/files/${S.id}/reanalyze`); await afterAnalyze(token); }
+  catch (ex) { if (token === S.token) { setError(ex.message); showMode('start'); } }
+});
+
+// ---------------- 층/안 확인 ----------------
+function buildSetupUi() {
+  const list = $('regionList');
+  list.textContent = '';
+  S.setup = { rows: new Map(), chosen: new Map() };
+  for (const r of S.info.regions) {
+    const box = document.createElement('div'); box.className = 'region';
+    let det = r.floor != null && r.floorLabel ? `층: “${short(r.floorLabel)}”` : r.altLabel ? '' : '층: 자동 인식 실패';
+    if (r.altLabel) det += `  안: “${short(r.altLabel)}”`;
+    box.innerHTML = `<label><input type="checkbox" class="inc"> <b>#${r.index}</b></label><span class="det"></span>
+      <div class="row">층 <input type="text" class="fl"> &nbsp;위치 보정 X <input type="text" class="ox" value="0"> Y <input type="text" class="oy" value="0"> m</div>`;
+    box.querySelector('.det').textContent = det;
+    const inc = box.querySelector('.inc'), fl = box.querySelector('.fl');
+    inc.checked = r.include;
+    fl.value = r.floor != null ? floorName(r.floor) : '';
+    const row = { r, inc, fl, ox: box.querySelector('.ox'), oy: box.querySelector('.oy') };
+    S.setup.rows.set(r.index, row);
+    inc.addEventListener('change', () => { box.querySelectorAll('.row input').forEach(i => i.disabled = !inc.checked); refreshChoices(); });
+    fl.addEventListener('input', refreshChoices);
+    list.appendChild(box);
+  }
+  refreshChoices();
+}
+
+/** 층 입력 → 층별 후보 갱신 → 안 선택 라디오 버튼 */
+function refreshChoices() {
+  const rows = [...S.setup.rows.values()];
+  for (const x of rows) {
+    x.userFloor = parseFloor(x.fl.value);
+    x.eff = x.userFloor ?? x.r.floor;
+    x.fl.classList.toggle('bad', x.inc.checked && x.userFloor == null);
+  }
+  const cands = new Map();
+  for (const x of rows.filter(x => x.inc.checked && x.eff != null).sort((a, b) => a.eff - b.eff)) {
+    if (!cands.has(x.eff)) cands.set(x.eff, []);
+    cands.get(x.eff).push(x.r.index);
+  }
+  const chosen = S.setup.chosen;
+  for (const [k, v] of [...chosen]) if (!cands.has(k) || !cands.get(k).includes(v)) chosen.delete(k);
+  for (const [k, v] of cands) if (!chosen.has(k)) chosen.set(k, v[0]);
+
+  const alt = $('altList');
+  alt.textContent = '';
+  for (const [fl, idxs] of [...cands].sort((a, b) => a[0] - b[0])) {
+    if (idxs.length < 2) continue;
+    const g = document.createElement('div'); g.className = 'altgroup';
+    g.innerHTML = `<b>${floorName(fl)} 안 선택</b>`;
+    for (const i of idxs) {
+      const r = S.setup.rows.get(i).r;
+      const l = document.createElement('label');
+      const rb = document.createElement('input');
+      rb.type = 'radio'; rb.name = 'alt' + fl; rb.checked = chosen.get(fl) === i;
+      rb.addEventListener('change', () => { chosen.set(fl, i); drawFrames(); });
+      l.append(rb, ' ' + (r.altLabel ? `#${i} “${short(r.altLabel)}”` : `#${i}`));
+      g.appendChild(l);
+    }
+    alt.appendChild(g);
+  }
+  const need = rows.filter(x => x.inc.checked && x.eff == null);
+  $('setupWarning').textContent = need.length ? `층이 입력되지 않은 영역이 있습니다: ${need.map(x => '#' + x.r.index).join(', ')}` : '';
+  $('buildButton').disabled = need.length > 0 || chosen.size === 0;
+  drawFrames();
+}
+
+// 개요도 (도면 축소 그림 + 영역 번호)
+let overviewImg = null;
+async function drawOverview() {
+  const ov = S.info.overview;
+  const cv = $('overviewCanvas');
+  cv.width = ov.width; cv.height = ov.height;
+  overviewImg = new Image();
+  overviewImg.src = `/api/files/${S.id}/overview.png?t=${Date.now()}`;
+  await overviewImg.decode().catch(() => {});
+  drawFrames();
+}
+
+function drawFrames() {
+  const ov = S.info?.overview;
+  if (!ov || !S.setup) return;
+  const cv = $('overviewCanvas'), g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+  if (overviewImg?.complete) g.drawImage(overviewImg, 0, 0);
+  const chosen = new Set(S.setup.chosen.values());
+  for (const x of S.setup.rows.values()) {
+    const r = x.r, b = r.bounds;
+    const isChosen = chosen.has(r.index);
+    const col = !x.inc.checked ? 'gray' : isChosen ? 'rgb(30,140,50)' : 'rgb(230,120,20)';
+    const px = (b[0] - ov.minX) * ov.scale, py = (ov.maxY - b[3]) * ov.scale;
+    g.strokeStyle = col; g.lineWidth = isChosen ? 6 : 3;
+    g.strokeRect(px, py, (b[2] - b[0]) * ov.scale, (b[3] - b[1]) * ov.scale);
+    const f = x.eff != null ? floorName(x.eff) : '?';
+    const t = `#${r.index} (${f})`;
+    g.font = 'bold 36px sans-serif';
+    const w = g.measureText(t).width;
+    g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(px + 6, py + 4, w + 4, 42);
+    g.fillStyle = col; g.fillText(t, px + 8, py + 38);
+  }
+}
+
+$('buildButton').addEventListener('click', () => doBuild());
+
+async function doBuild() {
+  const token = ++S.token;
+  const body = { regions: [], chosen: {} };
+  for (const x of S.setup.rows.values())
+    body.regions.push({ index: x.r.index, include: x.inc.checked, floor: x.userFloor ?? null, offsetX: parseFloat(x.ox.value) || 0, offsetY: parseFloat(x.oy.value) || 0 });
+  for (const [k, v] of S.setup.chosen) body.chosen[k] = v;
+  setError(''); showMode('busy');
+  try {
+    await post(`/api/files/${S.id}/build`, body);
+    await waitFor(['built'], token);
+    setStatus('3D 데이터 받는 중…');
+    const scene = await api(`/api/files/${S.id}/scene`);
+    if (token !== S.token) return;
+    setStatus('메시 생성 중…');
+    await sleep(10);
+    showScene(scene);
+    const st = await api(`/api/files/${S.id}/status`);
+    setStatus(st.message);
+    showMode('view');
+  } catch (ex) {
+    if (token !== S.token) return;
+    setError(ex.message); showMode('setup');
+  }
+}
+
+$('reselectButton').addEventListener('click', () => { clearScene(); showMode('setup'); drawFrames(); });
+$('zoomAllButton').addEventListener('click', () => zoomAll());
+
+// ---------------- 3D 표시 ----------------
+function clearScene() {
+  exportDlg.close();
+  S.hl = null; viewer.clearHighlight();
+  for (const p of S.parts.values()) p.mesh?.geometry.dispose();
+  S.parts.clear(); S.catObjs.clear(); S.leafPath.clear();
+  S.hiddenFloors.clear(); S.hiddenCats.clear(); S.hiddenObjs.clear(); S.undo = [];
+  S.tree = []; S.allNodes = [];
+  $('categoryTree').textContent = ''; $('floorToggles').textContent = '';
+  viewer.setMeshes([]); viewer.setLabels([]);
+}
+
+function showScene(sc) {
+  clearScene();
+  S.objects = sc.objects; S.cats = sc.categories; S.strings = sc.strings;
+  S.floors = sc.floors; S.bounds = sc.bounds; S.storyHeight = sc.storyHeight; S.exportDefaults = sc.exportDefaults;
+  S.catById = new Map(S.cats.map(c => [c.id, c]));
+  S.catIndex = new Map(S.cats.map((c, i) => [c.id, i]));
+  S.materials = new Map(S.cats.map(c => [c.id, makeMaterial(c)]));
+  S.objects.forEach((o, i) => {
+    o.cat = o.c >= 0 ? S.cats[o.c] : null;
+    if (!o.cat) return;
+    if (!S.catObjs.has(o.cat.id)) S.catObjs.set(o.cat.id, []);
+    S.catObjs.get(o.cat.id).push(i);
+    if (o.k === Kind.Label || o.cat.id === 'Label') return;
+    const key = o.f + '|' + o.cat.id;
+    if (!S.parts.has(key)) S.parts.set(key, { floor: o.f, catId: o.cat.id, ids: [] });
+    S.parts.get(key).ids.push(i);
+  });
+  for (const p of S.parts.values()) rebuildPart(p);
+  for (const c of S.cats) if (!c.visible) S.hiddenCats.add(c.id);
+  buildTreeData(sc.tree);
+  buildViewToggles();
+  applyVisibility();
+  zoomAll();
+}
+
+function rebuildPart(p) {
+  p.mesh?.geometry.dispose();
+  const r = buildPart(S.objects, p.ids, S.hiddenObjs, S.materials.get(p.catId));
+  p.mesh = r.mesh;
+}
+
+/** 표시 상태 반영 (투명한 것은 나중에 그림) */
+function applyVisibility() {
+  const order = id => { const c = S.catById.get(id); return (c.alpha < 0.99 ? 1000 : 0) + S.catIndex.get(id); };
+  const meshes = [...S.parts.values()]
+    .filter(p => p.mesh && !S.hiddenFloors.has(p.floor) && !S.hiddenCats.has(p.catId))
+    .sort((a, b) => order(a.catId) - order(b.catId)).map(p => p.mesh);
+  viewer.setMeshes(meshes);
+  const labels = [];
+  if (!S.hiddenCats.has('Label'))
+    for (const i of S.catObjs.get('Label') || []) {
+      const o = S.objects[i];
+      if (S.hiddenFloors.has(o.f) || S.hiddenObjs.has(i)) continue;
+      labels.push({ text: o.t, x: o.r[0], y: o.r[1], z: o.b });
+    }
+  viewer.setLabels(labels);
+  refreshHighlight();
+}
+
+function zoomAll() {
+  const top = S.floors.length ? Math.max(...S.floors.map(f => f.elevation)) + S.storyHeight : 5;
+  viewer.zoomAll(S.bounds, top);
+}
+
+function buildViewToggles() {
+  const ft = $('floorToggles');
+  ft.textContent = '';
+  for (const f of S.floors) {
+    const l = document.createElement('label'); l.style.display = 'block';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true;
+    cb.addEventListener('change', () => setFloorVisible(f.floor, cb.checked));
+    cb.dataset.floor = f.floor;
+    l.append(cb, ` ${floorName(f.floor)}  (영역 #${f.region})`);
+    ft.appendChild(l);
+  }
+  renderTree($('categoryTree'));
+  updateHiddenInfo();
+}
+
+/** 층 표시 ON/OFF (내보내기 창과 연동) */
+function setFloorVisible(fl, on) {
+  if (S.hiddenFloors.has(fl) === !on) return;
+  if (on) S.hiddenFloors.delete(fl); else S.hiddenFloors.add(fl);
+  $('floorToggles').querySelectorAll('input').forEach(cb => { if (+cb.dataset.floor === fl) cb.checked = on; });
+  applyVisibility();
+  exportDlg.syncFloors();
+}
+
+// ---------------- 요소 트리 (요소 → 출처 → 크기) ----------------
+function buildTreeData(tree) {
+  S.tree = []; S.allNodes = []; S.leafPath.clear();
+  const make = (t, parent, depth) => {
+    const n = { cat: S.cats[t.c], isCategory: !parent, label: t.l, path: t.p, depth, parent, children: [], objs: null };
+    S.allNodes.push(n);
+    if (t.ch) { n.children = t.ch.map(c => make(c, n, depth + 1)); n.objs = n.children.flatMap(c => c.objs); }
+    else n.objs = t.o;
+    return n;
+  };
+  S.tree = tree.map(t => make(t, null, 0));
+  // 물체 → 가장 깊은 줄 (위에서부터 덮어씀)
+  const walk = n => { for (const o of n.objs) S.leafPath.set(o, n.path); n.children.forEach(walk); };
+  S.tree.forEach(walk);
+}
+
+/** 켜짐 true / 꺼짐 false / 일부만 보임 null */
+function nodeState(cat, objs) {
+  if (S.hiddenCats.has(cat.id)) return false;
+  let hid = 0;
+  if (S.hiddenObjs.size) for (const o of objs) if (S.hiddenObjs.has(o)) hid++;
+  return hid === 0 ? true : hid === objs.length ? false : null;
+}
+function hiddenCount(objs) {
+  let hid = 0;
+  if (S.hiddenObjs.size) for (const o of objs) if (S.hiddenObjs.has(o)) hid++;
+  return hid;
+}
+
+/** 트리 그리기 (메인 화면). 자식 줄은 처음 펼칠 때 만든다 */
+function renderTree(host) {
+  host.textContent = '';
+  for (const n of S.tree) host.appendChild(treeLine(n));
+  refreshTree();
+}
+
+function treeLine(n) {
+  const node = document.createElement('div'); node.className = 'node';
+  const line = document.createElement('div'); line.className = 'line';
+  const tw = document.createElement('span'); tw.className = 'tw';
+  tw.textContent = n.children.length ? '▶' : '';
+  line.appendChild(tw);
+  if (n.isCategory) { const sw = document.createElement('i'); sw.className = 'sw'; sw.style.background = n.cat.color; line.appendChild(sw); }
+  const lbl = document.createElement('label'); lbl.className = 'lbl';
+  const cb = document.createElement('input'); cb.type = 'checkbox';
+  const tx = document.createElement('span');
+  lbl.append(cb, tx); line.appendChild(lbl);
+  node.appendChild(line);
+  n.ui = { cb, tx };
+  cb.addEventListener('click', () => toggleNode(n.cat, n.isCategory, n.objs));
+  let kids = null;
+  tw.addEventListener('click', () => {
+    if (!n.children.length) return;
+    if (!kids) {
+      kids = document.createElement('div'); kids.className = 'children';
+      for (const c of n.children) kids.appendChild(treeLine(c));
+      node.appendChild(kids);
+      refreshTree();
+    } else kids.hidden = !kids.hidden;
+    tw.textContent = kids.hidden ? '▶' : '▼';
+  });
+  line.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    const items = [
+      { text: n.isCategory ? '이 요소만 표시' : '이 묶음만 표시', act: () => showOnly(n.objs) },
+      { text: '모두 표시', act: showAll },
+    ];
+    if (n.cat.id !== 'Label') items.push({ text: '모델 지정… (Layout JSON 내보내기)', act: () => exportDlg.open(n.path) });
+    showMenu(e.clientX, e.clientY, items);
+  });
+  return node;
+}
+
+/** 트리 체크 상태와 개수 (보이는 수/전체) 갱신 */
+function refreshTree() {
+  for (const n of S.allNodes) {
+    if (!n.ui) continue;
+    const st = nodeState(n.cat, n.objs);
+    n.ui.cb.checked = st === true; n.ui.cb.indeterminate = st === null;
+    const hid = hiddenCount(n.objs);
+    n.ui.tx.textContent = hid > 0 && st !== false ? `${n.label} (${n.objs.length - hid}/${n.objs.length})` : `${n.label} (${n.objs.length})`;
+  }
+  exportDlg.refreshChecks();
+}
+
+/** 트리 체크를 누름: 켜짐 → 끔, 꺼짐·일부 → 모두 켬 */
+function toggleNode(cat, isCategory, objs) {
+  const on = nodeState(cat, objs) !== true;
+  const id = cat.id;
+  change(() => {
+    if (isCategory) {
+      if (!on) S.hiddenCats.add(id);
+      else if (!S.hiddenCats.delete(id)) for (const o of objs) S.hiddenObjs.delete(o); // 일부만 보이던 요소 → 모두 보이게
+    } else if (!on) for (const o of objs) S.hiddenObjs.add(o);
+    else {
+      // 꺼져 있던 요소의 묶음을 켜면 그 묶음만 보이게
+      if (S.hiddenCats.delete(id)) {
+        const keep = new Set(objs);
+        for (const o of S.catObjs.get(id)) if (!keep.has(o)) S.hiddenObjs.add(o);
+      }
+      for (const o of objs) S.hiddenObjs.delete(o);
+    }
+  });
+}
+
+function updateHiddenInfo() {
+  $('hiddenBar').hidden = !(S.hiddenObjs.size > 0 || S.undo.length > 0);
+  $('hiddenText').textContent = S.hiddenObjs.size > 0 ? `하나씩 숨긴 물체 ${S.hiddenObjs.size.toLocaleString()}개 (내보내기에서도 제외)` : '';
+}
+
+/** 숨김 상태 바꾸기: 바뀌기 전 상태를 되돌리기용으로 쌓고 표시 갱신 */
+function change(act) {
+  const objs = new Set(S.hiddenObjs), cats = new Set(S.hiddenCats);
+  act();
+  if (setEq(objs, S.hiddenObjs) && setEq(cats, S.hiddenCats)) { refreshTree(); return; }
+  S.undo.push({ objs, cats });
+  if (S.undo.length > MaxUndo) S.undo.shift();
+  applyChange(objs);
+}
+const setEq = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
+
+/** 바뀐 (층, 요소) 메시만 다시 만들고 화면·트리·내보내기 창 갱신 */
+function applyChange(beforeObjs) {
+  const keys = new Set();
+  for (const o of beforeObjs) if (!S.hiddenObjs.has(o)) keys.add(o);
+  for (const o of S.hiddenObjs) if (!beforeObjs.has(o)) keys.add(o);
+  const partKeys = new Set([...keys].map(i => S.objects[i]).filter(o => o.cat).map(o => o.f + '|' + o.cat.id));
+  for (const k of partKeys) { const p = S.parts.get(k); if (p) rebuildPart(p); }
+  applyVisibility();
+  refreshTree();
+  updateHiddenInfo();
+}
+
+function undo() {
+  const u = S.undo.pop();
+  if (!u) return;
+  const before = new Set(S.hiddenObjs);
+  S.hiddenObjs = u.objs; S.hiddenCats = u.cats;
+  applyChange(before);
+}
+
+/** 하나씩 숨긴 것을 모두 보이고, 요소도 처음 상태로 (문자 등 기본 숨김 요소는 그대로) */
+function showAll() {
+  change(() => { S.hiddenObjs.clear(); for (const c of S.cats) if (c.visible) S.hiddenCats.delete(c.id); });
+}
+
+/** 주어진 물체만 보이게 (다른 요소는 끄고, 같은 요소 안의 나머지는 숨김) */
+function showOnly(ids) {
+  const keep = new Set(ids);
+  const cats = new Set(ids.map(i => S.objects[i].cat?.id));
+  change(() => {
+    for (const [id, list] of S.catObjs) {
+      if (!cats.has(id)) { S.hiddenCats.add(id); continue; }
+      S.hiddenCats.delete(id);
+      for (const o of list) if (keep.has(o)) S.hiddenObjs.delete(o); else S.hiddenObjs.add(o);
+    }
+  });
+}
+
+$('undoButton').addEventListener('click', undo);
+$('showAllButton').addEventListener('click', showAll);
+window.addEventListener('keydown', e => {
+  // Ctrl+Z: 숨기기 되돌리기 (입력 칸에서는 원래 동작)
+  if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !$('viewPanel').hidden && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) {
+    e.preventDefault(); undo();
+  }
+  if (e.key === 'Escape') hideMenu();
+});
+
+// ---------------- 3D 화면에서 고르기 ----------------
+function undoItems(items) {
+  if (!S.undo.length && !S.hiddenObjs.size) return;
+  if (items.length) items.push({ sep: true });
+  if (S.undo.length) items.push({ text: '되돌리기 (Ctrl+Z)', act: undo });
+  items.push({ text: '모두 표시', act: showAll });
+}
+
+function onViewRightClick(p, e) {
+  if (!S.objects.length) return;
+  const items = [];
+  const id = viewer.pick(p);
+  if (id >= 0) {
+    const o = S.objects[id];
+    const list = S.catObjs.get(o.cat.id);
+    const same = list.filter(i => S.objects[i].s === o.s && S.objects[i].z === o.z);
+    const src = list.filter(i => S.objects[i].s === o.s);
+    const vis = l => l.filter(i => !S.hiddenObjs.has(i)).length;
+    const size = o.z >= 0 ? S.strings[o.z] : null;
+    items.push({ title: `${o.cat.name} · ${S.strings[o.s] || '기타'}` + (size ? ' · ' + size : '') });
+    items.push({ sep: true });
+    items.push({ text: '이것 숨기기', act: () => change(() => S.hiddenObjs.add(id)) });
+    if (same.length > 1) items.push({ text: `같은 것 모두 숨기기 (${vis(same).toLocaleString()}개)`, act: () => change(() => same.forEach(i => S.hiddenObjs.add(i))) });
+    if (src.length > same.length) items.push({ text: `같은 출처 모두 숨기기 (${vis(src).toLocaleString()}개)`, act: () => change(() => src.forEach(i => S.hiddenObjs.add(i))) });
+    items.push({ text: `이 요소 (${o.cat.name}) 숨기기`, act: () => change(() => S.hiddenCats.add(o.cat.id)) });
+    items.push({ text: same.length > 1 ? `같은 것만 표시 (${same.length.toLocaleString()}개)` : '이것만 표시', act: () => showOnly(same) });
+    const path = S.leafPath.get(id);
+    if (path) {
+      const sep = ' > ', k = path.indexOf(sep);
+      items.push({ sep: true });
+      items.push({ text: `모델 지정… (묶음: ${k >= 0 ? path.slice(k + sep.length) : o.cat.name})`, act: () => exportDlg.open(path) });
+    }
+  }
+  undoItems(items);
+  if (items.length) showMenu(e.clientX, e.clientY, items);
+}
+
+function onBoxSelected(r, e) {
+  if (!S.objects.length) return;
+  const sel = [];
+  for (const p of S.parts.values()) {
+    if (S.hiddenFloors.has(p.floor) || S.hiddenCats.has(p.catId)) continue;
+    for (const i of p.ids) if (!S.hiddenObjs.has(i) && viewer.insideRect(S.objects[i], r)) sel.push(i);
+  }
+  const items = [];
+  if (!sel.length) items.push({ text: '범위 안에 완전히 들어간 물체가 없습니다', off: true });
+  else {
+    const counts = new Map();
+    for (const i of sel) { const n = S.objects[i].cat.name; counts.set(n, (counts.get(n) || 0) + 1); }
+    const summary = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, c]) => `${n} ${c.toLocaleString()}`).join(' · ');
+    items.push({ title: `선택 ${sel.length.toLocaleString()}개: ${summary}` });
+    items.push({ sep: true });
+    items.push({ text: '선택한 것 숨기기', act: () => change(() => sel.forEach(i => S.hiddenObjs.add(i))) });
+    items.push({ text: '선택한 것만 표시', act: () => showOnly(sel) });
+  }
+  undoItems(items);
+  showMenu(e.clientX, e.clientY, items);
+}
+
+// ---------------- 강조 (내보내기 창에서 종류·모델 칸을 고른 요소·묶음) ----------------
+function highlight(h) { S.hl = h; refreshHighlight(); }
+function refreshHighlight() {
+  const h = S.hl;
+  if (!h) { viewer.clearHighlight(); return; }
+  if (h.catId) {
+    // 요소: 보이는 메시는 재질만 바꾸고, 숨긴 것은 강조 메시로 (숨김 상태여도 표시)
+    const vis = [...S.parts.values()].filter(p => p.catId === h.catId && p.mesh && !S.hiddenFloors.has(p.floor) && !S.hiddenCats.has(p.catId));
+    const ids = vis.length ? null : (S.catObjs.get(h.catId) || []).filter(i => !S.hiddenFloors.has(S.objects[i].f));
+    viewer.setHighlight(vis.map(p => p.mesh), S.objects, ids);
+  } else viewer.setHighlight(null, S.objects, h.ids.filter(i => !S.hiddenFloors.has(S.objects[i].f)));
+}
+
+// ---------------- 내보내기 창 ----------------
+const exportDlg = new ExportDialog({
+  get S() { return S; },
+  nodeState, toggleNode, setFloorVisible, highlight, change, setStatus, floorName,
+});
+$('exportButton').addEventListener('click', () => exportDlg.open(null));
+
+showMode('start');

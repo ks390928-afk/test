@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DXF / DWG 3D 뷰어</title>
+  <link rel="stylesheet" href="app.css">
+  <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+</head>
+<body>
+<div id="app">
+  <!-- 왼쪽 패널 -->
+  <aside id="side">
+    <div class="head">
+      <h1>DXF / DWG → 3D</h1>
+      <label class="btn big">파일 열기…<input type="file" id="fileInput" accept=".dxf,.dwg" hidden></label>
+      <div id="fileText" class="file"></div>
+      <div id="statusText" class="status"></div>
+      <div id="errorText" class="error"></div>
+    </div>
+
+    <!-- 층/안 확인 -->
+    <section id="setupPanel" class="panel" hidden>
+      <h2>층·안 확인</h2>
+      <p class="note">도면 안의 영역을 검출했습니다 (오른쪽 그림의 번호).<br>
+        · 층이 비어 있는 영역은 층을 입력 (예: 1, 2, B1)<br>
+        · 같은 층에 여러 개가 있으면 사용할 안을 선택<br>
+        · 필요 없는 영역은 체크 해제</p>
+      <div class="scroll">
+        <div id="regionList"></div>
+        <div id="altList"></div>
+      </div>
+      <div class="foot">
+        <div id="setupWarning" class="error"></div>
+        <button id="buildButton" class="btn big">3D 생성</button>
+      </div>
+    </section>
+
+    <!-- 3D 보기 -->
+    <section id="viewPanel" class="panel" hidden>
+      <div class="scroll">
+        <h3>층</h3>
+        <div id="floorToggles"></div>
+        <h3>요소</h3>
+        <p class="note small">▶ 를 펼치면 출처 (레이어·블록·형상·문자) 와 크기별로 묶어 보이기·숨기기. 오른쪽 클릭: 이것만 표시·모델 지정</p>
+        <div id="hiddenBar" class="hiddenbar" hidden>
+          <span id="hiddenText"></span>
+          <button id="undoButton" class="btn small">되돌리기</button>
+          <button id="showAllButton" class="btn small">모두 표시</button>
+        </div>
+        <div id="categoryTree" class="tree"></div>
+      </div>
+      <div class="foot">
+        <p class="note small">왼쪽 드래그: 회전 / 왼쪽+오른쪽 드래그 (또는 가운데 드래그): 이동 / 휠: 확대·축소 / 더블클릭: 주시점<br>
+          오른쪽 클릭: 숨기기 메뉴 / Shift+드래그: 범위 선택 (완전히 들어간 물체) / Ctrl+Z: 되돌리기</p>
+        <button id="exportButton" class="btn big bold">Layout JSON 내보내기…</button>
+        <button id="reselectButton" class="btn">층·안 다시 선택</button>
+        <button id="reloadButton" class="btn">규칙 다시 읽고 재분석</button>
+        <button id="zoomAllButton" class="btn">전체 보기</button>
+      </div>
+    </section>
+  </aside>
+
+  <!-- 오른쪽: 3D 뷰 / 개요도 -->
+  <main id="main">
+    <div id="viewport"></div>
+    <div id="labels"></div>
+    <div id="selectBox" hidden></div>
+    <div id="overview" hidden><canvas id="overviewCanvas"></canvas></div>
+    <div id="hint">DXF / DWG 파일을 열거나 여기로 끌어다 놓으세요</div>
+    <div id="busy" hidden><div class="spinner"></div><div id="busyText">처리 중…</div></div>
+  </main>
+</div>
+
+<!-- Layout JSON 내보내기 (모달리스: 연 채로 3D 화면 조작 가능) -->
+<div id="exportDlg" class="dialog" hidden>
+  <div class="dlg-title" id="exportTitle">Layout JSON 내보내기<button class="close" id="exportClose" title="닫기">×</button></div>
+  <div class="dlg-body">
+    <p class="note">출력할 요소를 체크하고 종류·모델을 고르세요. 요소 트리와 체크는 메인 화면과 같습니다 (▶ 를 펼치면 출처·크기별 묶음).
+      모델은 비워 두면 위 줄의 지정 → 종류의 기본 모델을 씁니다. 형식은 Dxf2Json 의 Layout.json 과 같습니다 (좌표 m, 각 FLOOR 중심 기준). FLOOR 가 1개 이상 필요합니다.</p>
+    <fieldset><legend>층</legend><div id="exFloors" class="wrap"></div></fieldset>
+    <fieldset class="grow">
+      <legend>요소</legend>
+      <div class="row">
+        <button class="btn small" id="exCheckAll">모두 선택</button>
+        <button class="btn small" id="exUncheckAll">모두 해제</button>
+        <span class="note small">벽은 WALL, 설비 관련은 MACHINE, 그 밖은 BOX</span>
+      </div>
+      <div class="ex-head"><span class="c1">요소 (보이는 수/전체)</span><span class="c2">종류</span><span class="c3">모델</span></div>
+      <div id="exTree" class="tree ex"></div>
+      <datalist id="modelNames"></datalist>
+    </fieldset>
+    <fieldset>
+      <legend>출력 설정</legend>
+      <div class="grid">
+        <label title="Type 91 Pz = (FLOOR 번호 - 1) × 높이">FLOOR 높이 (m)</label><input id="exFloorHeight">
+        <label title="0~1">FLOOR 색 (R,G,B)</label><span class="color"><input id="exFloorColor"><i id="exFloorSwatch"></i></span>
+        <label title="Type 43 My">WALL 높이 (m)</label><input id="exWallHeight">
+        <label title="0~1">WALL 색 (R,G,B)</label><span class="color"><input id="exWallColor"><i id="exWallSwatch"></i></span>
+        <label title="Type 43 Mx">WALL 두께 (m)</label><input id="exWallThickness">
+        <label title="DOOR (Type 22) 의 Name">DOOR 모델</label><input id="exDoorModel">
+        <label title="BOX (Type 22) 의 Name">BOX 모델</label><input id="exBoxModel">
+        <label title="MACHINE (Type 22) 의 Name">MACHINE 모델</label><input id="exMachineModel">
+        <label title="모델 원래 크기 X, Y(평면), Z(높이) (m). Q = 물체 크기 / 모델 크기">BOX 모델 크기 (X,Y,높이)</label><input id="exBoxSize">
+        <label title="모델 원래 크기 (m). Qx/Qy = 물체 크기 / 모델 크기">MACHINE 모델 크기</label><input id="exMachineSize">
+      </div>
+      <label class="check"><input type="checkbox" id="exDisplayColor"> FLOOR / WALL 색에 3D 화면의 표시 색 사용 (해제하면 위의 FLOOR 색 / WALL 색)</label>
+      <label class="check"><input type="checkbox" id="exOneLine"> JSON 의 요소 1개를 1행으로 출력</label>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="exOptimizeWalls"> WALL 겹침 정리 (벽 양쪽 선·외곽선·중복 선 → 중심선 1개, 모서리 맞춤)</label>
+        <span title="이 거리 (m) 이내의 나란한 벽 선은 같은 벽으로 보고 중심선 1개로 합침">합칠 간격 (m) <input id="exMergeDist" class="short"></span>
+      </div>
+      <label class="block" title="요소 트리의 모델 칸에서 고를 모델. 한 줄에 1개: 이름, X, Y, 높이 (모델 원래 크기 m)">모델 목록 (한 줄에 1개: 이름, X, Y, 높이)
+        <textarea id="exModelList" rows="3" placeholder="예: M/02/RACK_0, 2, 1, 2.5"></textarea></label>
+    </fieldset>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn" id="exReset">기본값으로</button>
+    <span id="exMessage" class="error"></span>
+    <button class="btn bold" id="exExport">내보내기…</button>
+    <button class="btn" id="exCancel">닫기</button>
+  </div>
+</div>
+
+<div id="ctxMenu" class="menu" hidden></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

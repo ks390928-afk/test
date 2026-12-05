@@ -16,3 +16,6 @@ Tools/**/obj/
 WinApp/**/bin/
 WinApp/**/obj/
 WinApp/.vs/
+WebApp/**/bin/
+WebApp/**/obj/
+WebApp/.vs/

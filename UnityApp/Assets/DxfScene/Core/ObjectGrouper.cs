@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using DxfScene.Core;
 
-namespace DxfViewer.Wpf
+namespace DxfScene.Core
 {
     /// <summary>요소 목록의 묶음 (출처별 / 크기별)</summary>
     public sealed class ObjGroup

@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using DxfScene.Core;
+using DxfScene.Core.Export;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+
+namespace DxfViewer.Web
+{
+    /// <summary>
+    /// 브라우저용 API
+    ///  POST /api/files?name=…           도면 업로드 (본문 = 파일) → 분석 시작
+    ///  GET  /api/files/{id}/status       진행 상태
+    ///  GET  /api/files/{id}/regions      층·안 영역 + 개요도 좌표
+    ///  GET  /api/files/{id}/overview.png 개요도
+    ///  POST /api/files/{id}/reanalyze    규칙 다시 읽고 재분석
+    ///  POST /api/files/{id}/build        선택한 영역으로 3D 생성
+    ///  GET  /api/files/{id}/scene        3D 생성 결과
+    ///  POST /api/files/{id}/export       Layout JSON 만들기
+    /// </summary>
+    public static class Api
+    {
+        public static void Map(WebApplication app, SessionStore store)
+        {
+            app.MapPost("/api/files", async (HttpRequest req) =>
+            {
+                try
+                {
+                    var s = await store.CreateAsync(req.Query["name"], req.Body);
+                    store.StartAnalyze(s);
+                    return Results.Json(new { id = s.Id });
+                }
+                catch (Exception ex) { return Error(ex.Message); }
+            });
+
+            app.MapGet("/api/files/{id}/status", (string id) =>
+            {
+                var s = store.Get(id);
+                if (s == null) return NotFound();
+                return Results.Json(new { state = s.State, message = s.Message, error = s.Error });
+            });
+
+            app.MapPost("/api/files/{id}/reanalyze", (string id) =>
+            {
+                var s = store.Get(id);
+                if (s == null) return NotFound();
+                store.StartAnalyze(s);
+                return Results.Json(new { ok = true });
+            });
+
+            app.MapGet("/api/files/{id}/regions", (string id) =>
+            {
+                var s = store.Get(id);
+                if (s?.Builder == null) return NotFound();
+                var ov = s.Overview;
+                return Results.Json(new
+                {
+                    fileName = s.FileName,
+                    entityCount = s.Builder.Drawing.EntityCount,
+                    regions = s.Builder.Regions.Select(r => new
+                    {
+                        index = r.Index,
+                        floor = r.Floor,
+                        floorLabel = r.FloorLabel,
+                        altLabel = r.AltLabel,
+                        include = r.Include,
+                        bounds = new[] { r.Bounds.MinX, r.Bounds.MinY, r.Bounds.MaxX, r.Bounds.MaxY },
+                    }),
+                    overview = new { width = ov.Width, height = ov.Height, minX = ov.MinX, maxY = ov.MaxY, scale = ov.Scale },
+                });
+            });
+
+            app.MapGet("/api/files/{id}/overview.png", (string id) =>
+            {
+                var s = store.Get(id);
+                if (s?.Overview == null) return NotFound();
+                return Results.File(s.Overview.Png, "image/png");
+            });
+
+            // 본문: { regions: [{ index, include, floor (층 번호 또는 null), offsetX, offsetY }], chosen: { "층": 영역 번호 } }
+            app.MapPost("/api/files/{id}/build", async (string id, HttpRequest req) =>
+            {
+                var s = store.Get(id);
+                if (s?.Builder == null) return NotFound();
+                if (s.State == "building" || s.State == "analyzing") return Error("처리 중입니다");
+                using var doc = await JsonDocument.ParseAsync(req.Body);
+                var root = doc.RootElement;
+                var byIndex = s.Builder.Regions.ToDictionary(r => r.Index);
+                if (root.TryGetProperty("regions", out var regs))
+                    foreach (var e in regs.EnumerateArray())
+                    {
+                        if (!byIndex.TryGetValue(e.GetProperty("index").GetInt32(), out var r)) continue;
+                        r.Include = !e.TryGetProperty("include", out var inc) || inc.GetBoolean();
+                        r.UserFloor = e.TryGetProperty("floor", out var fl) && fl.ValueKind == JsonValueKind.Number ? fl.GetInt32() : (int?)null;
+                        r.Offset = new Vec2(Num(e, "offsetX"), Num(e, "offsetY"));
+                    }
+                var sel = new Dictionary<int, Region>();
+                if (root.TryGetProperty("chosen", out var ch))
+                    foreach (var p in ch.EnumerateObject())
+                        if (int.TryParse(p.Name, out int floor) && byIndex.TryGetValue(p.Value.GetInt32(), out var r) && r.Include) sel[floor] = r;
+                if (sel.Count == 0 && s.Builder.Regions.Count == 1) sel[s.Builder.Regions[0].EffectiveFloor ?? 1] = s.Builder.Regions[0];
+                if (sel.Count == 0) return Error("생성할 층이 없습니다");
+                store.StartBuild(s, sel);
+                return Results.Json(new { ok = true });
+            });
+
+            app.MapGet("/api/files/{id}/scene", (string id) =>
+            {
+                var s = store.Get(id);
+                if (s?.SceneJson == null) return NotFound();
+                return Results.Bytes(s.SceneJson, "application/json");
+            });
+
+            // 본문: { settings: { 설정 파일과 같은 키 … }, floors: [층 번호], hidden: [숨긴 물체 번호] }
+            app.MapPost("/api/files/{id}/export", async (string id, HttpRequest req) =>
+            {
+                var s = store.Get(id);
+                if (s?.Model == null) return NotFound();
+                using var doc = await JsonDocument.ParseAsync(req.Body);
+                var root = doc.RootElement;
+                var settings = LayoutExportSettings.FromRules(s.Rules);
+                if (root.TryGetProperty("settings", out var se))
+                    settings.Apply(MiniJson.Parse(se.GetRawText()) as Dictionary<string, object>);
+                var floors = root.TryGetProperty("floors", out var fe) ? fe.EnumerateArray().Select(x => x.GetInt32()).ToList() : null;
+                var hidden = new HashSet<SceneObject>();
+                if (root.TryGetProperty("hidden", out var he))
+                    foreach (var x in he.EnumerateArray())
+                    {
+                        int i = x.GetInt32();
+                        if (i >= 0 && i < s.Model.Objects.Count) hidden.Add(s.Model.Objects[i]);
+                    }
+                if (floors != null && floors.Count == 0) return Error("층을 1개 이상 선택하세요");
+
+                // 물체별 모델: 요소 트리 경로의 지정 (깊은 줄 = 작은 묶음이 우선)
+                var modelOf = new Dictionary<SceneObject, string>();
+                foreach (var n in SceneWriter.Flatten(SceneWriter.BuildTree(s.Model, s.Rules)).OrderBy(n => n.Depth))
+                    if (settings.NodeModels.TryGetValue(n.Path, out var m) && !string.IsNullOrWhiteSpace(m))
+                        foreach (var o in n.Objs) modelOf[o] = m.Trim();
+
+                var now = DateTime.Now;
+                var layout = LayoutExporter.Build(s.Model, s.FileName, settings, now, floors, hidden, o => modelOf.TryGetValue(o, out var mm) ? mm : null);
+                var counts = layout.CountByType();
+                if (!counts.ContainsKey(91)) return Error("FLOOR 가 없습니다. 바닥 등 FLOOR 종류의 요소를 체크하세요");
+                int Get(int t) => counts.TryGetValue(t, out int n) ? n : 0;
+                return Results.Json(new
+                {
+                    fileName = LayoutJson.DefaultFileName(s.FileName, now),
+                    summary = $"FLOOR {Get(91)} / WALL {Get(43)} / Type22 (MACHINE·BOX·DOOR) {Get(22)} / CONVEYOR {Get(12)}",
+                    text = LayoutJson.Serialize(layout, settings.OneLineElements),
+                });
+            });
+        }
+
+        static double Num(JsonElement e, string name) =>
+            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
+
+        static IResult Error(string msg) => Results.Json(new { error = msg }, statusCode: 400);
+        static IResult NotFound() => Results.Json(new { error = "도면을 찾을 수 없습니다 (서버가 다시 시작되었거나 오래되어 지워짐). 파일을 다시 여세요" }, statusCode: 404);
+    }
+}
