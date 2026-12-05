@@ -19,8 +19,10 @@
     // 형상 판별 (레이어 / 블록 이름이 없어도): 문 = 약 90도 호 + 문짝 선, 계단 = 같은 간격(200~400mm)의 평행선 5개 이상,
     // 기둥 = 같은 크기의 작은 정사각형/원이 격자 위에 4개 이상, 설비 = 닫힌 도형·이어진 선 덩어리 (짧은 변 ≥ 최소, 긴 변 ≤ 최대, mm)
     // 같은 간격의 평행선 4개 이상 (간격 150~650mm) 은 벽 자동 추정에서 제외. 설비로 판별한 범위 안의 추정 벽은 지움
+    // 도로 = 규칙에 안 걸린 선을 이은 닫힌 고리 두 개가 일정 간격 (폭 roadMinWidth~roadMaxWidth) 으로 한 바퀴 (길이 ≥ roadMinLength) → 사이를 도로 띠로
     "shapeAuto": { "doors": true, "stairs": true, "columns": true, "equipment": true,
-                   "equipmentMinSide": 500, "equipmentMaxSide": 30000, "equipmentMinLines": 4 },
+                   "equipmentMinSide": 500, "equipmentMaxSide": 30000, "equipmentMinLines": 4,
+                   "roads": true, "roadMinLength": 100000, "roadMinWidth": 2000, "roadMaxWidth": 40000 },
     // 층 문자: 이름있는 그룹 n = 층 번호, neg = 지하
     "floorLabels": [
       "^(?<neg>B|지하\\s*)(?<n>\\d+)\\s*(F|층|階)?$",
@@ -148,7 +150,7 @@
       "elevation": 0.01, "thickness": 0.15, "color": "#546E7A" },
 
     { "id": "Boundary", "name": "경계선", "mode": "Fence",
-      "layers": [ "경계", "지적", "BOUNDARY", "FENCE", "담장", "^PL$" ],
+      "layers": [ "경계", "지적", "BOUNDARY", "FENCE", "담장", "^PL$", "SITE.?BO?U?ND" ],
       "height": 1.2, "thickness": 0.1, "color": "#C62828", "alpha": 0.7 },
 
     { "id": "Zone", "name": "구역 (치수 문자)", "mode": "Flat",

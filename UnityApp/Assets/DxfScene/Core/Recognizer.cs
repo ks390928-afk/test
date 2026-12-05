@@ -177,6 +177,21 @@ namespace DxfScene.Core
                 }
             }
 
+            // 1-2) 도로: 일정한 간격으로 나란히 한 바퀴 도는 닫힌 고리 두 개 (트랙·순환 도로) → 사이를 도로 띠로
+            var road = _rules.Find("Road");
+            if (_rules.ShapeRoads && road != null)
+                foreach (var ring in RoadDetector.Find(segs, _rules.ShapeRoadMinLength, _rules.ShapeRoadMinWidth, _rules.ShapeRoadMaxWidth))
+                {
+                    exclude.UnionWith(ring.Segs); // 벽·설비 추정에 쓰지 않음
+                    string src = $"형상: 두 줄 고리 (폭 {ring.Gap * 0.001:0.#}m)";
+                    foreach (var piece in ring.Pieces)
+                    {
+                        var poly = PolygonUtil.Clean(piece.Select(S).ToList(), 0.005);
+                        if (poly.Count < 3 || Math.Abs(PolygonUtil.SignedArea(poly)) < 0.01) continue;
+                        _model.Objects.Add(new SceneObject { Cat = road, Kind = ObjKind.Flat, Floor = floor, Poly = poly, Base = elev + road.Elevation, Text = "형상: 도로", Source = src });
+                    }
+                }
+
             // 2) 반복 평행선 → 벽 추정에서 제외. 간격·길이가 계단 같으면 계단
             var stair = _rules.Categories.FirstOrDefault(c => c.Mode == BuildMode.Stair);
             foreach (var ld in ShapeDetector.Ladders(segs))
