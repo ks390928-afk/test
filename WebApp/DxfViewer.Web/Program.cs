@@ -43,7 +43,11 @@ namespace DxfViewer.Web
             var store = new SessionStore(SessionOptions.From(app.Configuration.GetSection("DxfViewer")));
             app.UseResponseCompression();
             app.UseDefaultFiles();
-            app.UseStaticFiles();
+            // 업데이트 후 그냥 새로 고침해도 새 스크립트를 쓰도록: 매번 서버에 확인 (안 바뀌었으면 304 라 가벼움)
+            app.UseStaticFiles(new StaticFileOptions
+            {
+                OnPrepareResponse = ctx => ctx.Context.Response.Headers["Cache-Control"] = "no-cache",
+            });
             Api.Map(app, store);
 
             app.Lifetime.ApplicationStarted.Register(() =>
