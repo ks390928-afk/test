@@ -32,6 +32,7 @@ h3 { font-size: 13px; margin: 8px 0 4px; }
 .region .row { margin-top: 4px; display: flex; align-items: center; gap: 4px; }
 .region input[type=text] { width: 48px; }
 .region input.bad { background: #FFCDD2; }
+.region .note { color: #1565C0; font-size: 12px; }
 .altgroup { margin-top: 6px; }
 .altgroup b { display: block; margin-bottom: 2px; }
 .altgroup label { display: block; margin-left: 8px; }

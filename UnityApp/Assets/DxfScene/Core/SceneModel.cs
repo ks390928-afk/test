@@ -38,7 +38,11 @@ namespace DxfScene.Core
         public double Elevation;     // m
         public Region Region;
         public Bounds2 Bounds;       // 장면 좌표 (m)
-        public Vec2 Offset;          // 도면 좌표 (mm) → 장면 좌표 (m): p × 0.001 + Offset
+        public Vec2 Offset;          // 도면 좌표 (mm) → 장면 좌표 (m): Rotation 만큼 돌린 (p × 0.001) + Offset
+        public int Rotation;         // 층 맞춤 회전 (도, 반시계)
+
+        /// <summary>도면 좌표 (mm) → 장면 좌표 (m)</summary>
+        public Vec2 ToScene(Vec2 p) => FloorAligner.Rotate(p * 0.001, Rotation) + Offset;
     }
 
     public class SceneModel

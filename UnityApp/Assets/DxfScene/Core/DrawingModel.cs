@@ -100,7 +100,13 @@ namespace DxfScene.Core
         // ---- 사용자 선택 (UI) ----
         public bool Include = true;
         public int? UserFloor;      // 사용자가 입력한 층 번호
-        public Vec2 Offset;         // 층 맞춤 사용자 보정량 (m)
+        public Vec2 Offset;         // 층 맞춤 사용자 보정량 (m). 자동 맞춤이면 자동 결과에 더함
+        public int? Rotation;       // 층 맞춤 회전 (도, 반시계, 0/90/180/270). null = 자동 (아래층의 벽·기둥에 맞춰 회전·위치 추정)
+
+        // ---- 3D 생성 결과 (층 맞춤) ----
+        public int AppliedRotation; // 실제로 쓴 회전 (도)
+        public bool AutoAligned;    // 자동 맞춤으로 회전·위치를 정했는지 (false = 왼쪽 아래 맞춤)
+        public double AlignScore;   // 자동 맞춤의 겹친 정도 (0~1, 기준층과 벽·기둥이 겹친 비율)
 
         public int? EffectiveFloor => UserFloor ?? Floor;
         public override string ToString()

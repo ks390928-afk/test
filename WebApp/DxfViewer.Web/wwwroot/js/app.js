@@ -151,14 +151,15 @@ function buildSetupUi() {
     let det = r.floor != null && r.floorLabel ? `층: “${short(r.floorLabel)}”` : r.altLabel ? '' : '층: 자동 인식 실패';
     if (r.altLabel) det += `  안: “${short(r.altLabel)}”`;
     box.innerHTML = `<label><input type="checkbox" class="inc"> <b>#${r.index}</b></label><span class="det"></span>
-      <div class="row">층 <input type="text" class="fl"> &nbsp;위치 보정 X <input type="text" class="ox" value="0"> Y <input type="text" class="oy" value="0"> m</div>`;
+      <div class="row">층 <input type="text" class="fl"> &nbsp;위치 보정 X <input type="text" class="ox" value="0"> Y <input type="text" class="oy" value="0"> m</div>
+      <div class="row">회전 <select class="rot"><option value="auto">자동</option><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select><span class="note"></span></div>`;
     box.querySelector('.det').textContent = det;
     const inc = box.querySelector('.inc'), fl = box.querySelector('.fl');
     inc.checked = r.include;
     fl.value = r.floor != null ? floorName(r.floor) : '';
-    const row = { r, inc, fl, ox: box.querySelector('.ox'), oy: box.querySelector('.oy') };
+    const row = { r, inc, fl, ox: box.querySelector('.ox'), oy: box.querySelector('.oy'), rot: box.querySelector('.rot'), note: box.querySelector('.note') };
     S.setup.rows.set(r.index, row);
-    inc.addEventListener('change', () => { box.querySelectorAll('.row input').forEach(i => i.disabled = !inc.checked); refreshChoices(); });
+    inc.addEventListener('change', () => { box.querySelectorAll('.row input, .row select').forEach(i => i.disabled = !inc.checked); refreshChoices(); });
     fl.addEventListener('input', refreshChoices);
     list.appendChild(box);
   }
@@ -246,7 +247,8 @@ async function doBuild() {
   const token = ++S.token;
   const body = { regions: [], chosen: {} };
   for (const x of S.setup.rows.values())
-    body.regions.push({ index: x.r.index, include: x.inc.checked, floor: x.userFloor ?? null, offsetX: parseFloat(x.ox.value) || 0, offsetY: parseFloat(x.oy.value) || 0 });
+    body.regions.push({ index: x.r.index, include: x.inc.checked, floor: x.userFloor ?? null, offsetX: parseFloat(x.ox.value) || 0, offsetY: parseFloat(x.oy.value) || 0,
+                        rotation: x.rot.value === 'auto' ? null : +x.rot.value }); // 회전 null = 자동 (아래층에 맞춤)
   for (const [k, v] of S.setup.chosen) body.chosen[k] = v;
   setError(''); showMode('busy');
   try {
@@ -258,12 +260,25 @@ async function doBuild() {
     setStatus('메시 생성 중…');
     await sleep(10);
     showScene(scene);
+    showAlignNotes(scene.floors);
     const st = await api(`/api/files/${S.id}/status`);
     setStatus(st.message);
     showMode('view');
   } catch (ex) {
     if (token !== S.token) return;
     setError(ex.message); showMode('setup');
+  }
+}
+
+/** 층 맞춤 결과를 층·안 확인 화면의 각 영역에 표시 (다시 선택할 때 참고) */
+function showAlignNotes(floors) {
+  for (const x of S.setup.rows.values()) x.note.textContent = '';
+  const lowest = Math.min(...(floors || []).map(f => f.floor));
+  for (const f of floors || []) {
+    const x = S.setup.rows.get(f.region);
+    if (!x || x.rot.value !== 'auto') continue;
+    x.note.textContent = f.floor === lowest ? '→ 기준층 (맨 아래)'
+      : f.autoAligned ? `→ 자동: ${f.rotation}° (겹침 ${Math.round(f.alignScore * 100)}%)` : '→ 왼쪽 아래 맞춤 (자동 결과가 더 낫지 않음)';
   }
 }
 

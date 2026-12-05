@@ -81,7 +81,7 @@ namespace DxfViewer.Web
                 return Results.File(s.Overview.Png, "image/png");
             });
 
-            // 본문: { regions: [{ index, include, floor (층 번호 또는 null), offsetX, offsetY }], chosen: { "층": 영역 번호 } }
+            // 본문: { regions: [{ index, include, floor (층 번호 또는 null), offsetX, offsetY, rotation (0/90/180/270 또는 null = 자동) }], chosen: { "층": 영역 번호 } }
             app.MapPost("/api/files/{id}/build", async (string id, HttpRequest req) =>
             {
                 var s = store.Get(id);
@@ -97,6 +97,8 @@ namespace DxfViewer.Web
                         r.Include = !e.TryGetProperty("include", out var inc) || inc.GetBoolean();
                         r.UserFloor = e.TryGetProperty("floor", out var fl) && fl.ValueKind == JsonValueKind.Number ? fl.GetInt32() : (int?)null;
                         r.Offset = new Vec2(Num(e, "offsetX"), Num(e, "offsetY"));
+                        r.Rotation = e.TryGetProperty("rotation", out var ro) && ro.ValueKind == JsonValueKind.Number
+                            ? ((int)Math.Round(ro.GetDouble() / 90) * 90 % 360 + 360) % 360 : (int?)null;
                     }
                 var sel = new Dictionary<int, Region>();
                 if (root.TryGetProperty("chosen", out var ch))

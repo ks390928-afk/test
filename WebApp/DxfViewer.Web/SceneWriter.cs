@@ -100,6 +100,9 @@ namespace DxfViewer.Web
                         w.WriteNumber("floor", f.Floor);
                         w.WriteNumber("region", f.Region?.Index ?? 0);
                         w.WriteNumber("elevation", f.Elevation);
+                        w.WriteNumber("rotation", f.Rotation);                       // 층 맞춤 회전 (도)
+                        w.WriteBoolean("autoAligned", f.Region?.AutoAligned ?? false); // 자동 맞춤으로 정했는지
+                        w.WriteNumber("alignScore", Math.Round(f.Region?.AlignScore ?? 0, 3));
                         w.WriteEndObject();
                     }
                     w.WriteEndArray();

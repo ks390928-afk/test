@@ -32,6 +32,8 @@ namespace DxfViewer.Wpf
         // 층/안 선택 상태
         readonly Dictionary<Region, TextBox> _floorBox = new Dictionary<Region, TextBox>();
         readonly Dictionary<Region, TextBox> _offX = new Dictionary<Region, TextBox>(), _offY = new Dictionary<Region, TextBox>();
+        readonly Dictionary<Region, ComboBox> _rot = new Dictionary<Region, ComboBox>();     // 층 맞춤 회전 (자동 / 0 / 90 / 180 / 270)
+        readonly Dictionary<Region, TextBlock> _alignNote = new Dictionary<Region, TextBlock>(); // 층 맞춤 결과 표시
         readonly Dictionary<int, Region> _chosen = new Dictionary<int, Region>();
 
         // 3D 표시 상태: (층, 카테고리) → 비주얼 / 메시 묶음
@@ -169,7 +171,7 @@ namespace DxfViewer.Wpf
         void BuildSetupUi()
         {
             RegionList.Children.Clear();
-            _floorBox.Clear(); _offX.Clear(); _offY.Clear(); _chosen.Clear();
+            _floorBox.Clear(); _offX.Clear(); _offY.Clear(); _rot.Clear(); _alignNote.Clear(); _chosen.Clear();
             foreach (var r in _builder.Regions)
             {
                 var box = new Border { BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1), Padding = new Thickness(6), Margin = new Thickness(0, 3, 0, 3), Background = Brushes.White };
@@ -194,15 +196,38 @@ namespace DxfViewer.Wpf
                 row.Children.Add(oy);
                 row.Children.Add(new TextBlock { Text = " m", VerticalAlignment = VerticalAlignment.Center });
                 sp.Children.Add(row);
+                // 회전: 자동 = 아래층의 벽·기둥에 맞춰 회전 (90도 단위)·위치 추정 (위치 보정은 그 결과에 더함)
+                var row2 = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+                row2.Children.Add(new TextBlock { Text = "회전", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+                var rot = new ComboBox { Width = 70, ItemsSource = new[] { "자동", "0°", "90°", "180°", "270°" }, SelectedIndex = r.Rotation.HasValue ? 1 + r.Rotation.Value / 90 : 0 };
+                row2.Children.Add(rot);
+                var note = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), Foreground = new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0)), FontSize = 11 };
+                row2.Children.Add(note);
+                sp.Children.Add(row2);
                 box.Child = sp;
                 RegionList.Children.Add(box);
 
-                _floorBox[r] = fb; _offX[r] = ox; _offY[r] = oy;
-                inc.Checked += (s, e) => { r.Include = true; row.IsEnabled = true; RefreshChoices(); };
-                inc.Unchecked += (s, e) => { r.Include = false; row.IsEnabled = false; RefreshChoices(); };
+                _floorBox[r] = fb; _offX[r] = ox; _offY[r] = oy; _rot[r] = rot; _alignNote[r] = note;
+                inc.Checked += (s, e) => { r.Include = true; row.IsEnabled = row2.IsEnabled = true; RefreshChoices(); };
+                inc.Unchecked += (s, e) => { r.Include = false; row.IsEnabled = row2.IsEnabled = false; RefreshChoices(); };
                 fb.TextChanged += (s, e) => RefreshChoices();
             }
             RefreshChoices();
+        }
+
+        /// <summary>층 맞춤 결과를 층·안 확인 화면의 각 영역에 표시 (다시 선택할 때 참고)</summary>
+        void ShowAlignNotes()
+        {
+            foreach (var n in _alignNote.Values) n.Text = "";
+            if (_model == null || _model.Floors.Count == 0) return;
+            int lowest = _model.Floors.Min(f => f.Floor);
+            foreach (var f in _model.Floors)
+            {
+                var r = f.Region;
+                if (r == null || r.Rotation.HasValue || !_alignNote.TryGetValue(r, out var note)) continue;
+                note.Text = f.Floor == lowest ? "→ 기준층 (맨 아래)"
+                    : r.AutoAligned ? $"→ 자동: {f.Rotation}° (겹침 {Math.Round(r.AlignScore * 100)}%)" : "→ 왼쪽 아래 맞춤 (자동 결과가 더 낫지 않음)";
+            }
         }
 
         // 층 입력 → 층별 후보 갱신 → 안 선택 라디오 버튼
@@ -307,7 +332,10 @@ namespace DxfViewer.Wpf
         async Task DoBuild()
         {
             foreach (var r in _builder.Regions)
+            {
                 if (_offX.ContainsKey(r)) r.Offset = new Vec2(ParseD(_offX[r].Text), ParseD(_offY[r].Text));
+                if (_rot.TryGetValue(r, out var rc)) r.Rotation = rc.SelectedIndex <= 0 ? (int?)null : (rc.SelectedIndex - 1) * 90; // null = 자동
+            }
             var sel = new Dictionary<int, Region>(_chosen);
             if (sel.Count == 0 && _builder.Regions.Count == 1) sel[_builder.Regions[0].EffectiveFloor ?? 1] = _builder.Regions[0];
             ShowMode("busy");
@@ -329,6 +357,7 @@ namespace DxfViewer.Wpf
             }
             ShowScene(models);
             SetStatus(string.Join("  ", _model.Log));
+            ShowAlignNotes();
             ShowMode("view");
         }
 

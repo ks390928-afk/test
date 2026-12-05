@@ -121,7 +121,7 @@ class Program
             foreach (var f in m.Floors)
             {
                 var rb = f.Region.Bounds;
-                Vec2 S(Vec2 p) => p * 0.001 + f.Offset;
+                Vec2 S(Vec2 p) => f.ToScene(p);
                 string P(IEnumerable<Vec2> ps) => string.Join(" ", ps.Select(p => { var q = S(p); return string.Format(ci, "{0:F3},{1:F3}", q.X, q.Y); }));
                 foreach (var s in d.Shapes.Where(s => rb.Contains(s.Bounds.Center)))
                     w.WriteLine($"S {f.Floor} {s.Cat?.Id ?? "-"} {(s.Closed ? 1 : 0)} {s.Type} {P(s.Pts)}");

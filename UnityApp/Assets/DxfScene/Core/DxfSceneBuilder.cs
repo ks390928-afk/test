@@ -45,7 +45,7 @@ namespace DxfScene.Core
             if (selection.Count == 0) return model;
             var floors = selection.OrderBy(k => k.Key).ToList();
             var rec = new Recognizer(Drawing, Rules, model);
-            Vec2? refMin = null;
+            int prevFrom = -1, prevTo = -1; // 바로 아래층 (이미 놓인 층) 의 물체 범위 = 자동 맞춤 기준
             foreach (var kv in floors)
             {
                 int fl = kv.Key;
@@ -55,19 +55,42 @@ namespace DxfScene.Core
                 int before = model.Objects.Count;
                 rec.BuildFloor(region, fl, elev, new Vec2(region.Bounds.MinX, region.Bounds.MinY));
 
-                // 층 맞춤: 벽/기둥 범위의 왼쪽 아래를 1번째 층에 맞추고, 사용자 보정값(m)을 더한다
-                var core = FloorBounds(model, before, true);
-                if (!core.Valid) core = FloorBounds(model, before, false);
-                if (!core.Valid) continue;
-                var min = new Vec2(core.MinX, core.MinY);
-                if (refMin == null) refMin = min;
-                var shift = region.Offset - min; // 모든 층의 왼쪽 아래 = 원점 (+ 사용자 보정)
+                // 층 맞춤
+                //  수동 (Rotation 지정): 그만큼 돌리고, 벽/기둥 범위의 왼쪽 아래를 원점에 + 사용자 보정값 (m)
+                //  자동 (Rotation = null): 아래층의 벽·기둥과 가장 많이 겹치는 회전 (90도 단위)·위치를 찾고 + 사용자 보정값
+                //   (뚜렷이 낫지 않으면 왼쪽 아래 맞춤 그대로. 맨 아래층은 기준이므로 회전 0)
+                region.AutoAligned = false; region.AlignScore = 0;
+                int rot = region.Rotation ?? 0;
+                Vec2 shift;
+                if (region.Rotation == null && prevFrom >= 0)
+                {
+                    var baseMin = CoreMin(model, before);
+                    if (!baseMin.HasValue) continue;
+                    var a = FloorAligner.Collect(model.Objects.Skip(prevFrom).Take(prevTo - prevFrom));
+                    var b = FloorAligner.Collect(model.Objects.Skip(before));
+                    var est = FloorAligner.Estimate(a, b, (baseMin.Value * -1));
+                    rot = est.Rotation;
+                    shift = est.Shift + region.Offset;
+                    region.AutoAligned = est.Rotation != 0 || (est.Shift - ((baseMin.Value * -1))).Length > 1e-9;
+                    region.AlignScore = est.Score;
+                    Rotate(model, before, rot);
+                }
+                else
+                {
+                    Rotate(model, before, rot);
+                    var min = CoreMin(model, before);
+                    if (!min.HasValue) continue;
+                    shift = region.Offset - min.Value; // 모든 층의 왼쪽 아래 = 원점 (+ 사용자 보정)
+                }
+                region.AppliedRotation = rot;
                 Translate(model, before, shift);
                 var fb = FloorBounds(model, before, false);
-                var off = shift - new Vec2(region.Bounds.MinX, region.Bounds.MinY) * 0.001;
-                model.Floors.Add(new SceneFloor { Floor = fl, Elevation = elev, Region = region, Bounds = fb, Offset = off });
+                var off = shift - FloorAligner.Rotate(new Vec2(region.Bounds.MinX, region.Bounds.MinY) * 0.001, rot);
+                model.Floors.Add(new SceneFloor { Floor = fl, Elevation = elev, Region = region, Bounds = fb, Offset = off, Rotation = rot });
                 model.Bounds.Add(fb);
-                model.Log.Add($"{fl}F: 영역#{region.Index} 물체 {model.Objects.Count - before}개");
+                string how = region.AutoAligned ? $", 자동 맞춤: 회전 {rot}° · 겹침 {Math.Round(region.AlignScore * 100)}%" : rot != 0 ? $", 회전 {rot}°" : "";
+                model.Log.Add($"{fl}F: 영역#{region.Index} 물체 {model.Objects.Count - before}개{how}");
+                prevFrom = before; prevTo = model.Objects.Count;
             }
             return model;
         }
@@ -83,6 +106,28 @@ namespace DxfScene.Core
                 if (o.Poly != null) b.Add(Bounds2.Of(o.Poly)); else b.Add(o.Rect.Bounds);
             }
             return b;
+        }
+
+        /// <summary>벽/기둥 (없으면 전체) 범위의 왼쪽 아래. 물체가 없으면 null</summary>
+        static Vec2? CoreMin(SceneModel m, int from)
+        {
+            var core = FloorBounds(m, from, true);
+            if (!core.Valid) core = FloorBounds(m, from, false);
+            return core.Valid ? new Vec2(core.MinX, core.MinY) : (Vec2?)null;
+        }
+
+        /// <summary>원점 기준 90도 단위 회전 (반시계)</summary>
+        static void Rotate(SceneModel m, int from, int deg)
+        {
+            if (((deg % 360) + 360) % 360 == 0) return;
+            double rad = deg * Math.PI / 180;
+            for (int i = from; i < m.Objects.Count; i++)
+            {
+                var o = m.Objects[i];
+                if (o.Poly != null) for (int k = 0; k < o.Poly.Count; k++) o.Poly[k] = FloorAligner.Rotate(o.Poly[k], deg);
+                o.Rect.Center = FloorAligner.Rotate(o.Rect.Center, deg);
+                o.Rect.Rotation += rad;
+            }
         }
 
         static void Translate(SceneModel m, int from, Vec2 d)
