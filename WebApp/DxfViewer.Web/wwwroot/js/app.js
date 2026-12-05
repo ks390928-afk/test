@@ -27,6 +27,8 @@ const S = {
 };
 
 const viewer = new Viewer($('viewport'), $('labels'), $('selectBox'));
+let treeSel = null;   // 트리에서 고른 줄 (null = 없음) → 그 물체를 3D 에서 하늘색으로
+let menuSel = null;   // 메뉴가 열려 있는 동안의 대상 id (null = 메뉴 없음)
 viewer.onMenuClick = onViewMenuClick;
 viewer.onBoxSelect = onBoxSelected;
 
@@ -276,6 +278,7 @@ function clearScene() {
   S.parts.clear(); S.catObjs.clear(); S.leafPath.clear();
   S.hiddenFloors.clear(); S.hiddenCats.clear(); S.hiddenObjs.clear(); S.undo = [];
   S.tree = []; S.allNodes = [];
+  treeSel = null; menuSel = null; viewer.clearSelection(false);
   $('categoryTree').textContent = ''; $('floorToggles').textContent = '';
   viewer.setMeshes([]); viewer.setLabels([]);
 }
@@ -327,6 +330,7 @@ function applyVisibility() {
     }
   viewer.setLabels(labels);
   refreshHighlight();
+  updateSelection();
 }
 
 function zoomAll() {
@@ -401,13 +405,14 @@ function treeLine(n) {
   tw.textContent = n.children.length ? '▶' : '';
   line.appendChild(tw);
   if (n.isCategory) { const sw = document.createElement('i'); sw.className = 'sw'; sw.style.background = n.cat.color; line.appendChild(sw); }
-  const lbl = document.createElement('label'); lbl.className = 'lbl';
+  // 체크 = 보이기·숨기기, 이름 클릭 = 줄 고르기 (3D 에서 하늘색 표시, 다시 누르면 해제)
   const cb = document.createElement('input'); cb.type = 'checkbox';
-  const tx = document.createElement('span');
-  lbl.append(cb, tx); line.appendChild(lbl);
+  const tx = document.createElement('span'); tx.className = 'tx';
+  line.append(cb, tx);
   node.appendChild(line);
-  n.ui = { cb, tx };
+  n.ui = { cb, tx, line };
   cb.addEventListener('click', () => toggleNode(n.cat, n.isCategory, n.objs));
+  line.addEventListener('click', e => { if (e.target !== cb && e.target !== tw) selectTreeNode(treeSel === n ? null : n); });
   let kids = null;
   tw.addEventListener('click', () => {
     if (!n.children.length) return;
@@ -426,7 +431,8 @@ function treeLine(n) {
       { text: '모두 표시', act: showAll },
     ];
     if (n.cat.id !== 'Label') items.push({ text: '모델 지정… (Layout JSON 내보내기)', act: () => exportDlg.open(n.path) });
-    showMenu(e.clientX, e.clientY, items);
+    showMenu(e.clientX, e.clientY, items, endMenuSelection);
+    showMenuSelection(n.objs.filter(isShown));
   });
   return node;
 }
@@ -524,8 +530,34 @@ window.addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !$('viewPanel').hidden && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) {
     e.preventDefault(); undo();
   }
-  if (e.key === 'Escape') hideMenu();
+  if (e.key === 'Escape') {
+    if (!$('ctxMenu').hidden) hideMenu();
+    else if (treeSel) selectTreeNode(null); // 트리에서 고른 줄 해제
+  }
 });
+
+// ---------------- 선택 표시 (하늘색) ----------------
+// 메뉴가 열려 있으면 메뉴 대상, 아니면 트리에서 고른 줄의 보이는 물체 (treeSel·menuSel 은 위쪽에 선언)
+
+function selectTreeNode(n) {
+  treeSel?.ui?.line.classList.remove('sel');
+  treeSel = n;
+  n?.ui?.line.classList.add('sel');
+  updateSelection();
+}
+function showMenuSelection(ids) { menuSel = ids && ids.length ? ids : null; updateSelection(); }
+function endMenuSelection() { menuSel = null; updateSelection(); }
+
+function updateSelection() {
+  const ids = menuSel ?? (treeSel ? treeSel.objs.filter(isShown) : null);
+  if (ids && ids.length) viewer.setSelection(S.objects, ids); else viewer.clearSelection();
+}
+
+/** 지금 화면에 보이는 물체인지 (층·요소·하나씩 숨김) */
+function isShown(i) {
+  const o = S.objects[i];
+  return !S.hiddenObjs.has(i) && !S.hiddenFloors.has(o.f) && !(o.cat && S.hiddenCats.has(o.cat.id));
+}
 
 // ---------------- 3D 화면에서 고르기 ----------------
 function undoItems(items) {
@@ -563,8 +595,8 @@ function onViewMenuClick(p, e) {
   }
   undoItems(items);
   if (!items.length) return;
-  if (id >= 0) viewer.setSelection(S.objects, [id]);
-  showMenu(e.clientX, e.clientY, items, () => viewer.clearSelection());
+  showMenu(e.clientX, e.clientY, items, endMenuSelection);
+  if (id >= 0) showMenuSelection([id]);
 }
 
 function onBoxSelected(r, e) {
@@ -586,8 +618,8 @@ function onBoxSelected(r, e) {
     items.push({ text: '선택한 것만 표시', act: () => showOnly(sel) });
   }
   undoItems(items);
-  if (sel.length) viewer.setSelection(S.objects, sel);
-  showMenu(e.clientX, e.clientY, items, () => viewer.clearSelection());
+  showMenu(e.clientX, e.clientY, items, endMenuSelection);
+  showMenuSelection(sel);
 }
 
 // ---------------- 강조 (내보내기 창에서 종류·모델 칸을 고른 요소·묶음) ----------------

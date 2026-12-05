@@ -41,6 +41,9 @@ h3 { font-size: 13px; margin: 8px 0 4px; }
 .tree .node > .line { display: flex; align-items: center; padding: 1px 0; white-space: nowrap; }
 .tree .node > .line:hover { background: #e3edf8; }
 .tree .node > .line.hl { background: #FFF176; }
+.tree .node > .line.sel { background: #BFE6FF; }
+.tree .line > input { margin: 0 3px 0 0; flex: none; }
+.tree .line > .tx { overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .tree .tw { width: 16px; text-align: center; cursor: pointer; color: #555; flex: none; }
 .tree .sw { width: 12px; height: 12px; margin-right: 5px; flex: none; border: 1px solid rgba(0,0,0,.15); }
 .tree .children { margin-left: 16px; }

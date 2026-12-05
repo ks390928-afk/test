@@ -59,7 +59,9 @@ namespace DxfViewer.Wpf
         ModelVisual3D _hlObjVisual;
         static readonly Material HighlightMaterial = MakeHighlightMaterial();
         static readonly Material SelectionMaterial = MakeSelectionMaterial();
-        Model3D _selModel;            // 선택 표시 (Ctrl+클릭·범위 선택 메뉴의 대상): 조금 크게 만든 하늘색 반투명 모델
+        Model3D _selModel;            // 선택 표시: 조금 크게 만든 하늘색 반투명 모델
+        List<SceneObject> _menuSel;   // 메뉴 (Ctrl+클릭·범위 선택) 가 열려 있는 동안의 대상 (null = 메뉴 없음)
+        TreeNode _treeSel;            // 트리에서 고른 줄 (null = 없음). 그 물체 중 보이는 것을 하늘색으로 표시
 
         // 개요도 좌표 변환용
         Bounds2 _ovBounds;
@@ -73,6 +75,14 @@ namespace DxfViewer.Wpf
             _mouse = new ViewportMouseControl(Viewport, SelectOverlay); // 왼쪽 드래그 회전, 왼쪽+오른쪽 드래그 이동
             _mouse.MenuClicked += OnViewMenuClick;                      // Ctrl+클릭: 숨기기 메뉴
             _mouse.BoxSelected += OnBoxSelected;                        // Shift+드래그: 범위 선택
+            // 트리에서 고른 줄: 포커스가 3D 쪽으로 가도 같은 하늘색으로 보이게
+            var selBrush = new SolidColorBrush(Color.FromRgb(0xBF, 0xE6, 0xFF));
+            selBrush.Freeze();
+            CategoryTree.Resources[SystemColors.HighlightBrushKey] = selBrush;
+            CategoryTree.Resources[SystemColors.InactiveSelectionHighlightBrushKey] = selBrush;
+            CategoryTree.Resources[SystemColors.HighlightTextBrushKey] = Brushes.Black;
+            CategoryTree.Resources[SystemColors.InactiveSelectionHighlightTextBrushKey] = Brushes.Black;
+            CategoryTree.SelectedItemChanged += (s, e) => { _treeSel = (CategoryTree.SelectedItem as TreeViewItem)?.Tag as TreeNode; UpdateSelection(); };
             Loaded += (s, e) =>
             {
                 // 명령줄 인수로 파일 지정 가능: DxfViewer.exe "C:\a.dxf"
@@ -326,7 +336,7 @@ namespace DxfViewer.Wpf
         {
             _exportDlg?.Close(); // 장면이 바뀌면 내보내기 창도 닫음
             _hlCat = null; _hlObjModel = null; _hlTimer?.Stop(); _hlVisuals.Clear();
-            _selModel = null;
+            _selModel = null; _menuSel = null; _treeSel = null;
             SceneRoot.Children.Clear();
             _parts.Clear(); _labels.Clear(); _hiddenFloors.Clear(); _hiddenCats.Clear();
             _partData.Clear(); _pick.Clear(); _hiddenObjs.Clear(); _undo.Clear();
@@ -352,6 +362,7 @@ namespace DxfViewer.Wpf
         // 표시 상태 반영 (투명한 것은 나중에 그려야 하므로 순서 정렬)
         void ApplyVisibility()
         {
+            BuildSelModel();
             SceneRoot.Children.Clear();
             _hlVisuals.Clear();
             var order = _rules.Categories.Select((c, i) => (c, i)).ToDictionary(x => x.c.Id, x => (x.c.Alpha < 0.99 ? 1000 : 0) + x.i);
@@ -559,10 +570,13 @@ namespace DxfViewer.Wpf
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             if (color != null)
                 row.Children.Add(new Rectangle { Width = 12, Height = 12, Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)), Margin = new Thickness(0, 0, 6, 0) });
-            node.Text = new TextBlock(); // 레이어 이름의 '_' 가 단축키로 바뀌지 않게 TextBlock 사용
-            node.Check = new CheckBox { Content = node.Text, VerticalAlignment = VerticalAlignment.Center };
+            // 체크 = 보이기·숨기기, 이름 클릭 = 줄 고르기 (3D 에서 하늘색 표시)
+            node.Check = new CheckBox { VerticalAlignment = VerticalAlignment.Center };
             node.Check.Click += (s, e) => ToggleNode(node.Cat, node.IsCategory, node.Objs);
             row.Children.Add(node.Check);
+            node.Text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 0, 0) };
+            row.Children.Add(node.Text);
+            row.Background = Brushes.Transparent; // 글자 사이를 눌러도 줄이 골라지게
             _treeNodes.Add(node);
             foreach (var o in node.Objs) _leafPath[o] = node.Path; // 자식 줄이 나중에 덮어씀 → 가장 깊은 줄
 
@@ -570,7 +584,13 @@ namespace DxfViewer.Wpf
             menu.Items.Add(Item(node.IsCategory ? "이 요소만 표시" : "이 묶음만 표시", () => ShowOnly(node.Objs)));
             menu.Items.Add(Item("모두 표시", ShowAll));
             if (node.Cat.Id != "Label") menu.Items.Add(Item("모델 지정… (Layout JSON 내보내기)", () => OpenExport(node.Path)));
-            return new TreeViewItem { Header = row, ContextMenu = menu, Padding = new Thickness(0, 1, 0, 1) };
+            // 메뉴가 열려 있는 동안 이 줄의 물체를 하늘색으로
+            menu.Opened += (s, e) => ShowSelection(node.Objs.Where(IsShown));
+            menu.Closed += (s, e) => ShowSelection(null);
+            var item = new TreeViewItem { Header = row, ContextMenu = menu, Padding = new Thickness(0, 1, 0, 1), Tag = node };
+            // 이미 고른 줄을 다시 누르면 고르기 해제 (체크 칸은 CheckBox 가 처리하므로 여기 안 옴)
+            row.MouseLeftButtonDown += (s, e) => { if (item.IsSelected) { item.IsSelected = false; e.Handled = true; } };
+            return item;
         }
 
         /// <summary>켜짐 true / 꺼짐 false / 일부만 보임 null</summary>
@@ -702,6 +722,13 @@ namespace DxfViewer.Wpf
 
         void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            // Esc: 트리에서 고른 줄 해제
+            if (e.Key == Key.Escape && _treeSel != null && !(e.OriginalSource is TextBox) && CategoryTree.SelectedItem is TreeViewItem sel)
+            {
+                sel.IsSelected = false;
+                e.Handled = true;
+                return;
+            }
             // Ctrl+Z: 숨기기 되돌리기 (입력 칸에서는 원래 동작)
             if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && ViewPanel.Visibility == Visibility.Visible && !(e.OriginalSource is TextBox))
             {
@@ -764,14 +791,30 @@ namespace DxfViewer.Wpf
             menu.IsOpen = true;
         }
 
-        /// <summary>선택 표시 (메뉴 대상 물체를 하늘색 반투명으로). null 이면 지움</summary>
+        /// <summary>메뉴 대상 물체를 하늘색으로 표시. null = 메뉴 닫힘 (트리에서 고른 줄의 표시로 돌아감)</summary>
         void ShowSelection(IEnumerable<SceneObject> objs)
         {
-            var list = objs?.ToList();
-            if (_selModel == null && (list == null || list.Count == 0)) return;
-            _selModel = list == null || list.Count == 0 ? null : WpfSceneBuilder.BuildHighlight(list, SelectionMaterial);
-            ApplyVisibility();
+            _menuSel = objs?.ToList();
+            UpdateSelection();
         }
+
+        /// <summary>선택 표시를 다시 만들어 화면에 반영</summary>
+        void UpdateSelection()
+        {
+            if (_selModel == null && _menuSel == null && _treeSel == null) return;
+            ApplyVisibility(); // 안에서 BuildSelModel
+        }
+
+        /// <summary>선택 표시 모델: 메뉴가 열려 있으면 메뉴 대상, 아니면 트리에서 고른 줄의 보이는 물체</summary>
+        void BuildSelModel()
+        {
+            var list = _menuSel ?? _treeSel?.Objs.Where(IsShown).ToList();
+            _selModel = list == null || list.Count == 0 ? null : WpfSceneBuilder.BuildHighlight(list, SelectionMaterial);
+        }
+
+        /// <summary>지금 화면에 보이는 물체인지 (층·요소·하나씩 숨김)</summary>
+        bool IsShown(SceneObject o) =>
+            !_hiddenObjs.Contains(o) && !_hiddenFloors.Contains(o.Floor) && (o.Cat == null || !_hiddenCats.Contains(o.Cat.Id));
 
         void OnBoxSelected(Rect r)
         {

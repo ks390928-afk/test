@@ -282,14 +282,19 @@ export class Viewer {
     const m = ids && ids.length ? buildHighlight(objects, ids, this.selMaterial) : null;
     if (m) {
       m.renderOrder = 1e6;
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 20), this.selEdgeMaterial);
-      edges.renderOrder = 1e6 + 1;
-      this.selGroup.add(m, edges);
+      this.selGroup.add(m);
+      // 테두리 (물체가 아주 많으면 무거우므로 생략)
+      if (ids.length <= 3000) {
+        const edges = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 20), this.selEdgeMaterial);
+        edges.renderOrder = 1e6 + 1;
+        this.selGroup.add(edges);
+      }
     }
     this.render();
   }
 
   clearSelection(render = true) {
+    if (!this.selGroup.children.length) return;
     for (const c of this.selGroup.children) c.geometry?.dispose();
     this.selGroup.clear();
     if (render) this.render();
