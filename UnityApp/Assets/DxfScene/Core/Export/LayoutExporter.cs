@@ -37,19 +37,34 @@ namespace DxfScene.Core.Export
         /// <summary>종류별 개수 (Type 번호 → 개수)</summary>
         public Dictionary<int, int> CountByType() =>
             Elements.Where(e => e.Type != 0).GroupBy(e => e.Type).ToDictionary(g => g.Key, g => g.Count());
+
+        /// <summary>FLOOR (91 / 92 / 93) 가 있는지</summary>
+        public bool HasFloor() => Elements.Any(e => e.Type == 91 || e.Type == 92 || e.Type == 93);
+
+        /// <summary>출력 결과 요약 (화면 표시용)</summary>
+        public string Summary()
+        {
+            var c = CountByType();
+            int Get(int t) => c.TryGetValue(t, out int n) ? n : 0;
+            // 나눠 출력하면 93/94 와 함께, 바닥 없는 층 (92 또는 91) 은 있을 때만
+            var floor = Get(93) + Get(94) + Get(92) > 0
+                ? $"FLOOR 전체(93) {Get(93)} / 바닥(94) {Get(94)}" + (Get(92) > 0 ? $" / 바닥 없는 층(92) {Get(92)}" : Get(91) > 0 ? $" / 바닥 없는 층(91) {Get(91)}" : "")
+                : $"FLOOR {Get(91)}";
+            return $"{floor} / WALL {Get(43)} / Type22 (MACHINE·BOX·DOOR) {Get(22)} / CONVEYOR {Get(12)}";
+        }
     }
 
     /// <summary>
     /// 인식 결과(SceneModel) → Layout JSON.
     /// 형식은 Dxf2Json (frontend/src/layoutExport.ts buildLayoutJson) 과 동일:
-    ///  [0] 헤더 → FLOOR(91) → WALL(43) → MACHINE(22) → CONVEYOR(82/12) → DOOR(22)
-    ///  좌표는 m, 소속 FLOOR 중심을 (0,0) 으로 한 상대 좌표
+    ///  [0] 헤더 → FLOOR(93 → 92 → 94, 또는 91) → WALL(43) → MACHINE(22) → CONVEYOR(82/12) → DOOR(22)
+    ///  좌표는 m. FLOOR 를 나눠 출력하면 전체 범위 (93) 중심, 예전 형식 (91) 이면 소속 FLOOR 중심을 (0,0) 으로 한 상대 좌표
     /// </summary>
     public static class LayoutExporter
     {
         public const double ThinWallMax = 0.6; // 이 두께 이하의 벽 도형은 중심선 1개로 출력 (m)
 
-        class FloorInfo { public int SceneFloor, Number; public Bounds2 Rect; public Category Cat; }
+        class FloorInfo { public int SceneFloor, Number; public Bounds2 Rect; public Category Cat; public List<Bounds2> Parts = new List<Bounds2>(); }
 
         /// <param name="floors">출력할 층 (장면 층 번호). null 이면 전체</param>
         /// <param name="exclude">출력하지 않을 물체 (화면에서 하나씩 숨긴 것). null 이면 없음</param>
@@ -74,37 +89,74 @@ namespace DxfScene.Core.Export
                                                 s.IsEnabled(o.Cat)).ToList();
             LayoutType T(SceneObject o) => s.TypeOf(o.Cat);
 
-            // ---- FLOOR: 장면 층마다 FLOOR 종류 물체의 외접 사각형 (아래층부터 1, 2, …) ----
-            var floorInfos = objs.Where(o => T(o) == LayoutType.Floor).GroupBy(o => o.Floor).OrderBy(g => g.Key)
-                .Select((g, i) =>
+            // ---- FLOOR: 층 (아래층부터 1, 2, …) 과 그 층의 FLOOR 종류 물체 (바닥) 범위 ----
+            //  나눠 출력: 출력 물체가 있는 층 모두. 예전 형식 (91): 바닥이 있는 층만
+            var floorObjs = objs.Where(o => T(o) == LayoutType.Floor).ToLookup(o => o.Floor);
+            var levels = (s.SplitFloor ? objs.Select(o => o.Floor) : floorObjs.Select(g => g.Key)).Distinct().OrderBy(f => f).ToList();
+            var floorInfos = new List<FloorInfo>();
+            foreach (var fl in levels)
+            {
+                var f = new FloorInfo { SceneFloor = fl, Rect = Bounds2.Empty };
+                foreach (var o in floorObjs[fl])
                 {
-                    var b = Bounds2.Empty;
-                    foreach (var o in g) b.Add(BoundsOf(o));
-                    return new FloorInfo { SceneFloor = g.Key, Number = i + 1, Rect = b, Cat = g.First().Cat };
-                }).Where(f => f.Rect.Valid).ToList();
+                    var b = BoundsOf(o);
+                    if (!b.Valid) continue;
+                    f.Cat = f.Cat ?? o.Cat;
+                    f.Rect.Add(b);
+                    // 같은 사각형은 1번만
+                    if (!f.Parts.Any(x => Math.Abs(x.MinX - b.MinX) < 1e-3 && Math.Abs(x.MinY - b.MinY) < 1e-3 && Math.Abs(x.MaxX - b.MaxX) < 1e-3 && Math.Abs(x.MaxY - b.MaxY) < 1e-3))
+                        f.Parts.Add(b);
+                }
+                if (s.SplitFloor || f.Rect.Valid) floorInfos.Add(f);
+            }
             for (int i = 0; i < floorInfos.Count; i++) floorInfos[i].Number = i + 1;
             var floorByScene = floorInfos.ToDictionary(f => f.SceneFloor);
             int FloorNo(SceneObject o) => floorByScene.TryGetValue(o.Floor, out var f) ? f.Number : 0;
-            Vec2 FloorCenter(int no) => no > 0 ? floorInfos[no - 1].Rect.Center : new Vec2(0, 0);
+            // 전체 범위: 모든 층의 바닥을 합친 사각형 (바닥이 하나도 없으면 출력 물체 전체). 나눠 출력하면 모든 요소의 원점 = 그 중심
+            var overall = Bounds2.Empty;
+            foreach (var f in floorInfos) if (f.Rect.Valid) overall.Add(f.Rect);
+            if (!overall.Valid && s.SplitFloor) foreach (var o in objs) { var b = BoundsOf(o); if (b.Valid) overall.Add(b); }
+            Vec2 FloorCenter(int no) => s.SplitFloor ? (overall.Valid ? overall.Center : new Vec2(0, 0))
+                                                     : no > 0 ? floorInfos[no - 1].Rect.Center : new Vec2(0, 0);
+            LayoutColor FloorCol(FloorInfo f) => s.UseDisplayColor && f.Cat != null ? HexColor(f.Cat.Color) : s.FloorColor;
 
-            // [0] 헤더
+            // [0] 헤더 (Mx/My = 바닥 크기: 나눠 출력하면 전체 범위, 아니면 가장 큰 층)
             Add(new LayoutElement
             {
                 Type = 0, Id = 0, Name = projectName, Floor = floorInfos.Count,
-                Mx = floorInfos.Count > 0 ? floorInfos.Max(f => f.Rect.Width) : 0,
-                My = floorInfos.Count > 0 ? floorInfos.Max(f => f.Rect.Height) : 0,
+                Mx = floorInfos.Count == 0 ? 0 : s.SplitFloor ? overall.Width : floorInfos.Max(f => f.Rect.Width),
+                My = floorInfos.Count == 0 ? 0 : s.SplitFloor ? overall.Height : floorInfos.Max(f => f.Rect.Height),
             });
 
-            foreach (var f in floorInfos)
+            void FloorElement(int type, FloorInfo f, Bounds2 r, string name)
             {
+                var c = FloorCenter(f.Number);
+                var col = FloorCol(f);
                 Add(new LayoutElement
                 {
-                    Type = 91, Id = NextId(91), Group = 4, Name = $"FLR_{f.Number:00}", Floor = f.Number,
-                    Pz = (f.Number - 1) * s.FloorHeight, Qx = f.Rect.Width, Qy = f.Rect.Height,
+                    Type = type, Id = NextId(type), Group = 4, Name = name, Floor = f.Number,
+                    Px = r.Center.X - c.X, Py = r.Center.Y - c.Y, Pz = (f.Number - 1) * s.FloorHeight, Qx = r.Width, Qy = r.Height,
+                    Cr = col.R, Cg = col.G, Cb = col.B,
                 });
-                var fc = s.UseDisplayColor ? HexColor(f.Cat.Color) : s.FloorColor;
-                var fe = doc.Elements[doc.Elements.Count - 1];
-                fe.Cr = fc.R; fe.Cg = fc.G; fe.Cb = fc.B;
+            }
+            string FlrName(FloorInfo f) => $"FLR_{f.Number:00}";
+
+            if (!s.SplitFloor)
+            {
+                // 예전 형식: 층마다 Type 91 1개 (그 층 바닥의 외접 사각형, 각 층 중심 기준)
+                foreach (var f in floorInfos) FloorElement(91, f, f.Rect, FlrName(f));
+            }
+            else if (floorInfos.Count > 0)
+            {
+                var withFloor = floorInfos.Where(f => f.Parts.Count > 0).ToList();
+                // Type 93: 전체 범위 (바닥이 있는 층마다 같은 크기·같은 중심, 또는 전체에 1개)
+                if (s.OverallPerFloor) foreach (var f in withFloor) FloorElement(93, f, overall, FlrName(f));
+                else if (withFloor.Count > 0) FloorElement(93, withFloor[0], overall, "FLR_ALL");
+                // 바닥이 하나도 없는 층: Type 92 (설정으로 91), 크기는 전체 범위
+                foreach (var f in floorInfos.Where(f => f.Parts.Count == 0)) FloorElement(s.NoFloorType, f, overall, FlrName(f));
+                // Type 94: 실제로 바닥이 있는 부분 (바닥 물체마다 외접 사각형)
+                foreach (var f in withFloor)
+                    foreach (var r in f.Parts.OrderBy(b => Math.Round(b.MinY, 3)).ThenBy(b => b.MinX)) FloorElement(94, f, r, FlrName(f));
             }
 
             // ---- WALL: (층, 색) 별로 닫힌 외곽 → 연결된 중심선 순 ----
@@ -387,7 +439,7 @@ namespace DxfScene.Core.Export
         }
 
         /// <param name="oneLine">true 면 요소 1개를 1행으로 출력</param>
-        public static string Serialize(LayoutDocument doc, bool oneLine = false)
+        public static string Serialize(LayoutDocument doc, bool oneLine = true)
         {
             var sb = new StringBuilder();
             sb.Append("{\n");

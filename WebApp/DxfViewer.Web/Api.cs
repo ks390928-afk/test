@@ -143,13 +143,11 @@ namespace DxfViewer.Web
 
                 var now = DateTime.Now;
                 var layout = LayoutExporter.Build(s.Model, s.FileName, settings, now, floors, hidden, o => modelOf.TryGetValue(o, out var mm) ? mm : null);
-                var counts = layout.CountByType();
-                if (!counts.ContainsKey(91)) return Error("FLOOR 가 없습니다. 바닥 등 FLOOR 종류의 요소를 체크하세요");
-                int Get(int t) => counts.TryGetValue(t, out int n) ? n : 0;
+                if (!layout.HasFloor()) return Error("FLOOR 가 없습니다. 바닥 등 FLOOR 종류의 요소를 체크하세요");
                 return Results.Json(new
                 {
                     fileName = LayoutJson.DefaultFileName(s.FileName, now),
-                    summary = $"FLOOR {Get(91)} / WALL {Get(43)} / Type22 (MACHINE·BOX·DOOR) {Get(22)} / CONVEYOR {Get(12)}",
+                    summary = layout.Summary(),
                     text = LayoutJson.Serialize(layout, settings.OneLineElements),
                 });
             });

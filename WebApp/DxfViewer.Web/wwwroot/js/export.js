@@ -7,7 +7,8 @@ const Sep = ' > ';
 const StoreKey = 'dxfviewer.layoutExport';
 const UsesModel = t => t === 'MACHINE' || t === 'BOX' || t === 'DOOR';
 const ScalarKeys = ['floorHeight', 'wallHeight', 'wallThickness', 'floorColor', 'wallColor', 'machineModel', 'machineModelSize',
-  'doorModel', 'boxModel', 'boxModelSize', 'useDisplayColor', 'oneLineElements', 'optimizeWalls', 'wallMergeDistance'];
+  'doorModel', 'boxModel', 'boxModelSize', 'useDisplayColor', 'oneLineElements', 'optimizeWalls', 'wallMergeDistance',
+  'splitFloor', 'noFloorType', 'overallPerFloor'];
 const LabelCol = 330;   // 요소 칸 폭 (머리글과 맞춤)
 const Indent = 16;
 
@@ -60,6 +61,7 @@ export class ExportDialog {
     $('exCheckAll').addEventListener('click', () => this.setAll(true));
     $('exUncheckAll').addEventListener('click', () => this.setAll(false));
     $('exDisplayColor').addEventListener('change', () => this.updateColorInputs());
+    $('exSplitFloor').addEventListener('change', () => this.updateColorInputs());
     for (const id of ['exFloorColor', 'exWallColor']) $(id).addEventListener('input', () => this.updateColorInputs());
     for (const id of ['exBoxModel', 'exMachineModel', 'exDoorModel', 'exModelList']) $(id).addEventListener('change', () => this.updateModelRows());
     this.installDrag();
@@ -130,6 +132,8 @@ export class ExportDialog {
     $('exBoxSize').value = s.boxModelSize.map(num).join(', ');
     $('exDisplayColor').checked = s.useDisplayColor;
     $('exOneLine').checked = s.oneLineElements;
+    $('exSplitFloor').checked = s.splitFloor;
+    $('exNoFloorType').value = String(s.noFloorType === 91 ? 91 : 92);
     $('exOptimizeWalls').checked = s.optimizeWalls;
     $('exMergeDist').value = num(s.wallMergeDistance);
     $('exModelList').value = s.models.map(m => `${m.name}, ${m.size.map(num).join(', ')}`).join('\n');
@@ -158,6 +162,8 @@ export class ExportDialog {
     s.boxModelSize = bs;
     s.useDisplayColor = $('exDisplayColor').checked;
     s.oneLineElements = $('exOneLine').checked;
+    s.splitFloor = $('exSplitFloor').checked;
+    s.noFloorType = parseInt($('exNoFloorType').value, 10);
     s.optimizeWalls = $('exOptimizeWalls').checked;
     s.wallMergeDistance = positive($('exMergeDist').value);
     if (!(s.wallMergeDistance <= 5)) return fail('합칠 간격은 0보다 크고 5 m 이하인 숫자여야 합니다');
@@ -170,9 +176,10 @@ export class ExportDialog {
     return s;
   }
 
-  // 표시 색 사용 시 고정 색 입력은 비활성, 색 견본 갱신
+  // 표시 색 사용 시 고정 색 입력은 비활성, 색 견본 갱신, FLOOR 를 나눌 때만 "바닥 없는 층" 선택
   updateColorInputs() {
     const fixed = !$('exDisplayColor').checked;
+    $('exNoFloorType').disabled = !$('exSplitFloor').checked;
     $('exFloorColor').disabled = !fixed;
     $('exWallColor').disabled = !fixed;
     const f = parseColor($('exFloorColor').value), w = parseColor($('exWallColor').value);

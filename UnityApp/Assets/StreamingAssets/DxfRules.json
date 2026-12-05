@@ -41,6 +41,8 @@
     "machineModel": "M/01/5AM_0", "machineModelSize": 2.8, "doorModel": "A/03/ACC600000",
     "boxModel": "W/01/Box____00_0", "boxModelSize": [ 1, 1, 0.36 ],  // X, Y(평면), Z(높이)
     "useDisplayColor": true,  // FLOOR/WALL 색 = 3D 표시 색 (false 면 floorColor / wallColor)
+    "splitFloor": true,       // FLOOR = 93 (전체 범위) + 94 (바닥 부분), 바닥 없는 층은 92. false 면 층마다 91
+    "noFloorType": 92,        // 바닥이 하나도 없는 층의 Type (92 또는 91)
     "defaultType": "BOX",
     "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
                "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "WALL",

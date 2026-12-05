@@ -124,6 +124,9 @@ namespace DxfViewer.Wpf
             BoxSizeBox.Text = string.Join(", ", s.BoxModelSize.Select(Num));
             DisplayColorCheck.IsChecked = s.UseDisplayColor;
             OneLineCheck.IsChecked = s.OneLineElements;
+            SplitFloorCheck.IsChecked = s.SplitFloor;
+            NoFloorTypeCombo.SelectedIndex = s.NoFloorType == 91 ? 1 : 0;
+            SplitFloor_Changed(null, null);
             OptimizeWallsCheck.IsChecked = s.OptimizeWalls;
             WallMergeBox.Text = Num(s.WallMergeDistance);
             DisplayColor_Changed(null, null);
@@ -338,6 +341,8 @@ namespace DxfViewer.Wpf
             s.BoxModelSize = bv;
             s.UseDisplayColor = DisplayColorCheck.IsChecked == true;
             s.OneLineElements = OneLineCheck.IsChecked == true;
+            s.SplitFloor = SplitFloorCheck.IsChecked == true;
+            s.NoFloorType = NoFloorTypeCombo.SelectedIndex == 1 ? 91 : 92;
             s.OptimizeWalls = OptimizeWallsCheck.IsChecked == true;
             if (!TryPositive(WallMergeBox.Text, out s.WallMergeDistance) || s.WallMergeDistance > 5) { error = "합칠 간격은 0보다 크고 5 m 이하인 숫자여야 합니다"; return null; }
             foreach (var kv in _catRows)
@@ -376,8 +381,7 @@ namespace DxfViewer.Wpf
                 if (m.Length > 0) foreach (var o in n.Objs) modelOf[o] = m;
             }
             var doc = LayoutExporter.Build(_model, Path.GetFileName(_drawingPath), s, now, floors, _hiddenObjs, o => modelOf.TryGetValue(o, out var mm) ? mm : null);
-            var counts = doc.CountByType();
-            if (!counts.ContainsKey(91)) { MessageText.Text = "FLOOR 가 없습니다. 바닥 등 FLOOR 종류의 요소를 체크하세요"; return; }
+            if (!doc.HasFloor()) { MessageText.Text = "FLOOR 가 없습니다. 바닥 등 FLOOR 종류의 요소를 체크하세요"; return; }
 
             // 설정은 다음 번을 위해 저장
             _settings = s;
@@ -396,7 +400,7 @@ namespace DxfViewer.Wpf
             }
             catch (Exception ex) { MessageText.Text = "저장 실패: " + ex.Message; return; }
 
-            Exported?.Invoke($"저장: {Path.GetFileName(dlg.FileName)}  ({Summary(counts)})");
+            Exported?.Invoke($"저장: {Path.GetFileName(dlg.FileName)}  ({doc.Summary()})");
             Close();
         }
 
@@ -422,6 +426,13 @@ namespace DxfViewer.Wpf
         void CheckAll_Click(object sender, RoutedEventArgs e) { foreach (var id in _catRows.Keys.ToList()) _onCategory?.Invoke(id, true); RefreshChecks(); }
         void UncheckAll_Click(object sender, RoutedEventArgs e) { foreach (var id in _catRows.Keys.ToList()) _onCategory?.Invoke(id, false); RefreshChecks(); }
 
+        // FLOOR 를 나눠 출력할 때만 "바닥 없는 층" Type 선택
+        void SplitFloor_Changed(object sender, RoutedEventArgs e)
+        {
+            if (NoFloorTypeCombo == null) return;
+            NoFloorTypeCombo.IsEnabled = SplitFloorCheck.IsChecked == true;
+        }
+
         // 표시 색 사용 시 고정 색 입력은 비활성
         void DisplayColor_Changed(object sender, RoutedEventArgs e)
         {
@@ -442,12 +453,6 @@ namespace DxfViewer.Wpf
         // ------------------------------------------------------------
         // 보조 함수
         // ------------------------------------------------------------
-        static string Summary(Dictionary<int, int> c)
-        {
-            int Get(int t) => c.TryGetValue(t, out int n) ? n : 0;
-            return $"FLOOR {Get(91)} / WALL {Get(43)} / Type22 (MACHINE·BOX·DOOR) {Get(22)} / CONVEYOR {Get(12)}";
-        }
-
         static Brush Brush(LayoutColor c) =>
             new SolidColorBrush(Color.FromRgb((byte)Math.Round(c.R * 255), (byte)Math.Round(c.G * 255), (byte)Math.Round(c.B * 255)));
 

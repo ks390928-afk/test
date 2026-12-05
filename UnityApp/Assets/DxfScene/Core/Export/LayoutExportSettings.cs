@@ -13,7 +13,7 @@ namespace DxfScene.Core.Export
     public enum LayoutType
     {
         None,      // 출력 안 함
-        Floor,     // Type 91
+        Floor,     // FLOOR: Type 93 (전체 범위) + 94 (바닥 부분), 바닥 없는 층은 92. 또는 Type 91 (SplitFloor = false)
         Wall,      // Type 43
         Door,      // Type 22 (문 모델)
         Conveyor,  // Type 12 (+ 층별 Type 82)
@@ -59,7 +59,7 @@ namespace DxfScene.Core.Export
     /// </summary>
     public class LayoutExportSettings
     {
-        public double FloorHeight = 8.0;       // Type 91 Pz = (층 번호 - 1) × 높이
+        public double FloorHeight = 8.0;       // FLOOR Pz = (층 번호 - 1) × 높이
         public double WallHeight = 3.0;        // Type 43 My
         public double WallThickness = 0.1;     // Type 43 Mx
         public LayoutColor FloorColor = new LayoutColor(0.71, 0.81, 0.48);
@@ -73,6 +73,12 @@ namespace DxfScene.Core.Export
         public bool UseDisplayColor = true;                     // FLOOR/WALL 색에 3D 표시 색 사용 (false 면 FloorColor/WallColor)
         public bool OptimizeWalls = true;                       // 벽 겹침 정리 (양쪽 선·외곽선·중복 → 중심선 1개)
         public double WallMergeDistance = 0.6;                  // 겹침 정리: 이 거리(m) 이내의 평행선은 같은 벽
+        // FLOOR 를 나눠 출력: Type 93 = 모든 층의 바닥을 합친 전체 범위 (모든 요소의 공통 원점 = 그 중심),
+        //  Type 94 = 실제로 바닥이 있는 부분, 바닥이 하나도 없는 층은 93 대신 NoFloorType (92 또는 91).
+        //  false 면 예전 형식 (층마다 Type 91 1개, 각 층 중심 기준 좌표)
+        public bool SplitFloor = true;
+        public int NoFloorType = 92;                            // 바닥이 하나도 없는 층의 Type (92 또는 91)
+        public bool OverallPerFloor = true;                     // Type 93 을 층마다 출력 (false 면 전체에 1개)
         public LayoutType DefaultType = LayoutType.Wall;       // 지정 없는 카테고리의 종류
         public Dictionary<string, LayoutType> Types = new Dictionary<string, LayoutType>();  // 카테고리 Id → 종류
         public Dictionary<string, bool> Enabled = new Dictionary<string, bool>();           // 카테고리 Id → 출력 여부
@@ -145,6 +151,10 @@ namespace DxfScene.Core.Export
             OneLineElements = d.GetBool("oneLineElements", OneLineElements);
             OptimizeWalls = d.GetBool("optimizeWalls", OptimizeWalls);
             WallMergeDistance = d.GetNum("wallMergeDistance", WallMergeDistance);
+            SplitFloor = d.GetBool("splitFloor", SplitFloor);
+            int nft = (int)d.GetNum("noFloorType", NoFloorType);
+            if (nft == 91 || nft == 92) NoFloorType = nft;
+            OverallPerFloor = d.GetBool("overallPerFloor", OverallPerFloor);
             var bs = d.GetNumList("boxModelSize");
             if (bs.Count == 3 && bs.TrueForAll(v => v > 0)) BoxModelSize = bs.ToArray();
             DefaultType = LayoutTypes.Parse(d.GetStr("defaultType", null), DefaultType);
@@ -207,6 +217,9 @@ namespace DxfScene.Core.Export
             Put(b != null && b.OneLineElements != OneLineElements, "oneLineElements", OneLineElements ? "true" : "false");
             Put(b != null && b.OptimizeWalls != OptimizeWalls, "optimizeWalls", OptimizeWalls ? "true" : "false");
             Put(b != null && b.WallMergeDistance != WallMergeDistance, "wallMergeDistance", N(WallMergeDistance));
+            Put(b != null && b.SplitFloor != SplitFloor, "splitFloor", SplitFloor ? "true" : "false");
+            Put(b != null && b.NoFloorType != NoFloorType, "noFloorType", NoFloorType.ToString(CultureInfo.InvariantCulture));
+            Put(b != null && b.OverallPerFloor != OverallPerFloor, "overallPerFloor", OverallPerFloor ? "true" : "false");
             Put(b != null && !b.FloorColor.Equals(FloorColor), "floorColor", C(FloorColor));
             Put(b != null && !b.WallColor.Equals(WallColor), "wallColor", C(WallColor));
             Put(b != null && b.MachineModel != MachineModel, "machineModel", LayoutJson.Quote(MachineModel));

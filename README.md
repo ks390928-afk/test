@@ -117,24 +117,27 @@
   메인 화면의 트리 줄 또는 3D 화면 물체의 오른쪽 클릭 "모델 지정…" 으로 이 창의 해당 줄로 바로 갈 수 있습니다.
 - **모델 목록**: 모델 칸에서 고를 모델을 한 줄에 1개 "이름, X, Y, 높이" (모델 원래 크기 m) 로 적습니다. BOX 는 Q = 물체 크기 / 원래 크기 (X, Y, 높이), MACHINE 은 Qx·Qy 만 (Qz = 1). 목록에 없는 이름은 종류의 기본 모델 크기를 씁니다.
   기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 벽 (벽·자동 추정 벽·창·경계선) → WALL, 설비 관련 (설비·형상 추정 설비·랙·차량) → MACHINE, **그 밖 (벽이 아닌 물체) 은 BOX** 입니다. 도로·주차장·구역·수목·미분류 블록은 처음에 체크 해제되어 있습니다.
-- **출력 설정**: FLOOR 높이, WALL 높이·두께, FLOOR/WALL 색 (R,G,B 0~1), DOOR/MACHINE/BOX 모델명과 모델 원래 크기, WALL 겹침 정리 (합칠 간격).
+- **출력 설정**: FLOOR 높이, WALL 높이·두께, FLOOR/WALL 색 (R,G,B 0~1), DOOR/MACHINE/BOX 모델명과 모델 원래 크기, FLOOR 형식 (93 + 94 / 91) 과 바닥 없는 층의 Type (92 / 91), WALL 겹침 정리 (합칠 간격).
 - 설정은 `%AppData%\DxfViewer\LayoutExportSettings.json` 에 저장되어 다음에도 사용됩니다 (종류·체크는 규칙 파일 기본값과 다른 것만 저장). "기본값으로" 는 `DxfRules.json` 의 `layoutExport` 값으로 되돌립니다.
   모델 지정은 트리 경로 (`"EquipmentAuto > 형상: 닫힌 도형 > 1.0×1.0m"` 등) 로 저장되므로, 같은 레이어·블록·크기의 묶음이 있는 다른 도면에도 그대로 적용됩니다.
 - 파일 이름 기본값: `<도면명>_YYMMDDhhmmss_Layout.json`
 
-출력 형식 (Dxf2Json `frontend/src/layoutExport.ts` 와 동일):
+출력 형식 (Dxf2Json `frontend/src/layoutExport.ts` 기반. FLOOR 93 / 94 / 92 는 이 앱에서 추가):
 
 | 순서 | Type | 내용 |
 |---|---|---|
-| `e[0]` | 0 | 헤더. Name = 도면 파일명, Floor = FLOOR 수, Mx/My = 가장 큰 FLOOR 크기 |
-| FLOOR | 91 | `FLR_01`, `FLR_02` … (아래층부터 1, 2, …). Pz = (번호 - 1) × FLOOR 높이, Qx/Qy = 크기 (m), Group 4 |
+| `e[0]` | 0 | 헤더. Name = 도면 파일명, Floor = 층 수, Mx/My = 전체 범위 (93) 크기 (91 형식이면 가장 큰 FLOOR 크기) |
+| FLOOR 전체 | 93 | 모든 층의 바닥을 합친 범위. 바닥이 있는 층마다 1개 (`FLR_01`, `FLR_02` …, 아래층부터 1, 2, …), 모든 층이 같은 크기·같은 중심 (P = 0, 0). Pz = (번호 - 1) × FLOOR 높이, Qx/Qy = 크기 (m), Group 4 |
+| 바닥 없는 층 | 92 (설정으로 91) | 바닥이 하나도 없는 층은 93 대신 이것 1개 (크기 = 전체 범위). 그 층에는 94 가 없음 |
+| FLOOR 부분 | 94 | 실제로 바닥이 있는 부분. 바닥 물체마다 외접 사각형 1개. P = 전체 범위 중심에서의 위치, Qx/Qy = 크기 |
+| (예전 형식) | 91 | "FLOOR 를 93 + 94 로 출력" 을 끄면 층마다 91 1개 (그 층 바닥의 외접 사각형) |
 | WALL | 43 | P/Q = 첫 두 점, 3번째 이후 점은 `Points` ("x,y,0,0" 반복) 와 `Oz` (점 수). Mx = 두께, My = 높이, Group 2 |
 | MACHINE | 22 | Name = `M/01/5AM_0`. 외접 사각형 중심 / 크기, Qx/Qy = 크기 / 2.8 (모델 크기), Rz = 180 |
 | BOX | 22 | Name = `W/01/Box____00_0`. 방향 있는 상자: P = 중심, Pz = 띄움 높이, M = 크기·높이 (m), Q = M / 모델 크기 (X 1, Y 1, 높이 0.36), Rz = 회전 (도), Cr/Cg/Cb = 3D 화면의 표시 색 |
 | CONVEYOR | 82 / 12 | 영역 → 중심선 경로. 층마다 첫 Type 12 앞에 Type 82 |
 | DOOR | 22 | Name = DOOR 모델 (`A/03/ACC600000`), 위치 = 문 중심, Group 3 |
 
-- 좌표는 m, 각 FLOOR 중심을 (0,0) 으로 한 상대 좌표. 숫자는 소수 3자리. "JSON 의 요소 1개를 1행으로 출력" (기본 ON) 이면 `e` 배열의 요소를 1행씩 씁니다.
+- 좌표는 m. 93 + 94 형식이면 모든 층·요소가 전체 범위 (93) 중심을 (0,0) 으로 한 공통 좌표라 1F·2F 의 위치 관계가 그대로 나옵니다 (층 맞춤은 층·안 확인 화면: 벽 범위의 왼쪽 아래 + 위치 보정). 91 형식이면 각 FLOOR 중심 기준. 숫자는 소수 3자리. "JSON 의 요소 1개를 1행으로 출력" (기본 ON) 이면 `e` 배열의 요소를 1행씩 씁니다.
 - 벽·울타리·띠 같은 얇은 요소는 중심선으로, 끝점이 0.25 m 이내로 이어지면 하나의 다중점 WALL 로 합칩니다.
   WALL 로 지정한 면적이 있는 요소 (설비 등) 는 닫힌 외곽선 WALL (첫 변의 중점에서 시작해 한 바퀴) 로 출력합니다.
 - **WALL 겹침 정리** (기본 ON): 층마다 벽·울타리·띠·창의 선을 모아 출력 전에 정리합니다.
@@ -142,7 +145,7 @@
   2. 벽 끝의 마감선 (벽 두께만큼의 짧은 직교선) 을 지웁니다.
   3. L / T 접합부의 끝점을 상대 벽 중심선에 맞춥니다 (연장 / 잘라냄). 같은 두 끝점을 잇는 중복 선은 하나만 남깁니다.
   샘플 도면에서 같은 선 위에 겹친 WALL 길이는 72~76% → 0~0.3%, WALL 요소 수는 약 1/2~1/7 이 됩니다.
-- FLOOR 사각형은 인식된 바닥판 (벽·기둥 범위) 입니다. FLOOR 가 없으면 내보낼 수 없습니다.
+- FLOOR 사각형은 인식된 바닥판 (벽·기둥 범위) 입니다. 91 형식에서는 FLOOR 가 없으면 내보낼 수 없습니다 (93 + 94 형식은 바닥 없는 층이 92 / 91 로 나감).
 - **종류 추가** (PILLAR, 크레인, 문자 등): `Core/Export/LayoutExportSettings.cs` 의 `LayoutType` 에 값을 추가하고 `LayoutExporter.Build` 에 출력 처리를 추가합니다. 카테고리와의 대응은 `DxfRules.json` 의 `layoutExport.types` 또는 대화상자에서 지정합니다.
 
 ```jsonc
@@ -152,6 +155,8 @@
   "machineModel": "M/01/5AM_0", "machineModelSize": 2.8, "doorModel": "A/03/ACC600000",
   "boxModel": "W/01/Box____00_0", "boxModelSize": [ 1, 1, 0.36 ],   // X, Y(평면), Z(높이)
   "useDisplayColor": true,                     // FLOOR/WALL 색 = 3D 표시 색
+  "splitFloor": true,                          // FLOOR = 93 (전체 범위) + 94 (바닥 부분). false 면 층마다 91
+  "noFloorType": 92,                           // 바닥이 하나도 없는 층의 Type (92 또는 91)
   "defaultType": "BOX",                        // 지정 없는 카테고리
   "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
              "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "WALL",

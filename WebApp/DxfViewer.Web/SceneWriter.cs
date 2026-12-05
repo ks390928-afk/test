@@ -198,6 +198,9 @@ namespace DxfViewer.Web
             w.WriteBoolean("oneLineElements", s.OneLineElements);
             w.WriteBoolean("optimizeWalls", s.OptimizeWalls);
             w.WriteNumber("wallMergeDistance", s.WallMergeDistance);
+            w.WriteBoolean("splitFloor", s.SplitFloor);
+            w.WriteNumber("noFloorType", s.NoFloorType);
+            w.WriteBoolean("overallPerFloor", s.OverallPerFloor);
             w.WriteString("defaultType", LayoutTypes.ToName(s.DefaultType));
             w.WriteStartObject("types");
             foreach (var c in rules.Categories) w.WriteString(c.Id, LayoutTypes.ToName(s.TypeOf(c)));

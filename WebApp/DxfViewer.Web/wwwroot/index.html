@@ -77,7 +77,7 @@
   <div class="dlg-title" id="exportTitle">Layout JSON 내보내기<button class="close" id="exportClose" title="닫기">×</button></div>
   <div class="dlg-body">
     <p class="note">출력할 요소를 체크하고 종류·모델을 고르세요. 요소 트리와 체크는 메인 화면과 같습니다 (▶ 를 펼치면 출처·크기별 묶음).
-      모델은 비워 두면 위 줄의 지정 → 종류의 기본 모델을 씁니다. 형식은 Dxf2Json 의 Layout.json 과 같습니다 (좌표 m, 각 FLOOR 중심 기준). FLOOR 가 1개 이상 필요합니다.</p>
+      모델은 비워 두면 위 줄의 지정 → 종류의 기본 모델을 씁니다. 형식은 Dxf2Json 의 Layout.json 과 같습니다 (좌표 m). FLOOR 는 93 (전체 범위) + 94 (바닥 부분) 이고 좌표는 93 의 중심 기준입니다 (예전 형식 91 도 선택 가능). FLOOR 가 1개 이상 필요합니다.</p>
     <fieldset><legend>층</legend><div id="exFloors" class="wrap"></div></fieldset>
     <fieldset class="grow">
       <legend>요소</legend>
@@ -93,7 +93,7 @@
     <fieldset>
       <legend>출력 설정</legend>
       <div class="grid">
-        <label title="Type 91 Pz = (FLOOR 번호 - 1) × 높이">FLOOR 높이 (m)</label><input id="exFloorHeight">
+        <label title="FLOOR (93 / 94 / 92 / 91) 의 Pz = (층 번호 - 1) × 높이">FLOOR 높이 (m)</label><input id="exFloorHeight">
         <label title="0~1">FLOOR 색 (R,G,B)</label><span class="color"><input id="exFloorColor"><i id="exFloorSwatch"></i></span>
         <label title="Type 43 My">WALL 높이 (m)</label><input id="exWallHeight">
         <label title="0~1">WALL 색 (R,G,B)</label><span class="color"><input id="exWallColor"><i id="exWallSwatch"></i></span>
@@ -105,6 +105,10 @@
         <label title="모델 원래 크기 (m). Qx/Qy = 물체 크기 / 모델 크기">MACHINE 모델 크기</label><input id="exMachineSize">
       </div>
       <label class="check"><input type="checkbox" id="exDisplayColor"> FLOOR / WALL 색에 3D 화면의 표시 색 사용 (해제하면 위의 FLOOR 색 / WALL 색)</label>
+      <div class="row">
+        <label class="check" title="93 = 모든 층의 바닥을 합친 범위. 모든 요소의 좌표는 그 중심 기준 (층끼리 위치가 맞음). 해제하면 예전 형식 (각 층 중심 기준)"><input type="checkbox" id="exSplitFloor"> FLOOR 를 93 (전체 범위) + 94 (바닥 부분) 으로 출력 (해제하면 층마다 91)</label>
+        <span title="바닥 (FLOOR 종류 요소) 이 하나도 없는 층의 Type">바닥 없는 층 <select id="exNoFloorType"><option>92</option><option>91</option></select></span>
+      </div>
       <label class="check"><input type="checkbox" id="exOneLine"> JSON 의 요소 1개를 1행으로 출력</label>
       <div class="row">
         <label class="check"><input type="checkbox" id="exOptimizeWalls"> WALL 겹침 정리 (벽 양쪽 선·외곽선·중복 선 → 중심선 1개, 모서리 맞춤)</label>
