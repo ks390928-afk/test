@@ -33,7 +33,7 @@ namespace DxfViewer.Wpf
         }
     }
 
-    /// <summary>정보·라이선스 창: 프로그램 이름·버전과 제3자 소프트웨어 고지 (THIRD-PARTY-NOTICES.txt)</summary>
+    /// <summary>정보·라이선스 창: 프로그램 이름·버전, 사용 조건 (LICENSE.txt), 제3자 소프트웨어 고지 (THIRD-PARTY-NOTICES.txt)</summary>
     public sealed class AboutWindow : Window
     {
         public const string ProductName = "Layout Converter";
@@ -51,15 +51,13 @@ namespace DxfViewer.Wpf
             head.Children.Add(new TextBlock { Text = $"버전 {ver}", Foreground = Brushes.DimGray });
             head.Children.Add(new TextBlock
             {
-                Text = "공장·건물 레이아웃 도면을 읽어 요소를 인식하고 Layout JSON 으로 변환합니다 (DXF·DWG 읽기 지원).",
+                Text = "공장·건물 레이아웃 도면을 읽어 요소를 인식하고 Layout JSON 으로 변환합니다 (DXF·DWG 읽기 지원).\n"
+                     + "무료 배포 프로그램 (프리웨어) 입니다. 사용 조건은 아래를 보십시오.",
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0),
             });
 
-            // 고지 파일은 exe 옆에 함께 배포됨
-            string path = Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-NOTICES.txt");
-            string text;
-            try { text = File.ReadAllText(path); }
-            catch { text = "THIRD-PARTY-NOTICES.txt 를 찾을 수 없습니다 (프로그램 폴더에 함께 배포해야 합니다)."; }
+            // 사용 조건 → 제3자 고지 순서로 한 칸에 표시 (두 파일 모두 exe 옆에 함께 배포됨)
+            string text = ReadText("LICENSE.txt") + "\n\n" + ReadText("THIRD-PARTY-NOTICES.txt");
             var notices = new TextBox
             {
                 Text = text, IsReadOnly = true, FontFamily = new FontFamily("Consolas, Malgun Gothic"), FontSize = 12,
@@ -76,6 +74,13 @@ namespace DxfViewer.Wpf
             dock.Children.Add(close);
             dock.Children.Add(notices);
             Content = dock;
+        }
+
+        /// <summary>exe 옆의 텍스트 파일을 읽음. 없으면 안내 문구</summary>
+        static string ReadText(string name)
+        {
+            try { return File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name)); }
+            catch { return name + " 를 찾을 수 없습니다 (프로그램 폴더에 함께 배포해야 합니다)."; }
         }
     }
 }

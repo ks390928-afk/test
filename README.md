@@ -5,6 +5,7 @@
 
 - 실행 파일: WPF 판 `LayoutConverter.exe`, Web 판 `LayoutConverter.Web(.exe)` (서비스 이름 `LayoutConverterWeb` / `layoutconverter-web`).
   저장소 안의 폴더·네임스페이스 이름 (`DxfViewer.*`) 은 예전 이름 그대로입니다.
+- 무료 배포 프로그램 (프리웨어, 소스 비공개). 사용 조건: [`LICENSE.txt`](LICENSE.txt)
 - 제3자 소프트웨어 고지와 DWG·DXF 상표 안내: [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt) (아래 "라이선스·상표" 참조)
 
 - **WPF 판 (메인)**: `WinApp/` — C# / .NET 8 / WPF + [HelixToolkit](https://github.com/helix-toolkit/helix-toolkit) (MIT). Unity 불필요.
@@ -22,6 +23,7 @@
 | `WinApp/DxfViewer.sln` | WPF 판 솔루션 (Visual Studio 2022 로 열기) |
 | `WinApp/DxfViewer.Wpf/ExportPanel.xaml` | 왼쪽 패널 "출력" 탭의 출력 설정·내보내기 (트리의 종류·모델 칸 포함) |
 | `WinApp/DxfViewer.Wpf/CheckPresets.cs` | 체크 상태 저장·불러오기 |
+| `LICENSE.txt` | 이 프로그램의 사용 조건 (무료 배포 · 프리웨어. 빌드·배포 폴더에 함께 복사됨) |
 | `THIRD-PARTY-NOTICES.txt` | 제3자 소프트웨어 고지 (빌드·배포 폴더에 함께 복사됨) |
 | `UnityApp/` | Unity 2022.3 프로젝트 |
 | `UnityApp/Assets/DxfScene/Core/` | 읽기·영역 (층/안) 검출·요소 인식 (Unity 비의존 C#) |
@@ -59,7 +61,7 @@
 7. **체크 상태 저장**: 층 아래의 "체크 상태" 에서 "저장…" 으로 이름을 붙여 저장하고, 목록에서 고르면 그대로 적용 (Ctrl+Z 로 되돌리기 가능).
    층·요소·묶음의 표시와 출력 제외가 저장됩니다. 묶음은 트리 경로로 저장되므로 비슷한 도면에도 쓸 수 있고, 하나씩 숨긴 물체는 같은 도면에만 적용됩니다. 저장 위치 `%AppData%\LayoutConverter\CheckPresets.json`.
 8. 인식 규칙은 exe 와 같은 폴더의 `DxfRules.json`. 수정 후 "규칙 다시 읽고 재분석" 으로 반영.
-9. "정보·라이선스": 버전과 제3자 소프트웨어 고지.
+9. "정보·라이선스": 버전, 사용 조건 (`LICENSE.txt`, 무료 배포 · 프리웨어) 과 제3자 소프트웨어 고지.
 
 ## 사용법 (Web 판)
 
@@ -71,7 +73,7 @@
 4. 3D 보기·요소 트리·Ctrl+클릭 메뉴 (대상은 하늘색 표시)·Shift+드래그 범위 선택·Ctrl+Z 되돌리기: WPF 판 4. 와 같음. 더블클릭: 클릭한 곳을 주시점으로.
 5. 표시 | 출력 탭·출력에서 제외·체크 상태 저장: WPF 판 5.~7. 과 같음. "Layout JSON 내보내기…" 를 누르면 브라우저의 다운로드로 저장됩니다.
    출력 설정·출력 제외·체크 상태는 브라우저 (localStorage) 에 저장되어 다음 번에 그대로 쓰입니다. "기본값으로" 는 `DxfRules.json` 의 기본값.
-   "정보·라이선스" 는 제3자 소프트웨어 고지 (`THIRD-PARTY-NOTICES.txt`) 를 새 탭에 엽니다.
+   "정보·라이선스" 는 사용 조건 (`LICENSE.txt`) 과 제3자 소프트웨어 고지 (`THIRD-PARTY-NOTICES.txt`) 를 새 탭 (`about.html`) 에 엽니다.
 6. 인식 규칙은 서버 실행 폴더 (`bin/…/DxfRules.json`) 의 파일. 수정 후 "규칙 다시 읽고 재분석" 으로 반영.
 
 - 서버는 최근 도면 4개만 메모리에 둡니다 (임시 파일은 `%TEMP%/LayoutConverterWeb`). 서버를 다시 시작하면 파일을 다시 열어야 합니다.
@@ -307,6 +309,10 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 
 ## 라이선스·상표
 
+- 이 프로그램 (Layout Converter) 은 **무료 배포 프로그램 (프리웨어)** 이며 소스 코드는 공개하지 않습니다. 사용 조건은 `LICENSE.txt`:
+  무료 사용 (업무용 포함)·고치지 않은 배포본의 무료 재배포는 가능, 판매·대여·유료 서비스 제공·개조·역컴파일은 금지, 무보증·책임 제한.
+  `DxfRules.json` 등 사용자가 고쳐 쓰도록 만든 설정 파일은 고쳐도 됨. 배포할 때는 `LICENSE.txt` 와 `THIRD-PARTY-NOTICES.txt` 를 함께 넣습니다 (빌드·배포 폴더에 자동 복사).
+  배포 패키지에는 실행 파일만 넣고 소스 (이 저장소) 는 넣지 않습니다.
 - 사용하는 라이브러리는 모두 MIT 라이선스입니다: ACadSharp 3.8.30 (DXF·DWG 읽기), HelixToolkit.Wpf 2.27.3 (WPF 3D), three.js r170 (Web 3D), .NET 런타임·ASP.NET Core.
   저작권 표시와 라이선스 전문은 `THIRD-PARTY-NOTICES.txt` 에 있고, 빌드·배포 폴더에 자동으로 복사되며 앱의 "정보·라이선스" 에서 볼 수 있습니다. 배포할 때 이 파일을 빼지 마세요.
   라이브러리를 추가·갱신하면 이 파일도 고칩니다.
