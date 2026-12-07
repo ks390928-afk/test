@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DXF / DWG 3D 뷰어</title>
+  <title>Layout Converter</title>
   <link rel="stylesheet" href="app.css">
   <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
 </head>
@@ -12,7 +12,8 @@
   <!-- 왼쪽 패널 -->
   <aside id="side">
     <div class="head">
-      <h1>DXF / DWG → 3D</h1>
+      <h1>Layout Converter</h1>
+      <div class="sub">도면 → Layout JSON (DXF·DWG 읽기 지원)</div>
       <label class="btn big">파일 열기…<input type="file" id="fileInput" accept=".dxf,.dwg" hidden></label>
       <div id="fileText" class="file"></div>
       <div id="statusText" class="status"></div>
@@ -36,27 +37,80 @@
       </div>
     </section>
 
-    <!-- 3D 보기 -->
+    <!-- 3D 보기: [표시 | 출력] 탭. 요소 트리는 하나를 같이 씀 (출력 탭에서는 종류·모델 칸이 더 보임) -->
     <section id="viewPanel" class="panel" hidden>
+      <div class="tabs">
+        <button id="tabView" class="tab on">표시</button>
+        <button id="tabOutput" class="tab">출력 (Layout JSON)</button>
+      </div>
       <div class="scroll">
         <h3>층</h3>
         <div id="floorToggles"></div>
+        <div class="row preset">
+          <b>체크 상태</b>
+          <select id="presetSelect" title="저장한 체크 상태를 고르면 바로 적용 (Ctrl+Z 로 되돌리기). 묶음은 경로로 저장하므로 비슷한 도면에도 적용됨"></select>
+          <button id="presetSave" class="btn small" title="지금의 표시 (층·요소·묶음·숨긴 물체) 와 출력 제외를 이름을 붙여 저장">저장…</button>
+          <button id="presetDelete" class="btn small" title="고른 체크 상태를 목록에서 지움">삭제</button>
+        </div>
         <h3>요소</h3>
-        <p class="note small">▶ 를 펼치면 출처 (레이어·블록·형상·문자) 와 크기별로 묶어 보이기·숨기기. 이름 클릭: 3D 에서 하늘색 표시 (다시 클릭·Esc: 해제) / 오른쪽 클릭: 이것만 표시·모델 지정</p>
+        <p id="treeHelp" class="note small"></p>
         <div id="hiddenBar" class="hiddenbar" hidden>
           <span id="hiddenText"></span>
           <button id="undoButton" class="btn small">되돌리기</button>
           <button id="showAllButton" class="btn small">모두 표시</button>
         </div>
+        <div id="columnHeader" class="ex-head" hidden><span class="c1">요소 (보이는 수/전체)</span><span class="c2">종류</span><span class="c3">모델</span></div>
         <div id="categoryTree" class="tree"></div>
+        <datalist id="modelNames"></datalist>
       </div>
-      <div class="foot">
+
+      <!-- 표시 탭 아래쪽 -->
+      <div id="viewFooter" class="foot">
         <p class="note small">왼쪽 드래그: 회전 / 왼쪽+오른쪽 드래그 (또는 가운데 드래그): 이동 / 휠: 확대·축소 / 더블클릭: 주시점<br>
           Ctrl+클릭: 숨기기 메뉴 (대상은 하늘색으로 표시) / Shift+드래그: 범위 선택 (완전히 들어간 물체) / Ctrl+Z: 되돌리기</p>
-        <button id="exportButton" class="btn big bold">Layout JSON 내보내기…</button>
         <button id="reselectButton" class="btn">층·안 다시 선택</button>
         <button id="reloadButton" class="btn">규칙 다시 읽고 재분석</button>
         <button id="zoomAllButton" class="btn">전체 보기</button>
+        <a class="btn" href="THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">정보·라이선스</a>
+      </div>
+
+      <!-- 출력 탭 아래쪽: 출력 설정 + 내보내기 -->
+      <div id="outputFooter" class="foot" hidden>
+        <details id="exSettings">
+          <summary>출력 설정</summary>
+          <div class="settings">
+            <div class="grid">
+              <label title="FLOOR (93 / 94 / 92 / 91) 의 Pz = (층 번호 - 1) × 높이">FLOOR 높이 (m)</label><input id="exFloorHeight">
+              <label title="0~1">FLOOR 색 (R,G,B)</label><span class="color"><input id="exFloorColor"><i id="exFloorSwatch"></i></span>
+              <label title="Type 43 My">WALL 높이 (m)</label><input id="exWallHeight">
+              <label title="0~1">WALL 색 (R,G,B)</label><span class="color"><input id="exWallColor"><i id="exWallSwatch"></i></span>
+              <label title="Type 43 Mx">WALL 두께 (m)</label><input id="exWallThickness">
+              <label title="DOOR (Type 22) 의 Name">DOOR 모델</label><input id="exDoorModel">
+              <label title="BOX (Type 22) 의 Name">BOX 모델</label><input id="exBoxModel">
+              <label title="MACHINE (Type 22) 의 Name">MACHINE 모델</label><input id="exMachineModel">
+              <label title="모델 원래 크기 X, Y(평면), Z(높이) (m). Q = 물체 크기 / 모델 크기">BOX 모델 크기 (X,Y,높이)</label><input id="exBoxSize">
+              <label title="모델 원래 크기 (m). Qx/Qy = 물체 크기 / 모델 크기">MACHINE 모델 크기</label><input id="exMachineSize">
+            </div>
+            <label class="check"><input type="checkbox" id="exDisplayColor"> FLOOR / WALL 색에 3D 화면의 표시 색 사용 (해제하면 위의 FLOOR 색 / WALL 색)</label>
+            <div class="row">
+              <label class="check" title="93 = 모든 층의 바닥을 합친 범위. 모든 요소의 좌표는 그 중심 기준 (층끼리 위치가 맞음). 해제하면 예전 형식 (각 층 중심 기준)"><input type="checkbox" id="exSplitFloor"> FLOOR 를 93 (전체 범위) + 94 (바닥 부분) 으로 출력 (해제하면 층마다 91)</label>
+              <span title="바닥 (FLOOR 종류 요소) 이 하나도 없는 층의 Type">바닥 없는 층 <select id="exNoFloorType"><option>92</option><option>91</option></select></span>
+            </div>
+            <label class="check"><input type="checkbox" id="exOneLine"> JSON 의 요소 1개를 1행으로 출력</label>
+            <div class="row">
+              <label class="check"><input type="checkbox" id="exOptimizeWalls"> WALL 겹침 정리 (벽 양쪽 선·외곽선·중복 선 → 중심선 1개, 모서리 맞춤)</label>
+              <span title="이 거리 (m) 이내의 나란한 벽 선은 같은 벽으로 보고 중심선 1개로 합침">합칠 간격 (m) <input id="exMergeDist" class="short"></span>
+            </div>
+            <label class="block" title="요소 트리의 모델 칸에서 고를 모델. 한 줄에 1개: 이름, X, Y, 높이 (모델 원래 크기 m)">모델 목록 (한 줄에 1개: 이름, X, Y, 높이)
+              <textarea id="exModelList" rows="3" placeholder="예: M/02/RACK_0, 2, 1, 2.5"></textarea></label>
+          </div>
+        </details>
+        <div id="exSummary" class="status"></div>
+        <div id="exMessage" class="error"></div>
+        <div class="row">
+          <button class="btn" id="exReset" title="출력 설정·종류·모델 지정·출력 제외를 규칙 파일의 기본값으로">기본값으로</button>
+          <button class="btn big bold" id="exExport">Layout JSON 내보내기…</button>
+        </div>
       </div>
     </section>
   </aside>
@@ -67,63 +121,9 @@
     <div id="labels"></div>
     <div id="selectBox" hidden></div>
     <div id="overview" hidden><canvas id="overviewCanvas"></canvas></div>
-    <div id="hint">DXF / DWG 파일을 열거나 여기로 끌어다 놓으세요</div>
+    <div id="hint">도면 파일 (DXF·DWG) 을 열거나 여기로 끌어다 놓으세요</div>
     <div id="busy" hidden><div class="spinner"></div><div id="busyText">처리 중…</div></div>
   </main>
-</div>
-
-<!-- Layout JSON 내보내기 (모달리스: 연 채로 3D 화면 조작 가능) -->
-<div id="exportDlg" class="dialog" hidden>
-  <div class="dlg-title" id="exportTitle">Layout JSON 내보내기<button class="close" id="exportClose" title="닫기">×</button></div>
-  <div class="dlg-body">
-    <p class="note">출력할 요소를 체크하고 종류·모델을 고르세요. 요소 트리와 체크는 메인 화면과 같습니다 (▶ 를 펼치면 출처·크기별 묶음).
-      모델은 비워 두면 위 줄의 지정 → 종류의 기본 모델을 씁니다. 형식은 Dxf2Json 의 Layout.json 과 같습니다 (좌표 m). FLOOR 는 93 (전체 범위) + 94 (바닥 부분) 이고 좌표는 93 의 중심 기준입니다 (예전 형식 91 도 선택 가능). FLOOR 가 1개 이상 필요합니다.</p>
-    <fieldset><legend>층</legend><div id="exFloors" class="wrap"></div></fieldset>
-    <fieldset class="grow">
-      <legend>요소</legend>
-      <div class="row">
-        <button class="btn small" id="exCheckAll">모두 선택</button>
-        <button class="btn small" id="exUncheckAll">모두 해제</button>
-        <span class="note small">벽은 WALL, 설비 관련은 MACHINE, 그 밖은 BOX</span>
-      </div>
-      <div class="ex-head"><span class="c1">요소 (보이는 수/전체)</span><span class="c2">종류</span><span class="c3">모델</span></div>
-      <div id="exTree" class="tree ex"></div>
-      <datalist id="modelNames"></datalist>
-    </fieldset>
-    <fieldset>
-      <legend>출력 설정</legend>
-      <div class="grid">
-        <label title="FLOOR (93 / 94 / 92 / 91) 의 Pz = (층 번호 - 1) × 높이">FLOOR 높이 (m)</label><input id="exFloorHeight">
-        <label title="0~1">FLOOR 색 (R,G,B)</label><span class="color"><input id="exFloorColor"><i id="exFloorSwatch"></i></span>
-        <label title="Type 43 My">WALL 높이 (m)</label><input id="exWallHeight">
-        <label title="0~1">WALL 색 (R,G,B)</label><span class="color"><input id="exWallColor"><i id="exWallSwatch"></i></span>
-        <label title="Type 43 Mx">WALL 두께 (m)</label><input id="exWallThickness">
-        <label title="DOOR (Type 22) 의 Name">DOOR 모델</label><input id="exDoorModel">
-        <label title="BOX (Type 22) 의 Name">BOX 모델</label><input id="exBoxModel">
-        <label title="MACHINE (Type 22) 의 Name">MACHINE 모델</label><input id="exMachineModel">
-        <label title="모델 원래 크기 X, Y(평면), Z(높이) (m). Q = 물체 크기 / 모델 크기">BOX 모델 크기 (X,Y,높이)</label><input id="exBoxSize">
-        <label title="모델 원래 크기 (m). Qx/Qy = 물체 크기 / 모델 크기">MACHINE 모델 크기</label><input id="exMachineSize">
-      </div>
-      <label class="check"><input type="checkbox" id="exDisplayColor"> FLOOR / WALL 색에 3D 화면의 표시 색 사용 (해제하면 위의 FLOOR 색 / WALL 색)</label>
-      <div class="row">
-        <label class="check" title="93 = 모든 층의 바닥을 합친 범위. 모든 요소의 좌표는 그 중심 기준 (층끼리 위치가 맞음). 해제하면 예전 형식 (각 층 중심 기준)"><input type="checkbox" id="exSplitFloor"> FLOOR 를 93 (전체 범위) + 94 (바닥 부분) 으로 출력 (해제하면 층마다 91)</label>
-        <span title="바닥 (FLOOR 종류 요소) 이 하나도 없는 층의 Type">바닥 없는 층 <select id="exNoFloorType"><option>92</option><option>91</option></select></span>
-      </div>
-      <label class="check"><input type="checkbox" id="exOneLine"> JSON 의 요소 1개를 1행으로 출력</label>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="exOptimizeWalls"> WALL 겹침 정리 (벽 양쪽 선·외곽선·중복 선 → 중심선 1개, 모서리 맞춤)</label>
-        <span title="이 거리 (m) 이내의 나란한 벽 선은 같은 벽으로 보고 중심선 1개로 합침">합칠 간격 (m) <input id="exMergeDist" class="short"></span>
-      </div>
-      <label class="block" title="요소 트리의 모델 칸에서 고를 모델. 한 줄에 1개: 이름, X, Y, 높이 (모델 원래 크기 m)">모델 목록 (한 줄에 1개: 이름, X, Y, 높이)
-        <textarea id="exModelList" rows="3" placeholder="예: M/02/RACK_0, 2, 1, 2.5"></textarea></label>
-    </fieldset>
-  </div>
-  <div class="dlg-foot">
-    <button class="btn" id="exReset">기본값으로</button>
-    <span id="exMessage" class="error"></span>
-    <button class="btn bold" id="exExport">내보내기…</button>
-    <button class="btn" id="exCancel">닫기</button>
-  </div>
 </div>
 
 <div id="ctxMenu" class="menu" hidden></div>

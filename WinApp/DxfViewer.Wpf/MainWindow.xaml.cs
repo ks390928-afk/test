@@ -22,7 +22,7 @@ namespace DxfViewer.Wpf
     /// <summary>
     /// 메인 화면: 파일 열기 → 층/안 확인 → 3D 생성 → 보기
     /// </summary>
-    public partial class MainWindow : Window, IVisibilityHost
+    public partial class MainWindow : Window, IExportHost
     {
         string _path;
         RuleSet _rules;
@@ -44,26 +44,27 @@ namespace DxfViewer.Wpf
         readonly HashSet<int> _hiddenFloors = new HashSet<int>();
         readonly HashSet<string> _hiddenCats = new HashSet<string>();
         readonly Dictionary<int, CheckBox> _floorToggle = new Dictionary<int, CheckBox>();     // 왼쪽 패널 층 체크
-        readonly List<TreeNode> _treeNodes = new List<TreeNode>();                            // 왼쪽 패널 요소 트리
+        readonly List<ElementNode> _treeNodes = new List<ElementNode>();                      // 왼쪽 패널 요소 트리 (표시·출력 탭 공용)
 
         // 하나씩 숨긴 물체 (트리 묶음 / 3D 화면 선택). 되돌리기용으로 이전 상태를 쌓아 둠
         readonly HashSet<SceneObject> _hiddenObjs = new HashSet<SceneObject>();
         readonly List<(HashSet<SceneObject> objs, HashSet<string> cats)> _undo = new List<(HashSet<SceneObject>, HashSet<string>)>();
         const int MaxUndo = 30;
-        LayoutExportDialog _exportDlg; // 열려 있는 내보내기 창 (체크 연동)
+        List<CheckPreset> _presets = new List<CheckPreset>(); // 저장한 체크 상태
+        bool _presetFilling;                                  // 목록을 다시 채우는 중 (고름 이벤트 무시)
 
-        // 강조 (내보내기 창에서 종류 콤보를 연 카테고리를 노란색으로 점멸)
+        // 강조 (출력 탭에서 종류 콤보를 연 카테고리를 노란색으로 점멸)
         string _hlCat;
         bool _hlOn;
         DispatcherTimer _hlTimer;
         readonly List<(ModelVisual3D v, Model3D orig, Model3D hl)> _hlVisuals = new List<(ModelVisual3D, Model3D, Model3D)>();
-        Model3D _hlObjModel;          // 묶음 강조 (내보내기 창에서 콤보를 연 묶음): 조금 크게 만든 노란 모델
+        Model3D _hlObjModel;          // 묶음 강조 (출력 탭에서 콤보를 연 묶음): 조금 크게 만든 노란 모델
         ModelVisual3D _hlObjVisual;
         static readonly Material HighlightMaterial = MakeHighlightMaterial();
         static readonly Material SelectionMaterial = MakeSelectionMaterial();
         Model3D _selModel;            // 선택 표시: 조금 크게 만든 하늘색 반투명 모델
         List<SceneObject> _menuSel;   // 메뉴 (Ctrl+클릭·범위 선택) 가 열려 있는 동안의 대상 (null = 메뉴 없음)
-        TreeNode _treeSel;            // 트리에서 고른 줄 (null = 없음). 그 물체 중 보이는 것을 하늘색으로 표시
+        ElementNode _treeSel;         // 트리에서 고른 줄 (null = 없음). 그 물체 중 보이는 것을 하늘색으로 표시
 
         // 개요도 좌표 변환용
         Bounds2 _ovBounds;
@@ -84,10 +85,12 @@ namespace DxfViewer.Wpf
             CategoryTree.Resources[SystemColors.InactiveSelectionHighlightBrushKey] = selBrush;
             CategoryTree.Resources[SystemColors.HighlightTextBrushKey] = Brushes.Black;
             CategoryTree.Resources[SystemColors.InactiveSelectionHighlightTextBrushKey] = Brushes.Black;
-            CategoryTree.SelectedItemChanged += (s, e) => { _treeSel = (CategoryTree.SelectedItem as TreeViewItem)?.Tag as TreeNode; UpdateSelection(); };
+            CategoryTree.SelectedItemChanged += (s, e) => { _treeSel = (CategoryTree.SelectedItem as TreeViewItem)?.Tag as ElementNode; UpdateSelection(); };
+            UpdateTabUi();
+            LoadPresets();
             Loaded += (s, e) =>
             {
-                // 명령줄 인수로 파일 지정 가능: DxfViewer.exe "C:\a.dxf"
+                // 명령줄 인수로 파일 지정 가능: LayoutConverter.exe "C:\a.dxf"
                 var arg = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(IsCadFile);
                 if (arg != null && File.Exists(arg)) StartLoad(arg);
             };
@@ -152,7 +155,7 @@ namespace DxfViewer.Wpf
             else ShowMode("setup");
         }
 
-        void SetStatus(string s) => Dispatcher.BeginInvoke(new Action(() => StatusText.Text = s));
+        public void SetStatus(string s) => Dispatcher.BeginInvoke(new Action(() => StatusText.Text = s));
 
         void ShowMode(string mode)
         {
@@ -162,7 +165,7 @@ namespace DxfViewer.Wpf
             OverviewHost.Visibility = mode == "setup" ? Visibility.Visible : Visibility.Collapsed;
             HintText.Visibility = mode == "start" ? Visibility.Visible : Visibility.Collapsed;
             if (mode == "busy") { HintText.Text = "처리 중…"; HintText.Visibility = Visibility.Visible; }
-            else HintText.Text = "DXF / DWG 파일을 열거나 여기로 끌어다 놓으세요";
+            else HintText.Text = "도면 파일 (DXF·DWG) 을 열거나 여기로 끌어다 놓으세요";
         }
 
         // ------------------------------------------------------------
@@ -363,7 +366,6 @@ namespace DxfViewer.Wpf
 
         void ClearScene()
         {
-            _exportDlg?.Close(); // 장면이 바뀌면 내보내기 창도 닫음
             _hlCat = null; _hlObjModel = null; _hlTimer?.Stop(); _hlVisuals.Clear();
             _selModel = null; _menuSel = null; _treeSel = null;
             SceneRoot.Children.Clear();
@@ -384,7 +386,9 @@ namespace DxfViewer.Wpf
             foreach (var kv in WpfSceneBuilder.BuildLabels(_model)) _labels[kv.Key] = kv.Value;
             foreach (var c in _rules.Categories) if (!c.Visible) _hiddenCats.Add(c.Id);
             ApplyVisibility();
+            ExportPane.Load(this); // 출력 설정 (출력 제외 표시에 필요하므로 트리보다 먼저)
             BuildViewToggles();
+            if (OutputTab.IsChecked == true) ExportPane.ShowColumns(true);
             ZoomAll();
         }
 
@@ -421,7 +425,7 @@ namespace DxfViewer.Wpf
         }
 
         /// <summary>카테고리 강조 시작 (null 이면 종료). 0.4초 간격으로 노란색 ↔ 원래 색 점멸</summary>
-        void HighlightCategory(string id)
+        public void HighlightCategory(string id)
         {
             if (_hlCat == id) return;
             _hlCat = id;
@@ -492,8 +496,8 @@ namespace DxfViewer.Wpf
             {
                 var cb = new CheckBox { Content = $"{FloorName(f.Floor)}  (영역 #{f.Region.Index})", IsChecked = true, Margin = new Thickness(0, 1, 0, 1) };
                 int fl = f.Floor;
-                cb.Checked += (s, e) => { _hiddenFloors.Remove(fl); ApplyVisibility(); _exportDlg?.SyncFloor(fl, true); };
-                cb.Unchecked += (s, e) => { _hiddenFloors.Add(fl); ApplyVisibility(); _exportDlg?.SyncFloor(fl, false); };
+                cb.Checked += (s, e) => { _hiddenFloors.Remove(fl); ApplyVisibility(); ExportPane.UpdateSummary(); };
+                cb.Unchecked += (s, e) => { _hiddenFloors.Add(fl); ApplyVisibility(); ExportPane.UpdateSummary(); };
                 FloorToggles.Children.Add(cb);
                 _floorToggle[fl] = cb;
             }
@@ -514,55 +518,63 @@ namespace DxfViewer.Wpf
 
         void ZoomAll_Click(object sender, RoutedEventArgs e) => ZoomAll();
 
-        // Layout JSON 내보내기 (Dxf2Json 형식)
-        void Export_Click(object sender, RoutedEventArgs e) => OpenExport(null);
+        // ------------------------------------------------------------
+        // 탭: 표시 / 출력 (Layout JSON). 트리는 같이 쓰고, 출력 탭에서는 종류·모델 칸과 출력 설정이 보임
+        // ------------------------------------------------------------
+        bool IsOutputTab => OutputTab?.IsChecked == true;
 
-        /// <summary>내보내기 창 열기. focusPath 를 주면 요소 트리의 그 줄 (모델 칸) 로 이동</summary>
-        void OpenExport(string focusPath)
+        void Tab_Changed(object sender, RoutedEventArgs e) => UpdateTabUi();
+
+        void UpdateTabUi()
         {
-            if (_model == null) return;
-            if (_exportDlg != null) { _exportDlg.Activate(); _exportDlg.FocusNode(focusPath); return; }
-            // 모달리스 창: 연 채로 3D 화면을 돌려 보며 체크 가능. 체크는 왼쪽 패널과 양방향 연동
-            _exportDlg = new LayoutExportDialog(_model, _rules, _path, _hiddenFloors, _hiddenCats, SetFloorVisible, SetCategoryVisible, HighlightCategory, _hiddenObjs, this) { Owner = this };
-            _exportDlg.Exported += msg => SetStatus(msg);
-            _exportDlg.Closed += (s, a) => { _exportDlg = null; HighlightCategory(null); HighlightObjects(null); };
-            _exportDlg.Show();
-            _exportDlg.FocusNode(focusPath);
+            if (ExportPane == null || ViewFooter == null || TreeHelp == null) return; // 화면 준비 전
+            bool output = IsOutputTab;
+            LeftColumn.Width = new GridLength(output ? 720 : 400);
+            ViewFooter.Visibility = output ? Visibility.Collapsed : Visibility.Visible;
+            ExportPane.Visibility = output ? Visibility.Visible : Visibility.Collapsed;
+            ColumnHeader.Visibility = output ? Visibility.Visible : Visibility.Collapsed;
+            TreeHelp.Text = output
+                ? "보이는 요소 중 취소선이 없는 것을 출력합니다. 체크 = 보이기·숨기기 (출력에도 반영) / 오른쪽 클릭: 출력에서 제외·다시 포함 (표시는 그대로). 모델은 비워 두면 위 줄의 지정 → 종류의 기본 모델"
+                : "▶ 를 펼치면 출처 (레이어·블록·형상·문자) 와 크기별로 묶어 보이기·숨기기. 이름 클릭: 3D 에서 하늘색 표시 (다시 클릭·Esc: 해제) / 오른쪽 클릭: 이것만 표시·출력에서 제외. 취소선 = 출력에서 제외";
+            if (_model != null) ExportPane.ShowColumns(output);
+            if (output) ExportPane.UpdateSummary();
         }
 
-        /// <summary>층 표시 ON/OFF (내보내기 창에서 호출) → 왼쪽 패널 체크도 변경</summary>
-        void SetFloorVisible(int fl, bool on)
+        /// <summary>출력 탭으로 바꾸고 이 줄의 모델 칸으로 이동</summary>
+        void GoToModel(ElementNode node)
         {
-            if (_floorToggle.TryGetValue(fl, out var cb)) { cb.IsChecked = on; return; } // 체크 이벤트에서 표시 갱신
-            if (on) _hiddenFloors.Remove(fl); else _hiddenFloors.Add(fl);
-            ApplyVisibility();
+            OutputTab.IsChecked = true;
+            RevealNode(node);
+            Dispatcher.BeginInvoke(new Action(() => { if (node.ModelBox?.IsEnabled == true) node.ModelBox.Focus(); }), DispatcherPriority.Loaded);
         }
 
-        /// <summary>요소 표시 ON/OFF (내보내기 창에서 호출) → 왼쪽 패널 체크도 변경</summary>
-        void SetCategoryVisible(string id, bool on)
+        /// <summary>메뉴에 출력 관련 항목 (출력에서 제외·다시 포함, 모델 지정)</summary>
+        void AddOutputItems(ContextMenu menu, ElementNode node, string suffix)
         {
-            if (_hiddenCats.Contains(id) == !on) return;
-            if (on) _hiddenCats.Remove(id); else _hiddenCats.Add(id);
-            ApplyVisibility();
-            RefreshTree();
+            if (!node.Exportable) return;
+            if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+            if (ExportPane.IsExcludedHere(node)) menu.Items.Add(Item("출력에 다시 포함" + suffix, () => ExportPane.SetExcluded(node, false)));
+            else if (ExportPane.IsExcluded(node)) menu.Items.Add(new MenuItem { Header = new TextBlock { Text = "출력에서 제외됨 (위 줄에서 제외)" + suffix }, IsEnabled = false });
+            else menu.Items.Add(Item("출력에서 제외 (표시는 그대로)" + suffix, () => ExportPane.SetExcluded(node, true)));
+            menu.Items.Add(Item("모델 지정…" + suffix, () => GoToModel(node)));
         }
+
+        // 정보·라이선스
+        void About_Click(object sender, RoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
+
+        // ---- IExportHost (출력 탭이 쓰는 것) ----
+        public SceneModel Model => _model;
+        public RuleSet Rules => _rules;
+        public string DrawingPath => _path;
+        public IReadOnlyList<ElementNode> Nodes => _treeNodes;
+        public ICollection<int> HiddenFloors => _hiddenFloors;
+        public ICollection<string> HiddenCats => _hiddenCats;
+        public ICollection<SceneObject> HiddenObjs => _hiddenObjs;
+        public void ExclusionChanged() => RefreshTree();
 
         // ------------------------------------------------------------
         // 요소 트리 (카테고리 → 출처 → 크기) 와 물체 하나씩 숨기기
         // ------------------------------------------------------------
-
-        /// <summary>트리 한 줄 (카테고리 또는 그 안의 묶음)</summary>
-        sealed class TreeNode
-        {
-            public Category Cat;
-            public bool IsCategory;
-            public string Path;        // 카테고리Id > 출처 > 크기 (내보내기 창의 모델 지정 키와 같음)
-            public string Label;
-            public List<SceneObject> Objs;
-            public CheckBox Check;
-            public TextBlock Text;
-            public TreeViewItem Item;
-        }
 
         // 카테고리 Id → 그 카테고리의 모든 물체
         readonly Dictionary<string, List<SceneObject>> _catObjs = new Dictionary<string, List<SceneObject>>();
@@ -579,49 +591,71 @@ namespace DxfViewer.Wpf
             foreach (var c in _rules.Categories)
             {
                 if (!_catObjs.TryGetValue(c.Id, out var objs)) continue;
-                var node = new TreeNode { Cat = c, IsCategory = true, Path = c.Id, Label = c.Name, Objs = objs };
-                var item = MakeTreeItem(node, c.Color);
+                var node = new ElementNode { Cat = c, IsCategory = true, Path = c.Id, Label = c.Name, Objs = objs };
+                var item = MakeTreeItem(node);
                 foreach (var g in ObjectGrouper.Group(objs)) AddGroupItem(item, node, g);
                 CategoryTree.Items.Add(item);
             }
             RefreshTree();
         }
 
-        void AddGroupItem(TreeViewItem parentItem, TreeNode parent, ObjGroup g)
+        void AddGroupItem(TreeViewItem parentItem, ElementNode parent, ObjGroup g)
         {
-            var node = new TreeNode { Cat = parent.Cat, Path = parent.Path + LayoutExportSettings.PathSep + g.Label, Label = g.Label, Objs = g.Objs };
-            var item = MakeTreeItem(node, null);
+            var node = new ElementNode
+            {
+                Cat = parent.Cat, Parent = parent, Depth = parent.Depth + 1, Label = g.Label, Objs = g.Objs,
+                Path = parent.Path + LayoutExportSettings.PathSep + g.Label,
+            };
+            var item = MakeTreeItem(node);
             foreach (var ch in g.Children) AddGroupItem(item, node, ch);
             parentItem.Items.Add(item);
         }
 
-        TreeViewItem MakeTreeItem(TreeNode node, string color)
+        TreeViewItem MakeTreeItem(ElementNode node)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            if (color != null)
-                row.Children.Add(new Rectangle { Width = 12, Height = 12, Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)), Margin = new Thickness(0, 0, 6, 0) });
+            // 색 견본 (카테고리만. 묶음 줄은 같은 폭의 빈칸 → 출력 탭의 열이 맞음)
+            row.Children.Add(new Rectangle
+            {
+                Width = 12, Height = 12, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
+                Fill = node.IsCategory ? new SolidColorBrush((Color)ColorConverter.ConvertFromString(node.Cat.Color)) : Brushes.Transparent,
+            });
             // 체크 = 보이기·숨기기, 이름 클릭 = 줄 고르기 (3D 에서 하늘색 표시)
             node.Check = new CheckBox { VerticalAlignment = VerticalAlignment.Center };
             node.Check.Click += (s, e) => ToggleNode(node.Cat, node.IsCategory, node.Objs);
             row.Children.Add(node.Check);
-            node.Text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 0, 0) };
+            node.Text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
             row.Children.Add(node.Text);
             row.Background = Brushes.Transparent; // 글자 사이를 눌러도 줄이 골라지게
+            node.Row = row;
             _treeNodes.Add(node);
             foreach (var o in node.Objs) _leafPath[o] = node.Path; // 자식 줄이 나중에 덮어씀 → 가장 깊은 줄
 
             var menu = new ContextMenu();
-            menu.Items.Add(Item(node.IsCategory ? "이 요소만 표시" : "이 묶음만 표시", () => ShowOnly(node.Objs)));
-            menu.Items.Add(Item("모두 표시", ShowAll));
-            if (node.Cat.Id != "Label") menu.Items.Add(Item("모델 지정… (Layout JSON 내보내기)", () => OpenExport(node.Path)));
-            // 메뉴가 열려 있는 동안 이 줄의 물체를 하늘색으로
-            menu.Opened += (s, e) => ShowSelection(node.Objs.Where(IsShown));
+            // 열 때마다 만듦 (출력 제외 상태에 따라 항목이 바뀜)
+            menu.Opened += (s, e) =>
+            {
+                menu.Items.Clear();
+                menu.Items.Add(Item(node.IsCategory ? "이 요소만 표시" : "이 묶음만 표시", () => ShowOnly(node.Objs)));
+                menu.Items.Add(Item("모두 표시", ShowAll));
+                AddOutputItems(menu, node, "");
+                ShowSelection(node.Objs.Where(IsShown)); // 메뉴가 열려 있는 동안 이 줄의 물체를 하늘색으로
+            };
             menu.Closed += (s, e) => ShowSelection(null);
+            menu.Items.Add(new MenuItem()); // 비어 있으면 열리지 않으므로 자리만
             var item = new TreeViewItem { Header = row, ContextMenu = menu, Padding = new Thickness(0, 1, 0, 1), Tag = node };
             node.Item = item;
             // 이미 고른 줄을 다시 누르면 고르기 해제 (체크 칸은 CheckBox 가 처리하므로 여기 안 옴)
-            row.MouseLeftButtonDown += (s, e) => { if (item.IsSelected) { item.IsSelected = false; e.Handled = true; } };
+            row.MouseLeftButtonDown += (s, e) => { if (item.IsSelected && !(e.OriginalSource is DependencyObject d && IsInCombo(d))) { item.IsSelected = false; e.Handled = true; } };
             return item;
+        }
+
+        /// <summary>출력 탭의 콤보 안을 누른 것인지 (줄 고르기 해제에서 뺌)</summary>
+        static bool IsInCombo(DependencyObject d)
+        {
+            for (; d != null; d = d is Visual || d is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+                if (d is ComboBox) return true;
+            return false;
         }
 
         /// <summary>켜짐 true / 꺼짐 false / 일부만 보임 null</summary>
@@ -658,7 +692,10 @@ namespace DxfViewer.Wpf
             });
         }
 
-        /// <summary>트리 체크 상태와 개수 (보이는 수/전체) 갱신</summary>
+        static readonly Brush ExcludedBrush = MakeFrozen(Color.FromRgb(0x9E, 0x9E, 0x9E));
+        static Brush MakeFrozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+
+        /// <summary>트리 체크 상태와 개수 (보이는 수/전체), 출력 제외 (회색 취소선) 갱신</summary>
         void RefreshTree()
         {
             foreach (var n in _treeNodes)
@@ -667,14 +704,18 @@ namespace DxfViewer.Wpf
                 n.Check.IsChecked = st;
                 int hid = _hiddenObjs.Count == 0 ? 0 : n.Objs.Count(_hiddenObjs.Contains);
                 n.Text.Text = hid > 0 && st != false ? $"{n.Label} ({n.Objs.Count - hid}/{n.Objs.Count})" : $"{n.Label} ({n.Objs.Count})";
+                bool ex = n.Exportable && ExportPane.IsExcluded(n);
+                n.Text.TextDecorations = ex ? TextDecorations.Strikethrough : null;
+                n.Text.Foreground = ex ? ExcludedBrush : Brushes.Black;
+                n.Text.ToolTip = ex ? $"{n.Label}\n출력에서 제외 (오른쪽 클릭으로 다시 포함)" : n.Label;
             }
-            _exportDlg?.RefreshChecks();
+            ExportPane.UpdateSummary();
         }
 
         void UpdateHiddenInfo()
         {
             HiddenBar.Visibility = _hiddenObjs.Count > 0 || _undo.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            HiddenText.Text = _hiddenObjs.Count > 0 ? $"하나씩 숨긴 물체 {_hiddenObjs.Count:N0}개 (내보내기에서도 제외)" : "";
+            HiddenText.Text = _hiddenObjs.Count > 0 ? $"하나씩 숨긴 물체 {_hiddenObjs.Count:N0}개 (출력에서도 제외)" : "";
         }
 
         /// <summary>숨김 상태 바꾸기: 바뀌기 전 상태를 되돌리기용으로 쌓고 표시 갱신</summary>
@@ -689,7 +730,7 @@ namespace DxfViewer.Wpf
             ApplyChange(objs, cats);
         }
 
-        /// <summary>이전 상태와 비교해 바뀐 (층, 카테고리) 메시만 다시 만들고 화면·트리·내보내기 창 갱신</summary>
+        /// <summary>이전 상태와 비교해 바뀐 (층, 카테고리) 메시만 다시 만들고 화면·트리·출력 요약 갱신</summary>
         void ApplyChange(HashSet<SceneObject> beforeObjs, HashSet<string> beforeCats)
         {
             var changed = new HashSet<SceneObject>(beforeObjs);
@@ -812,7 +853,8 @@ namespace DxfViewer.Wpf
                 {
                     menu.Items.Add(new Separator());
                     string shown = path.Contains(LayoutExportSettings.PathSep) ? path.Substring(path.IndexOf(LayoutExportSettings.PathSep, StringComparison.Ordinal) + LayoutExportSettings.PathSep.Length) : o.Cat.Name;
-                    menu.Items.Add(Item($"모델 지정… (묶음: {shown})", () => OpenExport(path)));
+                    var leaf = _treeNodes.FirstOrDefault(n => n.Path == path);
+                    if (leaf != null) AddOutputItems(menu, leaf, $" (묶음: {shown})");
                 }
             }
             AddUndoItems(menu);
@@ -830,7 +872,12 @@ namespace DxfViewer.Wpf
         void RevealInTree(SceneObject o)
         {
             if (!_leafPath.TryGetValue(o, out var path)) return;
-            var node = _treeNodes.FirstOrDefault(n => n.Path == path);
+            RevealNode(_treeNodes.FirstOrDefault(n => n.Path == path));
+        }
+
+        /// <summary>줄을 펼쳐 보이고 골라 둠</summary>
+        void RevealNode(ElementNode node)
+        {
             if (node?.Item == null) return;
             for (var p = node.Item.Parent as TreeViewItem; p != null; p = p.Parent as TreeViewItem) p.IsExpanded = true;
             node.Item.IsSelected = true;
@@ -925,6 +972,118 @@ namespace DxfViewer.Wpf
         {
             ClearScene();
             ShowMode("setup");
+        }
+
+        // ------------------------------------------------------------
+        // 저장한 체크 상태 (표시 + 출력 제외). 고르면 바로 적용, Ctrl+Z 로 되돌리기
+        // ------------------------------------------------------------
+        void LoadPresets()
+        {
+            _presets = CheckPresetStore.Load();
+            FillPresetCombo(null);
+        }
+
+        void FillPresetCombo(string select)
+        {
+            _presetFilling = true;
+            PresetCombo.Items.Clear();
+            foreach (var p in _presets) PresetCombo.Items.Add(p.Name);
+            PresetCombo.SelectedItem = select;
+            _presetFilling = false;
+        }
+
+        void Preset_Selected(object sender, SelectionChangedEventArgs e)
+        {
+            if (_presetFilling || _model == null || !(PresetCombo.SelectedItem is string name)) return;
+            var p = _presets.FirstOrDefault(x => x.Name == name);
+            if (p != null) ApplyPreset(p);
+        }
+
+        void PresetSave_Click(object sender, RoutedEventArgs e)
+        {
+            if (_model == null) return;
+            var cur = PresetCombo.SelectedItem as string;
+            var name = InputDialog.Ask(this, "체크 상태 저장", "이름 (같은 이름이 있으면 덮어씀)", cur ?? $"체크 상태 {_presets.Count + 1}");
+            if (string.IsNullOrWhiteSpace(name)) return;
+            name = name.Trim();
+            var p = CapturePreset(name);
+            int i = _presets.FindIndex(x => x.Name == name);
+            if (i >= 0) _presets[i] = p; else _presets.Add(p);
+            try { CheckPresetStore.Save(_presets); }
+            catch (Exception ex) { ErrorText.Text = "체크 상태 저장 실패: " + ex.Message; return; }
+            FillPresetCombo(name);
+            SetStatus($"체크 상태 \"{name}\" 저장");
+        }
+
+        void PresetDelete_Click(object sender, RoutedEventArgs e)
+        {
+            if (!(PresetCombo.SelectedItem is string name)) return;
+            if (MessageBox.Show(this, $"체크 상태 \"{name}\" 를 지울까요?", "체크 상태 삭제", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            _presets.RemoveAll(x => x.Name == name);
+            try { CheckPresetStore.Save(_presets); } catch (Exception ex) { ErrorText.Text = "체크 상태 저장 실패: " + ex.Message; }
+            FillPresetCombo(null);
+        }
+
+        /// <summary>지금의 체크 상태</summary>
+        CheckPreset CapturePreset(string name)
+        {
+            var p = new CheckPreset { Name = name, Drawing = System.IO.Path.GetFileName(_path) };
+            p.HiddenFloors = _hiddenFloors.OrderBy(x => x).ToList();
+            foreach (var id in _catObjs.Keys) p.Cats[id] = !_hiddenCats.Contains(id);
+            // 통째로 숨긴 묶음 (위 줄이 통째로 숨겨져 있으면 위 줄만). 트리 줄은 위 줄 → 아래 줄 순서
+            var covered = new HashSet<SceneObject>();
+            foreach (var n in _treeNodes.Where(n => !n.IsCategory))
+            {
+                if (n.Objs.Count == 0 || n.Objs.All(covered.Contains) || !n.Objs.All(_hiddenObjs.Contains)) continue;
+                p.HiddenPaths.Add(n.Path);
+                covered.UnionWith(n.Objs);
+            }
+            // 나머지 하나씩 숨긴 물체: 가장 깊은 줄 경로 + 그 줄 안의 순번 (같은 도면에서만 적용)
+            var index = new Dictionary<string, Dictionary<SceneObject, int>>();
+            foreach (var o in _hiddenObjs)
+            {
+                if (covered.Contains(o) || !_leafPath.TryGetValue(o, out var lp)) continue;
+                if (!index.TryGetValue(lp, out var map))
+                {
+                    var leaf = _treeNodes.FirstOrDefault(n => n.Path == lp);
+                    if (leaf == null) continue;
+                    index[lp] = map = leaf.Objs.Select((x, i) => (x, i)).ToDictionary(t => t.x, t => t.i);
+                }
+                if (map.TryGetValue(o, out int k)) p.Objs.Add(new PresetObj { Path = lp, Index = k });
+            }
+            var (en, nodes) = ExportPane.GetExclusions(_catObjs.Keys);
+            p.Output = en;
+            p.ExcludedPaths = nodes;
+            return p;
+        }
+
+        /// <summary>저장한 체크 상태 적용 (이 도면에 없는 층·요소·묶음은 건너뜀)</summary>
+        void ApplyPreset(CheckPreset p)
+        {
+            var byPath = new Dictionary<string, ElementNode>();
+            foreach (var n in _treeNodes) byPath[n.Path] = n;
+            bool sameDrawing = p.Drawing == System.IO.Path.GetFileName(_path);
+            foreach (var kv in _floorToggle) kv.Value.IsChecked = !p.HiddenFloors.Contains(kv.Key);
+            int missing = 0;
+            Change(() =>
+            {
+                _hiddenObjs.Clear();
+                foreach (var id in _catObjs.Keys)
+                {
+                    bool vis = p.Cats.TryGetValue(id, out var v) ? v : (_rules.Find(id)?.Visible ?? true);
+                    if (vis) _hiddenCats.Remove(id); else _hiddenCats.Add(id);
+                }
+                foreach (var path in p.HiddenPaths)
+                    if (byPath.TryGetValue(path, out var n)) _hiddenObjs.UnionWith(n.Objs); else missing++;
+                if (sameDrawing)
+                    foreach (var po in p.Objs)
+                        if (byPath.TryGetValue(po.Path ?? "", out var n) && po.Index >= 0 && po.Index < n.Objs.Count) _hiddenObjs.Add(n.Objs[po.Index]);
+            });
+            ExportPane.SetExclusions(p.Output, p.ExcludedPaths);
+            var note = new List<string>();
+            if (missing > 0) note.Add($"이 도면에 없는 묶음 {missing}개는 건너뜀");
+            if (!sameDrawing && p.Objs.Count > 0) note.Add($"하나씩 숨긴 물체 {p.Objs.Count}개는 다른 도면 ({p.Drawing}) 것이라 적용 안 함");
+            SetStatus($"체크 상태 \"{p.Name}\" 적용" + (note.Count > 0 ? " (" + string.Join(", ", note) + ")" : ""));
         }
 
         // ------------------------------------------------------------

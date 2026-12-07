@@ -3,7 +3,7 @@
 # 사용법 (저장소 폴더에서):
 #   powershell -ExecutionPolicy Bypass -File .\WebApp\publish-server.ps1                     # Windows 서버용
 #   powershell -ExecutionPolicy Bypass -File .\WebApp\publish-server.ps1 -Runtime linux-x64  # Linux 서버용
-# 결과: WebApp\publish\DxfViewerWeb-<Runtime>\ 폴더와 같은 이름의 .zip (Linux 용은 .tar.gz)
+# 결과: WebApp\publish\LayoutConverterWeb-<Runtime>\ 폴더와 같은 이름의 .zip (Linux 용은 .tar.gz)
 #   .NET 이 설치되지 않은 서버에서도 실행되도록 런타임을 포함 (self-contained, 약 100MB)
 param(
     [string]$Runtime = "win-x64"
@@ -11,7 +11,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $proj = Join-Path $PSScriptRoot "DxfViewer.Web\DxfViewer.Web.csproj"
-$out = Join-Path $PSScriptRoot "publish\DxfViewerWeb-$Runtime"
+$out = Join-Path $PSScriptRoot "publish\LayoutConverterWeb-$Runtime"
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 
 dotnet publish $proj -c Release -r $Runtime --self-contained true -o $out -p:DebugType=none
@@ -33,7 +33,7 @@ Write-Host ""
 Write-Host "배포 폴더: $out" -ForegroundColor Green
 Write-Host "압축 파일: $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB)"
 if ($Runtime -like "linux*") {
-    Write-Host "Linux 서버에 복사해서: mkdir dxfviewer && tar -xzf DxfViewerWeb-$Runtime.tar.gz -C dxfviewer && cd dxfviewer && sudo bash install-service.sh"
+    Write-Host "Linux 서버에 복사해서: mkdir layoutconverter && tar -xzf LayoutConverterWeb-$Runtime.tar.gz -C layoutconverter && cd layoutconverter && sudo bash install-service.sh"
 } else {
     Write-Host "이 폴더 (또는 zip 을 푼 것) 를 서버 기에 복사하세요. Windows 서버는 그 안의 install-service.ps1 로 서비스 등록"
 }

@@ -1,0 +1,138 @@
+Layout Converter — 제3자 소프트웨어 고지 (THIRD-PARTY SOFTWARE NOTICES)
+========================================================================
+
+이 프로그램은 아래 오픈 소스 소프트웨어를 사용합니다. 모두 MIT 라이선스이며,
+라이선스가 요구하는 대로 각 저작권 표시와 라이선스 전문을 아래에 싣습니다.
+(이 파일은 프로그램과 함께 배포해야 합니다.)
+
+  1. ACadSharp 3.8.30            DXF·DWG 도면 읽기 (Windows 판·Web 판·CLI)
+     https://github.com/DomCR/ACadSharp
+     Copyright (c) 2026 Albert Domenech
+  2. Helix Toolkit (HelixToolkit.Wpf 2.27.3)   Windows 판 3D 표시
+     https://github.com/helix-toolkit/helix-toolkit
+     Copyright (c) 2022 Helix Toolkit contributors
+  3. three.js r170               Web 판 3D 표시
+     https://threejs.org
+     Copyright © 2010-2024 three.js authors
+  4. .NET 런타임·라이브러리 (Microsoft.Extensions.Hosting.WindowsServices / Systemd 8.0.1,
+     System.Text.Encoding.CodePages, System.Memory 등. Web 판 배포본에는 .NET 런타임이 포함됨)
+     https://github.com/dotnet/runtime
+     Copyright (c) .NET Foundation and Contributors
+     .NET 런타임 안에 포함된 구성 요소의 고지:
+     https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT
+
+DWG·DXF 에 대하여
+-----------------
+- DWG·DXF 는 Autodesk, Inc. 가 자사 파일 형식에 쓰는 명칭이며, Autodesk 는 이를 상표로 주장합니다.
+  이 프로그램은 Autodesk, Inc. 와 관계가 없고 Autodesk 의 보증·지원을 받지 않습니다.
+  "DWG·DXF" 는 읽을 수 있는 파일 형식을 설명하기 위해서만 씁니다 (제품 이름에는 쓰지 않음).
+- DWG 파일은 위 ACadSharp (MIT) 로 직접 읽습니다. Autodesk RealDWG, ODA (Teigha) SDK 처럼
+  별도 계약이 필요한 라이브러리나 GPL 라이브러리 (LibreDWG 등) 는 쓰지 않습니다.
+- 이 프로그램은 DWG 파일을 쓰지 않으며 (읽기만 함), "TrustedDWG" 표시도 만들지 않습니다.
+
+
+------------------------------------------------------------------------
+1. ACadSharp
+------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 Albert Domenech
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+------------------------------------------------------------------------
+2. Helix Toolkit
+------------------------------------------------------------------------
+The MIT License (MIT)
+
+Copyright (c) 2022 Helix Toolkit contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be included
+in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+------------------------------------------------------------------------
+3. three.js
+------------------------------------------------------------------------
+The MIT License
+
+Copyright © 2010-2024 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+------------------------------------------------------------------------
+4. .NET (runtime, Microsoft.Extensions.*, System.*)
+------------------------------------------------------------------------
+The MIT License (MIT)
+
+Copyright (c) .NET Foundation and Contributors
+
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

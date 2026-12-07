@@ -138,10 +138,7 @@ namespace DxfViewer.Web
                 if (floors != null && floors.Count == 0) return Error("층을 1개 이상 선택하세요");
 
                 // 물체별 모델: 요소 트리 경로의 지정 (깊은 줄 = 작은 묶음이 우선)
-                var modelOf = new Dictionary<SceneObject, string>();
-                foreach (var n in SceneWriter.Flatten(SceneWriter.BuildTree(s.Model, s.Rules)).OrderBy(n => n.Depth))
-                    if (settings.NodeModels.TryGetValue(n.Path, out var m) && !string.IsNullOrWhiteSpace(m))
-                        foreach (var o in n.Objs) modelOf[o] = m.Trim();
+                var modelOf = LayoutExporter.NodeModelMap(s.Model, settings);
 
                 var now = DateTime.Now;
                 var layout = LayoutExporter.Build(s.Model, s.FileName, settings, now, floors, hidden, o => modelOf.TryGetValue(o, out var mm) ? mm : null);

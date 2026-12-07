@@ -66,8 +66,19 @@ namespace DxfScene.Core.Export
 
         class FloorInfo { public int SceneFloor, Number; public Bounds2 Rect; public Category Cat; public List<Bounds2> Parts = new List<Bounds2>(); }
 
+        /// <summary>요소 트리 경로별 모델 지정 (NodeModels) → 물체별 모델. 깊은 줄 (작은 묶음) 이 우선</summary>
+        public static Dictionary<SceneObject, string> NodeModelMap(SceneModel model, LayoutExportSettings s)
+        {
+            var map = new Dictionary<SceneObject, string>();
+            if (s.NodeModels.Count == 0) return map;
+            foreach (var (path, _, objs) in ObjectGrouper.Paths(model)) // 얕은 줄부터 → 깊은 줄이 덮어씀
+                if (s.NodeModels.TryGetValue(path, out var m) && !string.IsNullOrWhiteSpace(m))
+                    foreach (var o in objs) map[o] = m.Trim();
+            return map;
+        }
+
         /// <param name="floors">출력할 층 (장면 층 번호). null 이면 전체</param>
-        /// <param name="exclude">출력하지 않을 물체 (화면에서 하나씩 숨긴 것). null 이면 없음</param>
+        /// <param name="exclude">출력하지 않을 물체 (화면에서 하나씩 숨긴 것). null 이면 없음. 설정의 ExcludedNodes (제외한 트리 묶음) 도 따로 빠짐</param>
         /// <param name="modelOf">물체별 모델 이름 (요소 트리에서 지정). null 을 돌려주면 종류의 기본 모델</param>
         public static LayoutDocument Build(SceneModel model, string projectName, LayoutExportSettings s, DateTime savedAt, ICollection<int> floors = null,
                                            ICollection<SceneObject> exclude = null, Func<SceneObject, string> modelOf = null)
@@ -82,10 +93,18 @@ namespace DxfScene.Core.Export
             int NextId(int type) { typeIds.TryGetValue(type, out int n); typeIds[type] = ++n; return n; }
             LayoutElement Add(LayoutElement e) { e.No = doc.Elements.Count; doc.Elements.Add(e); return e; }
 
-            // 출력 대상
+            // 출력 대상 (출력에서 제외한 트리 묶음의 물체는 뺌)
+            HashSet<SceneObject> excludedByNode = null;
+            if (s.ExcludedNodes.Count > 0)
+            {
+                excludedByNode = new HashSet<SceneObject>();
+                foreach (var (path, _, list) in ObjectGrouper.Paths(model))
+                    if (s.ExcludedNodes.Contains(path)) excludedByNode.UnionWith(list);
+            }
             var objs = model.Objects.Where(o => o.Cat != null && o.Kind != ObjKind.Label &&
                                                 (floors == null || floors.Contains(o.Floor)) &&
                                                 (exclude == null || !exclude.Contains(o)) &&
+                                                (excludedByNode == null || !excludedByNode.Contains(o)) &&
                                                 s.IsEnabled(o.Cat)).ToList();
             LayoutType T(SceneObject o) => s.TypeOf(o.Cat);
 

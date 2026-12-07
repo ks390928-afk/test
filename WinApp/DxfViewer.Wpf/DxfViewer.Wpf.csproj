@@ -6,7 +6,11 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <AssemblyName>DxfViewer</AssemblyName>
+    <!-- 프로그램 이름: Layout Converter (DXF·DWG 는 설명문에만 표기, 상표 고지는 THIRD-PARTY-NOTICES.txt) -->
+    <AssemblyName>LayoutConverter</AssemblyName>
+    <Product>Layout Converter</Product>
+    <AssemblyTitle>Layout Converter</AssemblyTitle>
+    <Description>도면 (DXF·DWG 읽기 지원) 을 인식해 Layout JSON 으로 변환</Description>
     <RootNamespace>DxfViewer.Wpf</RootNamespace>
     <!-- Linux 등에서도 빌드 확인 가능하도록 -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
@@ -24,5 +28,7 @@
     <None Include="../../UnityApp/Assets/StreamingAssets/DxfRules.json" Link="DxfRules.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- 설비·랙·차량 면 그림 (Web 판과 공유) -->
     <None Include="../../UnityApp/Assets/StreamingAssets/Textures/*.png" Link="Textures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 제3자 소프트웨어 고지 (MIT 라이선스 전문): exe 옆에 함께 배포, 정보·라이선스 창에서 표시 -->
+    <None Include="../../THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

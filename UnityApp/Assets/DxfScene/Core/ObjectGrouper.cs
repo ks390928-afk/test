@@ -88,6 +88,32 @@ namespace DxfScene.Core
         static int Band(double a) => a < 1 ? 0 : a < 10 ? 1 : a < 100 ? 2 : 3;
         static string BandName(int b) => b == 0 ? "1㎡ 미만" : b == 1 ? "1~10㎡" : b == 2 ? "10~100㎡" : "100㎡ 이상";
 
+        /// <summary>
+        /// 화면의 요소 트리와 같은 경로 목록 (카테고리Id → 출처 → 크기, 얕은 줄부터).
+        /// 묶음은 카테고리의 모든 물체로 만든다 (숨김·층과 무관 → 경로가 화면과 같음)
+        /// </summary>
+        public static List<(string Path, int Depth, List<SceneObject> Objs)> Paths(SceneModel model)
+        {
+            const string Sep = " > ";
+            var res = new List<(string, int, List<SceneObject>)>();
+            void Walk(string parent, int depth, List<ObjGroup> gs)
+            {
+                foreach (var g in gs)
+                {
+                    var p = parent + Sep + g.Label;
+                    res.Add((p, depth, g.Objs));
+                    Walk(p, depth + 1, g.Children);
+                }
+            }
+            foreach (var cg in model.Objects.Where(o => o.Cat != null).GroupBy(o => o.Cat.Id))
+            {
+                var objs = cg.ToList();
+                res.Add((cg.Key, 0, objs));
+                Walk(cg.Key, 1, Group(objs));
+            }
+            return res.OrderBy(x => x.Item2).ToList();
+        }
+
         /// <summary>같은 것 (같은 카테고리·출처·크기)</summary>
         public static bool Same(SceneObject a, SceneObject b) =>
             a.Cat == b.Cat && a.Source == b.Source && SizeKey(a) == SizeKey(b);

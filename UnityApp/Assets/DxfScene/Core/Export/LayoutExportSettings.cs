@@ -81,7 +81,8 @@ namespace DxfScene.Core.Export
         public bool OverallPerFloor = true;                     // Type 93 을 층마다 출력 (false 면 전체에 1개)
         public LayoutType DefaultType = LayoutType.Wall;       // 지정 없는 카테고리의 종류
         public Dictionary<string, LayoutType> Types = new Dictionary<string, LayoutType>();  // 카테고리 Id → 종류
-        public Dictionary<string, bool> Enabled = new Dictionary<string, bool>();           // 카테고리 Id → 출력 여부
+        public Dictionary<string, bool> Enabled = new Dictionary<string, bool>();           // 카테고리 Id → 출력 여부 (false = 출력에서 제외)
+        public HashSet<string> ExcludedNodes = new HashSet<string>();                       // 출력에서 제외한 트리 묶음 경로 (카테고리 아래 줄)
         public List<LayoutModelDef> Models = new List<LayoutModelDef>();                   // 모델 목록 (이름 + 원래 크기)
         // 요소 트리 경로 → 모델 이름. 경로 = "카테고리Id" / "카테고리Id > 출처" / "카테고리Id > 출처 > 크기"
         //  깊은 경로가 우선. 지정이 없으면 종류의 기본 모델 (BoxModel / MachineModel / DoorModel)
@@ -89,7 +90,7 @@ namespace DxfScene.Core.Export
         public const string PathSep = " > ";
 
         /// <summary>사용자 설정 파일 버전 (종류 기본값이 바뀌면 올림)</summary>
-        public const int FileVersion = 4;
+        public const int FileVersion = 5;
 
         public LayoutType TypeOf(Category c)
         {
@@ -101,6 +102,22 @@ namespace DxfScene.Core.Export
         {
             if (c == null || TypeOf(c) == LayoutType.None) return false;
             return !Enabled.TryGetValue(c.Id, out var e) || e;
+        }
+
+        /// <summary>트리 경로가 출력에서 제외되었는지 (카테고리 자체 또는 위쪽 묶음 포함)</summary>
+        public bool IsPathExcluded(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            int k = path.IndexOf(PathSep, StringComparison.Ordinal);
+            string cat = k < 0 ? path : path.Substring(0, k);
+            if (Enabled.TryGetValue(cat, out var e) && !e) return true;
+            for (var p = path; ; )
+            {
+                if (ExcludedNodes.Contains(p)) return true;
+                int j = p.LastIndexOf(PathSep, StringComparison.Ordinal);
+                if (j < 0) return false;
+                p = p.Substring(0, j);
+            }
         }
 
         /// <summary>종류의 기본 모델 이름</summary>
@@ -120,6 +137,7 @@ namespace DxfScene.Core.Export
             var s = (LayoutExportSettings)MemberwiseClone();
             s.Types = new Dictionary<string, LayoutType>(Types);
             s.Enabled = new Dictionary<string, bool>(Enabled);
+            s.ExcludedNodes = new HashSet<string>(ExcludedNodes);
             s.Models = Models.Select(m => new LayoutModelDef { Name = m.Name, X = m.X, Y = m.Y, Z = m.Z }).ToList();
             s.NodeModels = new Dictionary<string, string>(NodeModels);
             s.BoxModelSize = (double[])BoxModelSize.Clone();
@@ -166,6 +184,12 @@ namespace DxfScene.Core.Export
             // "enabled": { "Wall": true, ... } (사용자 설정 저장용)
             if (d.TryGetValue("enabled", out var eo) && eo is Dictionary<string, object> ed)
                 foreach (var kv in ed) if (kv.Value is bool b) Enabled[kv.Key] = b;
+            // "excludedNodes": [ "Road > 형상: 두 줄 고리 (폭 15m)", ... ] → 출력에서 제외한 묶음
+            if (d.ContainsKey("excludedNodes"))
+            {
+                ExcludedNodes.Clear();
+                foreach (var p in d.GetStrList("excludedNodes")) if (p.Trim().Length > 0) ExcludedNodes.Add(p);
+            }
             // "models": [ { "name": "M/02/RACK_0", "size": [2, 1, 2.5] }, ... ]
             if (d.TryGetValue("models", out var mo) && mo is List<object> ml)
             {
@@ -245,6 +269,9 @@ namespace DxfScene.Core.Export
                 $"\n    {LayoutJson.Quote(kv.Key)}: {LayoutJson.Quote(kv.Value)}")) + (x.NodeModels.Count > 0 ? "\n  }" : "}");
             if (b == null || ModelsJson(b) != ModelsJson(this)) sb.Append(",\n  \"models\": ").Append(ModelsJson(this));
             if (b == null || NodeJson(b) != NodeJson(this)) sb.Append(",\n  \"nodeModels\": ").Append(NodeJson(this));
+            if (b == null || !b.ExcludedNodes.SetEquals(ExcludedNodes))
+                sb.Append(",\n  \"excludedNodes\": [").Append(string.Join(",", ExcludedNodes.OrderBy(x => x, StringComparer.Ordinal)
+                    .Select(x => "\n    " + LayoutJson.Quote(x)))).Append(ExcludedNodes.Count > 0 ? "\n  ]" : "]");
             sb.Append("\n}\n");
             return sb.ToString();
         }
@@ -261,6 +288,7 @@ namespace DxfScene.Core.Export
             if (d != null && ver < 3)
                 foreach (var k in new[] { "types", "enabled", "boxModel" }) d.Remove(k);
             if (d != null && ver < 4) d.Remove("boxModelSize"); // (1, 0.36, 1) → (1, 1, 0.36) 축 순서 수정
+            if (d != null && ver < 5) d.Remove("enabled");      // 예전 "enabled" = 그때 화면 표시 상태 → 지금은 "출력에서 제외" 만 저장
             s.Apply(d);
             // 규칙 파일의 기본 모델 (나무 등) 은 사용자 목록에 없어도 추가
             foreach (var m in baseSettings.Models)

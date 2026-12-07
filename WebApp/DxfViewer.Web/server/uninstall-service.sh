@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# DXF / DWG 3D 뷰어 (Web) systemd 서비스 제거
+# Layout Converter (Web) systemd 서비스 제거
 #
 # 사용법:
 #   sudo bash uninstall-service.sh           # 서비스만 제거 (설치 폴더·계정은 그대로)
-#   sudo bash uninstall-service.sh --purge   # 설치 폴더 (/opt/dxfviewer-web)·업로드 임시 폴더·실행 계정까지 삭제
+#   sudo bash uninstall-service.sh --purge   # 설치 폴더 (/opt/layoutconverter-web)·업로드 임시 폴더·실행 계정까지 삭제
 set -euo pipefail
 
-NAME=dxfviewer-web
-DEST=/opt/dxfviewer-web
-SVC_USER=dxfviewer
+NAME=layoutconverter-web
+DEST=/opt/layoutconverter-web
+SVC_USER=layoutconverter
 PURGE=0
 while [ $# -gt 0 ]; do
     case "$1" in

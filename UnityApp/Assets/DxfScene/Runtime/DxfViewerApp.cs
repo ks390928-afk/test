@@ -52,7 +52,7 @@ namespace DxfScene.Runtime
         {
             Application.targetFrameRate = 60;
             SetupSceneBasics();
-            // 명령줄 인수로 파일 지정 가능: DxfViewer.exe "C:\a.dxf"
+            // 명령줄 인수로 파일 지정 가능: <실행 파일>.exe "C:\a.dxf"
             var args = Environment.GetCommandLineArgs();
             var arg = args.Skip(1).FirstOrDefault(a => a.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) || a.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase));
             if (arg != null && File.Exists(arg)) { _path = arg; StartLoad(); }
@@ -253,7 +253,7 @@ namespace DxfScene.Runtime
         {
             _panel = new Rect(sw / 2 - 320, sh / 2 - 110, 640, 220);
             GUILayout.BeginArea(_panel, GUI.skin.box);
-            GUILayout.Label("DXF / DWG → 3D 뷰어", Bold(20));
+            GUILayout.Label("Layout Converter (Unity 판)", Bold(20));
             GUILayout.Space(8);
             if (GUILayout.Button("파일 열기…", GUILayout.Height(36)))
             {

@@ -1,15 +1,18 @@
-// Layout JSON 내보내기 창 (WPF 판 LayoutExportDialog 와 같은 내용)
-//  - 층·요소 체크는 메인 화면과 연동 (같은 숨김 상태)
-//  - 요소 트리 각 줄: 종류 (요소 줄만) + 모델 (비우면 위 줄의 지정 → 종류의 기본 모델)
-//  - 설정은 브라우저 (localStorage) 에 저장
+// 출력 탭 (WPF 판 ExportPanel 과 같은 내용)
+//  - 요소 트리는 메인 화면의 트리를 같이 씀: 출력 탭에서는 줄마다 종류 (요소 줄만)·모델 칸이 더 보임
+//  - 출력 대상 = 보이는 것 (층·요소·하나씩 숨김) 중 "출력에서 제외" 하지 않은 것
+//  - 설정·출력 제외는 브라우저 (localStorage) 에 저장
+import { Kind } from './meshes.js';
+
 const $ = id => document.getElementById(id);
 const Sep = ' > ';
-const StoreKey = 'dxfviewer.layoutExport';
+const StoreKey = 'layoutconverter.layoutExport';
+const OldStoreKey = 'dxfviewer.layoutExport';   // 이름 바꾸기 전 저장값 (있으면 읽음)
 const UsesModel = t => t === 'MACHINE' || t === 'BOX' || t === 'DOOR';
 const ScalarKeys = ['floorHeight', 'wallHeight', 'wallThickness', 'floorColor', 'wallColor', 'machineModel', 'machineModelSize',
   'doorModel', 'boxModel', 'boxModelSize', 'useDisplayColor', 'oneLineElements', 'optimizeWalls', 'wallMergeDistance',
   'splitFloor', 'noFloorType', 'overallPerFloor'];
-const LabelCol = 330;   // 요소 칸 폭 (머리글과 맞춤)
+const LabelWidth = 300;   // 출력 탭: 이름 칸 폭 (들여쓰기만큼 줄여 종류·모델 열을 맞춤)
 const Indent = 16;
 
 const num = v => String(Math.round(v * 1000) / 1000);
@@ -24,6 +27,7 @@ function parseColor(s) {
 }
 const css = c => `rgb(${c.map(x => Math.round(x * 255)).join(',')})`;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const exportable = n => n.cat.id !== 'Label';   // 문자 라벨은 형태가 없어 출력 대상이 아님
 
 /** 모델 목록 ("이름, X, Y, 높이" 한 줄에 1개) → { list } 또는 { error } */
 function parseModels(text) {
@@ -41,54 +45,35 @@ function parseModels(text) {
   return { list };
 }
 
-export class ExportDialog {
-  /** host: { S, nodeState, toggleNode, setFloorVisible, highlight, change, setStatus, floorName } */
+export class ExportPanel {
+  /** host: { S, highlight, setStatus, exclusionChanged, isShown } */
   constructor(host) {
     this.host = host;
-    this.el = $('exportDlg');
-    this.builtFor = null;      // 이 창을 만든 장면 (물체 배열)
-    this.nodes = [];           // 그려진 트리 줄
-    this.roots = [];
+    this.settings = null;
     this.models = new Map();   // 경로 → 모델 입력값
     this.catType = new Map();  // 요소 Id → 종류
-    this.floorChecks = new Map();
     this.hlRow = null;
+    this.columns = false;      // 출력 탭 (종류·모델 칸 보임)
 
-    $('exportClose').addEventListener('click', () => this.close());
-    $('exCancel').addEventListener('click', () => this.close());
     $('exExport').addEventListener('click', () => this.doExport());
     $('exReset').addEventListener('click', () => this.reset());
-    $('exCheckAll').addEventListener('click', () => this.setAll(true));
-    $('exUncheckAll').addEventListener('click', () => this.setAll(false));
     $('exDisplayColor').addEventListener('change', () => this.updateColorInputs());
     $('exSplitFloor').addEventListener('change', () => this.updateColorInputs());
     for (const id of ['exFloorColor', 'exWallColor']) $(id).addEventListener('input', () => this.updateColorInputs());
     for (const id of ['exBoxModel', 'exMachineModel', 'exDoorModel', 'exModelList']) $(id).addEventListener('change', () => this.updateModelRows());
-    this.installDrag();
   }
 
   get S() { return this.host.S; }
-  get isOpen() { return !this.el.hidden; }
 
-  /** 창 열기. focusPath 가 있으면 그 줄의 모델 칸으로 */
-  open(focusPath) {
-    if (!this.S.objects.length) return;
-    if (this.builtFor !== this.S.objects) {
-      this.builtFor = this.S.objects;
-      this.loadSettings();
-      this.showSettings();
-    }
+  /** 새 장면: 설정 읽기 */
+  load() {
+    this.loadSettings();
+    this.models.clear(); this.catType.clear();
+    const s = this.settings;
+    for (const n of this.S.allNodes) if (s.nodeModels[n.path]) this.models.set(n.path, s.nodeModels[n.path]);
+    for (const r of this.S.tree) { const ty = s.types[r.cat.id]; this.catType.set(r.cat.id, ty && ty !== 'NONE' ? ty : s.defaultType); }
     $('exMessage').textContent = '';
-    this.el.hidden = false;
-    this.syncFloors();
-    this.refreshChecks();
-    if (focusPath) this.focusNode(focusPath);
-  }
-
-  close() {
-    if (this.el.hidden) return;
-    this.el.hidden = true;
-    this.unhighlight();
+    this.showSettings();
   }
 
   // ---------------- 설정 읽기·저장 ----------------
@@ -97,7 +82,7 @@ export class ExportDialog {
     const d = this.S.exportDefaults;
     const s = structuredClone(d);
     let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(StoreKey) || 'null'); } catch { /* 저장값 없음·깨짐 → 기본값 */ }
+    try { saved = JSON.parse(localStorage.getItem(StoreKey) || localStorage.getItem(OldStoreKey) || 'null'); } catch { /* 저장값 없음·깨짐 → 기본값 */ }
     if (saved && typeof saved === 'object') {
       for (const k of ScalarKeys) if (saved[k] !== undefined && typeof saved[k] === typeof d[k]) s[k] = saved[k];
       if (saved.types) for (const [k, v] of Object.entries(saved.types)) if (k in s.types && d.selectableTypes.includes(v)) s.types[k] = v;
@@ -107,16 +92,25 @@ export class ExportDialog {
         for (const m of d.models) if (!s.models.some(x => x.name === m.name)) s.models.push(structuredClone(m));
       }
       if (saved.nodeModels && typeof saved.nodeModels === 'object') Object.assign(s.nodeModels, saved.nodeModels);
+      // 출력 제외 (version 2 부터)
+      if (saved.version >= 2) {
+        if (saved.enabled && typeof saved.enabled === 'object')
+          for (const [k, v] of Object.entries(saved.enabled)) if (typeof v === 'boolean') s.enabled[k] = v;
+        if (Array.isArray(saved.excludedNodes)) s.excludedNodes = saved.excludedNodes.filter(x => typeof x === 'string');
+      }
     }
     this.settings = s;
   }
 
   /** 규칙 파일 기본값과 다른 것만 저장 (모델 지정은 다른 도면 것도 유지) */
   saveSettings(s) {
-    const d = this.S.exportDefaults, out = { version: 1 };
+    const d = this.S.exportDefaults, out = { version: 2 };
     for (const k of ScalarKeys) if (!same(s[k], d[k])) out[k] = s[k];
     out.types = {};
     for (const [k, v] of Object.entries(s.types)) if (d.types[k] !== v) out.types[k] = v;
+    out.enabled = {};
+    for (const [k, v] of Object.entries(s.enabled)) if ((d.enabled[k] ?? true) !== v) out.enabled[k] = v;
+    out.excludedNodes = s.excludedNodes;
     out.models = s.models;
     out.nodeModels = s.nodeModels;
     try { localStorage.setItem(StoreKey, JSON.stringify(out)); } catch { /* 저장 실패는 무시 */ }
@@ -142,14 +136,18 @@ export class ExportDialog {
     $('exMergeDist').value = num(s.wallMergeDistance);
     $('exModelList').value = s.models.map(m => `${m.name}, ${m.size.map(num).join(', ')}`).join('\n');
     this.updateColorInputs();
-    this.buildFloors();
-    this.buildTree();
+    // 이미 만든 종류·모델 칸도 설정 값으로
+    for (const n of this.S.allNodes) {
+      if (n.ui?.typeSel) n.ui.typeSel.value = this.catType.get(n.cat.id);
+      if (n.ui?.model) n.ui.model.value = this.models.get(n.path) || '';
+    }
+    this.updateModelRows();
   }
 
   /** 화면 값 → 설정. 잘못된 값이면 null (오류 문구 표시) */
   readSettings() {
     const s = structuredClone(this.settings);
-    const fail = m => { $('exMessage').textContent = m; return null; };
+    const fail = m => { $('exMessage').textContent = m; $('exSettings').open = true; return null; };
     if (isNaN(s.floorHeight = positive($('exFloorHeight').value))) return fail('FLOOR 높이는 0보다 큰 숫자여야 합니다');
     s.wallHeight = positive($('exWallHeight').value);
     if (!(s.wallHeight >= 0.001)) return fail('WALL 높이는 0.001 m 이상이어야 합니다');
@@ -176,7 +174,10 @@ export class ExportDialog {
     if (m.error) return fail(m.error);
     s.models = m.list;
     // 이 도면의 트리 줄만 갱신 (다른 도면용 지정은 그대로)
-    for (const [p, v] of this.models) { if (v.trim()) s.nodeModels[p] = v.trim(); else delete s.nodeModels[p]; }
+    for (const n of this.S.allNodes) {
+      const v = (this.models.get(n.path) || '').trim();
+      if (v) s.nodeModels[n.path] = v; else delete s.nodeModels[n.path];
+    }
     return s;
   }
 
@@ -191,109 +192,50 @@ export class ExportDialog {
     $('exWallSwatch').style.background = w ? css(w) : 'transparent';
   }
 
-  // ---------------- 층 (메인 화면과 연동) ----------------
-  buildFloors() {
-    const host = $('exFloors');
-    host.textContent = '';
-    this.floorChecks.clear();
-    for (const f of [...this.S.floors].sort((a, b) => a.floor - b.floor)) {
-      const l = document.createElement('label');
-      const cb = document.createElement('input'); cb.type = 'checkbox';
-      cb.addEventListener('change', () => this.host.setFloorVisible(f.floor, cb.checked));
-      l.append(cb, ` ${this.host.floorName(f.floor)} (영역 #${f.region})`);
-      this.floorChecks.set(f.floor, cb);
-      host.appendChild(l);
-    }
-  }
-
-  /** 메인 화면의 층 표시 → 이 창의 체크 */
-  syncFloors() {
-    for (const [fl, cb] of this.floorChecks) cb.checked = !this.S.hiddenFloors.has(fl);
-  }
-
-  // ---------------- 요소 트리 ----------------
-  buildTree() {
-    const host = $('exTree');
-    host.textContent = '';
-    this.nodes = []; this.models.clear(); this.catType.clear();
-    const s = this.settings;
-    const make = (t, parent) => {
-      const n = { t, cat: t.cat, path: t.path, label: t.label, objs: t.objs, isCategory: !parent, parent, depth: parent ? parent.depth + 1 : 0, ui: null, kids: null };
-      n.children = t.children.map(c => make(c, n));
-      if (s.nodeModels[n.path]) this.models.set(n.path, s.nodeModels[n.path]);
-      return n;
-    };
-    // 문자 (형태 없음) 는 출력 대상이 아님
-    this.roots = this.S.tree.filter(t => t.cat.id !== 'Label').map(t => make(t, null));
-    for (const r of this.roots) {
-      const ty = s.types[r.cat.id];
-      this.catType.set(r.cat.id, ty && ty !== 'NONE' ? ty : s.defaultType);
-      host.appendChild(this.row(r));
-    }
-    this.refreshChecks();
+  // ---------------- 트리 줄의 종류·모델 칸 ----------------
+  /** 출력 탭이면 종류·모델 칸을 보이고 이름 칸 폭을 맞춤 */
+  showColumns(on) {
+    this.columns = on;
+    $('categoryTree').classList.toggle('out', on);
+    if (on) for (const n of this.S.allNodes) if (n.ui) this.attach(n);
+    if (!on) this.unhighlight();
     this.updateModelRows();
   }
 
-  /** 트리 한 줄 (자식 줄은 처음 펼칠 때 만든다) */
-  row(n) {
-    const node = document.createElement('div'); node.className = 'node';
-    const line = document.createElement('div'); line.className = 'line';
-    const tw = document.createElement('span'); tw.className = 'tw';
-    tw.textContent = n.children.length ? '▶' : '';
-    const sw = document.createElement('i'); sw.className = 'sw';
-    sw.style.background = n.isCategory ? n.cat.color : 'transparent';
-    if (!n.isCategory) sw.style.borderColor = 'transparent';
-    const lbl = document.createElement('label'); lbl.className = 'lbl';
-    lbl.style.width = Math.max(90, LabelCol - Indent - 17 - Indent * n.depth) + 'px';
-    lbl.style.flex = 'none';
-    const cb = document.createElement('input'); cb.type = 'checkbox';
-    const tx = document.createElement('span'); tx.title = n.label;
-    lbl.append(cb, tx);
-    line.append(tw, sw, lbl);
-    cb.addEventListener('click', () => this.host.toggleNode(n.cat, n.isCategory, n.objs));
-
-    // 종류 (요소 줄만)
-    if (n.isCategory) {
+  /** 트리 줄에 종류·모델 칸 만들기 (출력 탭에서 줄이 처음 그려질 때) */
+  attach(n) {
+    if (!this.settings || !n.ui || n.ui.out) return;
+    const out = document.createElement('span'); out.className = 'out';
+    n.ui.tx.style.width = Math.max(80, LabelWidth - Indent * n.depth) + 'px';
+    if (n.isCategory && exportable(n)) {
       const sel = document.createElement('select');
       for (const t of this.S.exportDefaults.selectableTypes) sel.add(new Option(t, t));
       sel.value = this.catType.get(n.cat.id);
-      sel.addEventListener('change', () => { this.catType.set(n.cat.id, sel.value); this.updateModelRows(); });
-      this.highlightWhileFocused(sel, line, n);
-      line.appendChild(sel);
-    } else { const pad = document.createElement('span'); pad.className = 'pad'; line.appendChild(pad); }
-
-    // 모델 (비우면 위 줄의 지정 → 종류의 기본 모델)
+      sel.addEventListener('change', () => { this.catType.set(n.cat.id, sel.value); this.updateModelRows(); this.updateSummary(); });
+      this.highlightWhileFocused(sel, n);
+      out.appendChild(sel);
+      n.ui.typeSel = sel;
+    } else { const pad = document.createElement('span'); pad.className = 'pad'; out.appendChild(pad); }
     const model = document.createElement('input');
     model.className = 'model'; model.setAttribute('list', 'modelNames');
     model.value = this.models.get(n.path) || '';
+    model.disabled = !exportable(n);
     model.addEventListener('focus', () => this.fillModelNames());
     model.addEventListener('input', () => { this.models.set(n.path, model.value); });
     model.addEventListener('change', () => this.updateModelRows());
-    this.highlightWhileFocused(model, line, n);
-    line.appendChild(model);
-
-    node.appendChild(line);
-    n.ui = { node, line, tw, cb, tx, model };
-    this.nodes.push(n);
-    tw.addEventListener('click', () => this.expand(n, !(n.kids && !n.kids.hidden)));
-    return node;
-  }
-
-  /** 줄 펼치기/접기 */
-  expand(n, open) {
-    if (!n.children.length) return;
-    if (open && !n.kids) {
-      n.kids = document.createElement('div'); n.kids.className = 'children';
-      for (const c of n.children) n.kids.appendChild(this.row(c));
-      n.ui.node.appendChild(n.kids);
-      this.refreshChecks();
-      this.updateModelRows();
-    } else if (n.kids) n.kids.hidden = !open;
-    n.ui.tw.textContent = open ? '▼' : '▶';
+    this.highlightWhileFocused(model, n);
+    out.appendChild(model);
+    // 칸을 눌러도 줄 고르기·메뉴가 되지 않게
+    out.addEventListener('click', e => e.stopPropagation());
+    n.ui.line.appendChild(out);
+    n.ui.out = out;
+    n.ui.model = model;
+    this.updateModelRows([n]);
   }
 
   /** 칸에 초점이 있는 동안: 이 줄을 노란 배경으로, 3D 화면에서는 해당 요소·묶음을 점멸 */
-  highlightWhileFocused(input, line, n) {
+  highlightWhileFocused(input, n) {
+    const line = n.ui.line;
     input.addEventListener('focus', () => {
       this.unhighlight();
       line.classList.add('hl'); this.hlRow = line;
@@ -318,8 +260,9 @@ export class ExportDialog {
   }
 
   /** 종류가 모델을 쓰지 않으면 (WALL·FLOOR·CONVEYOR) 모델 칸 비활성, 흐린 글자로 실제로 쓰일 모델 표시 */
-  updateModelRows() {
-    for (const n of this.nodes) {
+  updateModelRows(nodes) {
+    for (const n of nodes || this.S.allNodes) {
+      if (!n.ui?.model || !exportable(n)) continue;
       const type = this.catType.get(n.cat.id);
       const uses = UsesModel(type);
       const eff = this.effectiveModel(n, type);
@@ -335,58 +278,96 @@ export class ExportDialog {
     return type === 'MACHINE' ? $('exMachineModel').value.trim() : type === 'BOX' ? $('exBoxModel').value.trim() : $('exDoorModel').value.trim();
   }
 
-  /** 메인 화면의 표시 상태 → 트리 체크와 개수 (보이는 수/전체) */
-  refreshChecks() {
-    if (this.el.hidden || this.builtFor !== this.S.objects) return;
-    const hidden = this.S.hiddenObjs;
-    for (const n of this.nodes) {
-      const st = this.host.nodeState(n.cat, n.objs);
-      n.ui.cb.checked = st === true; n.ui.cb.indeterminate = st === null;
-      let hid = 0;
-      if (hidden.size) for (const o of n.objs) if (hidden.has(o)) hid++;
-      n.ui.tx.textContent = hid > 0 && st !== false ? `${n.label} (${n.objs.length - hid}/${n.objs.length})` : `${n.label} (${n.objs.length})`;
-    }
-  }
-
-  /** 모두 선택 / 모두 해제 (요소 단위, 메인 화면과 같음) */
-  setAll(on) {
-    const S = this.S;
-    this.host.change(() => { for (const r of this.roots) { if (on) S.hiddenCats.delete(r.cat.id); else S.hiddenCats.add(r.cat.id); } });
-  }
-
-  /** 이 경로의 줄을 펼쳐 보이고 모델 칸에 초점 (없으면 가장 가까운 위 줄) */
-  focusNode(path) {
-    let n = null;
-    const find = p => {
-      for (const r of this.roots) {
-        if (r.path === p) return r;
-        if (!p.startsWith(r.path + Sep)) continue;
-        const walk = x => { if (x.path === p) return x; for (const c of x.children) { if (p === c.path || p.startsWith(c.path + Sep)) { const f = walk(c); if (f) return f; } } return null; };
-        return walk(r);
-      }
-      return null;
-    };
-    for (let p = path; !n && p; ) {
-      n = find(p);
-      const k = p.lastIndexOf(Sep);
-      if (!n) p = k > 0 ? p.slice(0, k) : '';
-    }
-    if (!n) return;
-    const chain = [];
-    for (let x = n.parent; x; x = x.parent) chain.unshift(x);
-    for (const x of chain) this.expand(x, true);
+  /** 이 줄의 모델 칸으로 (출력 탭으로 바꾼 뒤 호출) */
+  focusModel(n) {
+    if (!n.ui) return;
     n.ui.line.scrollIntoView({ block: 'center' });
-    if (!n.ui.model.disabled) n.ui.model.focus();
-    else n.ui.line.classList.add('hl'), setTimeout(() => n.ui.line.classList.remove('hl'), 1500);
+    if (n.ui.model && !n.ui.model.disabled) n.ui.model.focus();
+    else { n.ui.line.classList.add('hl'); setTimeout(() => n.ui.line.classList.remove('hl'), 1500); }
+  }
+
+  // ---------------- 출력에서 제외 (표시와 별도. 브라우저에 저장되어 다음에도 유지) ----------------
+  isPathExcluded(path) {
+    const s = this.settings;
+    if (!s) return false;
+    const k = path.indexOf(Sep);
+    if (s.enabled[k < 0 ? path : path.slice(0, k)] === false) return true;
+    for (let p = path; ;) {
+      if (s.excludedNodes.includes(p)) return true;
+      const j = p.lastIndexOf(Sep);
+      if (j < 0) return false;
+      p = p.slice(0, j);
+    }
+  }
+  /** 이 줄이 출력에서 빠지는지 (문자 / 카테고리 제외 / 위쪽 묶음 제외 포함) */
+  isExcluded(n) { return !!this.settings && (!exportable(n) || this.isPathExcluded(n.path)); }
+  /** 이 줄 자체에 제외가 걸려 있는지 */
+  isExcludedHere(n) {
+    const s = this.settings;
+    return !!s && (n.isCategory ? s.enabled[n.cat.id] === false : s.excludedNodes.includes(n.path));
+  }
+
+  setExcluded(n, excluded) {
+    const s = this.settings;
+    if (!s || !exportable(n)) return;
+    if (n.isCategory) s.enabled[n.cat.id] = !excluded;
+    else if (excluded) { if (!s.excludedNodes.includes(n.path)) s.excludedNodes.push(n.path); }
+    else s.excludedNodes = s.excludedNodes.filter(p => p !== n.path);
+    // 아래쪽 줄의 지정은 정리 (위에서 정함)
+    s.excludedNodes = s.excludedNodes.filter(p => !p.startsWith(n.path + Sep));
+    this.saveSettings(s);
+    this.host.exclusionChanged();
+  }
+
+  /** 지금의 제외 상태 (체크 상태 저장용) */
+  getExclusions() {
+    const s = this.settings, output = {};
+    for (const r of this.S.tree) output[r.cat.id] = s.enabled[r.cat.id] !== false;
+    return { output, excludedPaths: [...s.excludedNodes].sort() };
+  }
+
+  /** 제외 상태를 통째로 바꿈 (저장한 체크 상태 불러오기) */
+  setExclusions(output, excludedPaths) {
+    const s = this.settings;
+    if (!s) return;
+    if (output) for (const [k, v] of Object.entries(output)) if (typeof v === 'boolean') s.enabled[k] = v;
+    if (Array.isArray(excludedPaths)) s.excludedNodes = excludedPaths.filter(x => typeof x === 'string');
+    this.saveSettings(s);
+    this.host.exclusionChanged();
+  }
+
+  // ---------------- 요약: 출력될 물체 수 (종류별) ----------------
+  updateSummary() {
+    const S = this.S;
+    if (!this.settings || !S.objects.length) { $('exSummary').textContent = ''; return; }
+    const excluded = new Set();
+    for (const n of S.allNodes) if (this.isExcludedHere(n)) for (const o of n.objs) excluded.add(o);
+    const byType = new Map();
+    let total = 0;
+    S.objects.forEach((o, i) => {
+      if (!o.cat || o.k === Kind.Label || o.cat.id === 'Label' || excluded.has(i) || !this.host.isShown(i)) return;
+      const t = this.catType.get(o.cat.id);
+      if (!t || t === 'NONE') return;
+      byType.set(t, (byType.get(t) || 0) + 1);
+      total++;
+    });
+    const floors = S.floors.filter(f => !S.hiddenFloors.has(f.floor)).length;
+    const parts = [...byType].sort((a, b) => b[1] - a[1]).map(([t, c]) => `${t} ${c.toLocaleString()}`);
+    $('exSummary').textContent = `출력 대상: ${floors}개 층, 물체 ${total.toLocaleString()}개` + (parts.length ? `  (${parts.join(' · ')})` : '');
   }
 
   // ---------------- 버튼 ----------------
   reset() {
     this.settings = structuredClone(this.S.exportDefaults);
+    this.models.clear(); this.catType.clear();
+    const s = this.settings;
+    for (const n of this.S.allNodes) if (s.nodeModels[n.path]) this.models.set(n.path, s.nodeModels[n.path]);
+    for (const r of this.S.tree) { const ty = s.types[r.cat.id]; this.catType.set(r.cat.id, ty && ty !== 'NONE' ? ty : s.defaultType); }
     this.unhighlight();
     this.showSettings();
-    this.syncFloors();
+    this.saveSettings(s);
     $('exMessage').textContent = '';
+    this.host.exclusionChanged();
   }
 
   async doExport() {
@@ -395,12 +376,11 @@ export class ExportDialog {
     if (!s) return;
     const S = this.S;
     const floors = S.floors.map(f => f.floor).filter(f => !S.hiddenFloors.has(f));
-    if (!floors.length) { $('exMessage').textContent = '층을 1개 이상 선택하세요'; return; }
-    // 메인 화면에서 켜진 요소만 출력 (하나씩 숨긴 물체는 hidden 으로 따로 제외)
-    const enabled = {};
-    for (const c of S.cats) enabled[c.id] = !S.hiddenCats.has(c.id);
-    const nodeModels = {};
-    for (const [p, v] of this.models) if (v.trim()) nodeModels[p] = v.trim();
+    if (!floors.length) { $('exMessage').textContent = '보이는 층이 없습니다. 층을 1개 이상 체크하세요'; return; }
+    // 출력 = 보이는 것 중 제외하지 않은 것: 숨긴 요소는 이번 출력에서만 끔 (저장하는 설정에는 넣지 않음)
+    const enabled = { ...s.enabled };
+    for (const c of S.cats) if (S.hiddenCats.has(c.id)) enabled[c.id] = false;
+    const nodeModels = { ...s.nodeModels };
     const body = { settings: { ...s, enabled, nodeModels }, floors, hidden: [...S.hiddenObjs] };
     delete body.settings.selectableTypes;
 
@@ -419,6 +399,7 @@ export class ExportDialog {
     // 설정은 다음 번을 위해 저장
     this.settings = s;
     this.saveSettings(s);
+    $('exMessage').textContent = '';
     // 다운로드 (브라우저의 다운로드 폴더 또는 저장 위치 묻기 설정에 따름)
     const url = URL.createObjectURL(new Blob([r.text], { type: 'application/json' }));
     const a = document.createElement('a');
@@ -426,26 +407,5 @@ export class ExportDialog {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     this.host.setStatus(`저장: ${r.fileName}  (${r.summary})`);
-    this.close();
-  }
-
-  // 제목 줄을 끌어 창 이동
-  installDrag() {
-    const title = $('exportTitle');
-    let start = null;
-    title.addEventListener('pointerdown', e => {
-      if (e.button !== 0 || e.target.closest('button')) return;
-      const r = this.el.getBoundingClientRect();
-      start = { x: e.clientX - r.left, y: e.clientY - r.top };
-      title.setPointerCapture(e.pointerId);
-    });
-    title.addEventListener('pointermove', e => {
-      if (!start) return;
-      const w = this.el.offsetWidth;
-      const x = Math.max(-w + 80, Math.min(window.innerWidth - 80, e.clientX - start.x));
-      const y = Math.max(0, Math.min(window.innerHeight - 30, e.clientY - start.y));
-      Object.assign(this.el.style, { left: x + 'px', top: y + 'px', right: 'auto' });
-    });
-    title.addEventListener('pointerup', () => { start = null; });
   }
 }

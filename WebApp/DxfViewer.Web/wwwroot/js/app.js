@@ -1,7 +1,7 @@
 // 메인 화면: 파일 열기 → 층/안 확인 → 3D 생성 → 보기 (WPF 판 MainWindow 와 같은 흐름)
 import { Viewer } from './viewer.js';
 import { Kind, buildPart, makeMaterial } from './meshes.js';
-import { ExportDialog } from './export.js';
+import { ExportPanel } from './export.js';
 import { showMenu, hideMenu } from './menu.js';
 
 const $ = id => document.getElementById(id);
@@ -287,7 +287,7 @@ $('zoomAllButton').addEventListener('click', () => zoomAll());
 
 // ---------------- 3D 표시 ----------------
 function clearScene() {
-  exportDlg.close();
+  exportPanel.unhighlight();
   S.hl = null; viewer.clearHighlight();
   for (const p of S.parts.values()) p.mesh?.geometry.dispose();
   S.parts.clear(); S.catObjs.clear(); S.leafPath.clear();
@@ -318,7 +318,9 @@ function showScene(sc) {
   for (const p of S.parts.values()) rebuildPart(p);
   for (const c of S.cats) if (!c.visible) S.hiddenCats.add(c.id);
   buildTreeData(sc.tree);
+  exportPanel.load(); // 출력 설정 (출력 제외 표시에 필요하므로 트리보다 먼저)
   buildViewToggles();
+  if (outputTab) exportPanel.showColumns(true);
   applyVisibility();
   zoomAll();
 }
@@ -368,13 +370,13 @@ function buildViewToggles() {
   updateHiddenInfo();
 }
 
-/** 층 표시 ON/OFF (내보내기 창과 연동) */
+/** 층 표시 ON/OFF */
 function setFloorVisible(fl, on) {
   if (S.hiddenFloors.has(fl) === !on) return;
   if (on) S.hiddenFloors.delete(fl); else S.hiddenFloors.add(fl);
   $('floorToggles').querySelectorAll('input').forEach(cb => { if (+cb.dataset.floor === fl) cb.checked = on; });
   applyVisibility();
-  exportDlg.syncFloors();
+  exportPanel.updateSummary();
 }
 
 // ---------------- 요소 트리 (요소 → 출처 → 크기) ----------------
@@ -419,7 +421,10 @@ function treeLine(n) {
   const tw = document.createElement('span'); tw.className = 'tw';
   tw.textContent = n.children.length ? '▶' : '';
   line.appendChild(tw);
-  if (n.isCategory) { const sw = document.createElement('i'); sw.className = 'sw'; sw.style.background = n.cat.color; line.appendChild(sw); }
+  // 색 견본 (요소 줄만. 묶음 줄은 같은 폭의 빈칸 → 출력 탭의 열이 맞음)
+  const sw = document.createElement('i'); sw.className = n.isCategory ? 'sw' : 'sw blank';
+  if (n.isCategory) sw.style.background = n.cat.color;
+  line.appendChild(sw);
   // 체크 = 보이기·숨기기, 이름 클릭 = 줄 고르기 (3D 에서 하늘색 표시, 다시 누르면 해제)
   const cb = document.createElement('input'); cb.type = 'checkbox';
   const tx = document.createElement('span'); tx.className = 'tx';
@@ -447,10 +452,11 @@ function treeLine(n) {
       { text: n.isCategory ? '이 요소만 표시' : '이 묶음만 표시', act: () => showOnly(n.objs) },
       { text: '모두 표시', act: showAll },
     ];
-    if (n.cat.id !== 'Label') items.push({ text: '모델 지정… (Layout JSON 내보내기)', act: () => exportDlg.open(n.path) });
+    outputItems(items, n, '');
     showMenu(e.clientX, e.clientY, items, endMenuSelection);
     showMenuSelection(n.objs.filter(isShown));
   });
+  if (exportPanel.columns) exportPanel.attach(n);
   return node;
 }
 
@@ -462,8 +468,12 @@ function refreshTree() {
     n.ui.cb.checked = st === true; n.ui.cb.indeterminate = st === null;
     const hid = hiddenCount(n.objs);
     n.ui.tx.textContent = hid > 0 && st !== false ? `${n.label} (${n.objs.length - hid}/${n.objs.length})` : `${n.label} (${n.objs.length})`;
+    // 출력에서 제외: 회색 취소선
+    const ex = n.cat.id !== 'Label' && exportPanel.isExcluded(n);
+    n.ui.tx.classList.toggle('ex', ex);
+    n.ui.tx.title = ex ? `${n.label}\n출력에서 제외 (오른쪽 클릭으로 다시 포함)` : n.label;
   }
-  exportDlg.refreshChecks();
+  exportPanel.updateSummary();
 }
 
 /** 트리 체크를 누름: 켜짐 → 끔, 꺼짐·일부 → 모두 켬 */
@@ -488,7 +498,7 @@ function toggleNode(cat, isCategory, objs) {
 
 function updateHiddenInfo() {
   $('hiddenBar').hidden = !(S.hiddenObjs.size > 0 || S.undo.length > 0);
-  $('hiddenText').textContent = S.hiddenObjs.size > 0 ? `하나씩 숨긴 물체 ${S.hiddenObjs.size.toLocaleString()}개 (내보내기에서도 제외)` : '';
+  $('hiddenText').textContent = S.hiddenObjs.size > 0 ? `하나씩 숨긴 물체 ${S.hiddenObjs.size.toLocaleString()}개 (출력에서도 제외)` : '';
 }
 
 /** 숨김 상태 바꾸기: 바뀌기 전 상태를 되돌리기용으로 쌓고 표시 갱신 */
@@ -502,7 +512,7 @@ function change(act) {
 }
 const setEq = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
 
-/** 바뀐 (층, 요소) 메시만 다시 만들고 화면·트리·내보내기 창 갱신 */
+/** 바뀐 (층, 요소) 메시만 다시 만들고 화면·트리·출력 요약 갱신 */
 function applyChange(beforeObjs) {
   const keys = new Set();
   for (const o of beforeObjs) if (!S.hiddenObjs.has(o)) keys.add(o);
@@ -616,10 +626,10 @@ function onViewMenuClick(p, e) {
     items.push({ text: `이 요소 (${o.cat.name}) 숨기기`, act: () => change(() => S.hiddenCats.add(o.cat.id)) });
     items.push({ text: same.length > 1 ? `같은 것만 표시 (${same.length.toLocaleString()}개)` : '이것만 표시', act: () => showOnly(same) });
     const path = S.leafPath.get(id);
-    if (path) {
+    const leaf = path && S.allNodes.find(x => x.path === path);
+    if (leaf) {
       const sep = ' > ', k = path.indexOf(sep);
-      items.push({ sep: true });
-      items.push({ text: `모델 지정… (묶음: ${k >= 0 ? path.slice(k + sep.length) : o.cat.name})`, act: () => exportDlg.open(path) });
+      outputItems(items, leaf, ` (묶음: ${k >= 0 ? path.slice(k + sep.length) : o.cat.name})`);
     }
   }
   undoItems(items);
@@ -651,7 +661,7 @@ function onBoxSelected(r, e) {
   showMenuSelection(sel);
 }
 
-// ---------------- 강조 (내보내기 창에서 종류·모델 칸을 고른 요소·묶음) ----------------
+// ---------------- 강조 (출력 탭에서 종류·모델 칸을 고른 요소·묶음) ----------------
 function highlight(h) { S.hl = h; refreshHighlight(); }
 function refreshHighlight() {
   const h = S.hl;
@@ -664,11 +674,141 @@ function refreshHighlight() {
   } else viewer.setHighlight(null, S.objects, h.ids.filter(i => !S.hiddenFloors.has(S.objects[i].f)));
 }
 
-// ---------------- 내보내기 창 ----------------
-const exportDlg = new ExportDialog({
+// ---------------- 탭: 표시 / 출력 (Layout JSON) ----------------
+// 트리는 같이 쓰고, 출력 탭에서는 종류·모델 칸과 출력 설정이 보임
+let outputTab = false;
+const exportPanel = new ExportPanel({
   get S() { return S; },
-  nodeState, toggleNode, setFloorVisible, highlight, change, setStatus, floorName,
+  highlight, setStatus, isShown,
+  exclusionChanged: () => refreshTree(),
 });
-$('exportButton').addEventListener('click', () => exportDlg.open(null));
+
+function setTab(output) {
+  outputTab = output;
+  $('tabView').classList.toggle('on', !output);
+  $('tabOutput').classList.toggle('on', output);
+  $('side').classList.toggle('wide', output);
+  $('viewFooter').hidden = output;
+  $('outputFooter').hidden = !output;
+  $('columnHeader').hidden = !output;
+  $('treeHelp').textContent = output
+    ? '보이는 요소 중 취소선이 없는 것을 출력합니다. 체크 = 보이기·숨기기 (출력에도 반영) / 오른쪽 클릭: 출력에서 제외·다시 포함 (표시는 그대로). 모델은 비워 두면 위 줄의 지정 → 종류의 기본 모델'
+    : '▶ 를 펼치면 출처 (레이어·블록·형상·문자) 와 크기별로 묶어 보이기·숨기기. 이름 클릭: 3D 에서 하늘색 표시 (다시 클릭·Esc: 해제) / 오른쪽 클릭: 이것만 표시·출력에서 제외. 취소선 = 출력에서 제외';
+  if (S.objects.length) exportPanel.showColumns(output);
+  if (output) exportPanel.updateSummary();
+  viewer.resize?.();
+}
+$('tabView').addEventListener('click', () => setTab(false));
+$('tabOutput').addEventListener('click', () => setTab(true));
+
+/** 출력 탭으로 바꾸고 이 줄의 모델 칸으로 이동 */
+function goToModel(n) {
+  setTab(true);
+  const chain = [];
+  for (let p = n.parent; p; p = p.parent) chain.unshift(p);
+  for (const p of chain) p.ui?.expand();
+  exportPanel.focusModel(n);
+}
+
+/** 메뉴에 출력 관련 항목 (출력에서 제외·다시 포함, 모델 지정) */
+function outputItems(items, n, suffix) {
+  if (n.cat.id === 'Label') return;
+  if (items.length) items.push({ sep: true });
+  if (exportPanel.isExcludedHere(n)) items.push({ text: '출력에 다시 포함' + suffix, act: () => exportPanel.setExcluded(n, false) });
+  else if (exportPanel.isExcluded(n)) items.push({ text: '출력에서 제외됨 (위 줄에서 제외)' + suffix, off: true });
+  else items.push({ text: '출력에서 제외 (표시는 그대로)' + suffix, act: () => exportPanel.setExcluded(n, true) });
+  items.push({ text: '모델 지정…' + suffix, act: () => goToModel(n) });
+}
+
+// ---------------- 저장한 체크 상태 (표시 + 출력 제외). 고르면 바로 적용, Ctrl+Z 로 되돌리기 ----------------
+const PresetKey = 'layoutconverter.presets';
+function loadPresets() {
+  try { const l = JSON.parse(localStorage.getItem(PresetKey) || '[]'); return Array.isArray(l) ? l.filter(p => p && p.name) : []; }
+  catch { return []; }
+}
+function savePresets(list) {
+  try { localStorage.setItem(PresetKey, JSON.stringify(list)); return true; }
+  catch { setError('체크 상태 저장 실패 (브라우저 저장 공간)'); return false; }
+}
+function fillPresets(select) {
+  const sel = $('presetSelect');
+  sel.textContent = '';
+  sel.add(new Option('(고르기)', ''));
+  for (const p of loadPresets()) sel.add(new Option(p.name, p.name));
+  sel.value = select || '';
+}
+
+/** 지금의 체크 상태 */
+function capturePreset(name) {
+  const p = { name, drawing: $('fileText').textContent, hiddenFloors: [...S.hiddenFloors].sort((a, b) => a - b), cats: {}, hiddenPaths: [], objs: [] };
+  for (const r of S.tree) p.cats[r.cat.id] = !S.hiddenCats.has(r.cat.id);
+  // 통째로 숨긴 묶음 (위 줄이 통째로 숨겨져 있으면 위 줄만). allNodes 는 위 줄 → 아래 줄 순서
+  const covered = new Set();
+  for (const n of S.allNodes) {
+    if (n.isCategory || !n.objs.length || n.objs.every(o => covered.has(o)) || !n.objs.every(o => S.hiddenObjs.has(o))) continue;
+    p.hiddenPaths.push(n.path);
+    for (const o of n.objs) covered.add(o);
+  }
+  // 나머지 하나씩 숨긴 물체: 가장 깊은 줄 경로 + 그 줄 안의 순번 (같은 도면에서만 적용)
+  const byPath = new Map(S.allNodes.map(n => [n.path, n]));
+  const index = new Map();
+  for (const o of S.hiddenObjs) {
+    if (covered.has(o)) continue;
+    const lp = S.leafPath.get(o), leaf = lp && byPath.get(lp);
+    if (!leaf) continue;
+    if (!index.has(lp)) index.set(lp, new Map(leaf.objs.map((x, i) => [x, i])));
+    const k = index.get(lp).get(o);
+    if (k !== undefined) p.objs.push({ path: lp, index: k });
+  }
+  Object.assign(p, exportPanel.getExclusions());
+  return p;
+}
+
+/** 저장한 체크 상태 적용 (이 도면에 없는 층·요소·묶음은 건너뜀) */
+function applyPreset(p) {
+  const byPath = new Map(S.allNodes.map(n => [n.path, n]));
+  const sameDrawing = p.drawing === $('fileText').textContent;
+  for (const f of S.floors) setFloorVisible(f.floor, !(p.hiddenFloors || []).includes(f.floor));
+  let missing = 0;
+  change(() => {
+    S.hiddenObjs.clear();
+    for (const r of S.tree) {
+      const v = p.cats && typeof p.cats[r.cat.id] === 'boolean' ? p.cats[r.cat.id] : r.cat.visible;
+      if (v) S.hiddenCats.delete(r.cat.id); else S.hiddenCats.add(r.cat.id);
+    }
+    for (const path of p.hiddenPaths || []) { const n = byPath.get(path); if (n) for (const o of n.objs) S.hiddenObjs.add(o); else missing++; }
+    if (sameDrawing) for (const x of p.objs || []) { const n = byPath.get(x.path); if (n && x.index >= 0 && x.index < n.objs.length) S.hiddenObjs.add(n.objs[x.index]); }
+  });
+  exportPanel.setExclusions(p.output, p.excludedPaths);
+  const note = [];
+  if (missing) note.push(`이 도면에 없는 묶음 ${missing}개는 건너뜀`);
+  if (!sameDrawing && (p.objs || []).length) note.push(`하나씩 숨긴 물체 ${p.objs.length}개는 다른 도면 (${p.drawing}) 것이라 적용 안 함`);
+  setStatus(`체크 상태 "${p.name}" 적용` + (note.length ? ` (${note.join(', ')})` : ''));
+}
+
+$('presetSelect').addEventListener('change', () => {
+  const name = $('presetSelect').value;
+  const p = name && loadPresets().find(x => x.name === name);
+  if (p && S.objects.length) applyPreset(p);
+});
+$('presetSave').addEventListener('click', () => {
+  if (!S.objects.length) return;
+  const list = loadPresets();
+  const cur = $('presetSelect').value;
+  const name = (prompt('체크 상태 이름 (같은 이름이 있으면 덮어씀)', cur || `체크 상태 ${list.length + 1}`) || '').trim();
+  if (!name) return;
+  const p = capturePreset(name);
+  const i = list.findIndex(x => x.name === name);
+  if (i >= 0) list[i] = p; else list.push(p);
+  if (savePresets(list)) { fillPresets(name); setStatus(`체크 상태 "${name}" 저장`); }
+});
+$('presetDelete').addEventListener('click', () => {
+  const name = $('presetSelect').value;
+  if (!name || !confirm(`체크 상태 "${name}" 를 지울까요?`)) return;
+  savePresets(loadPresets().filter(x => x.name !== name));
+  fillPresets('');
+});
+fillPresets('');
+setTab(false);
 
 showMode('start');

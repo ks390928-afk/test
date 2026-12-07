@@ -30,13 +30,13 @@ namespace DxfViewer.Web
         public readonly object Lock = new object();
     }
 
-    /// <summary>서버 설정 (appsettings.json 의 "DxfViewer")</summary>
+    /// <summary>서버 설정 (appsettings.json 의 "LayoutConverter")</summary>
     public sealed class SessionOptions
     {
         public int MaxSessions = 4;            // 메모리에 남겨 둘 도면 수 (오래된 것부터 지움)
         public int SessionIdleMinutes = 120;   // 이 시간 동안 쓰지 않은 도면은 지움
         public int MaxConcurrentJobs = 1;      // 동시에 분석·3D 생성하는 도면 수 (큰 도면은 수 GB 메모리 사용)
-        public string TempDir = "";            // 업로드 파일 임시 폴더 (비우면 %TEMP%\DxfViewerWeb)
+        public string TempDir = "";            // 업로드 파일 임시 폴더 (비우면 %TEMP%\LayoutConverterWeb)
 
         public static SessionOptions From(IConfiguration c)
         {
@@ -66,8 +66,11 @@ namespace DxfViewer.Web
         public SessionStore(SessionOptions opt)
         {
             _opt = opt ?? new SessionOptions();
-            _dir = string.IsNullOrWhiteSpace(_opt.TempDir) ? Path.Combine(Path.GetTempPath(), "DxfViewerWeb") : _opt.TempDir;
+            _dir = string.IsNullOrWhiteSpace(_opt.TempDir) ? Path.Combine(Path.GetTempPath(), "LayoutConverterWeb") : _opt.TempDir;
             Directory.CreateDirectory(_dir);
+            // 이름 바꾸기 전 임시 폴더 (%TEMP%\DxfViewerWeb) 가 남아 있으면 삭제
+            try { string old = Path.Combine(Path.GetTempPath(), "DxfViewerWeb"); if (Directory.Exists(old)) Directory.Delete(old, true); }
+            catch { /* 사용 중이면 그대로 */ }
             // 이전 실행에서 남은 임시 파일 정리 (세션은 메모리에만 있으므로 다시 쓸 수 없음)
             foreach (var f in Directory.GetFiles(_dir))
                 try { File.Delete(f); } catch { /* 사용 중이면 그대로 */ }

@@ -1,33 +1,37 @@
 #!/usr/bin/env bash
-# DXF / DWG 3D 뷰어 (Web) 를 Linux 서버에 설치하고 systemd 서비스로 등록·시작
+# Layout Converter (Web) 를 Linux 서버에 설치하고 systemd 서비스로 등록·시작
 #
 # 사용법 (배포 폴더 = zip 을 푼 폴더에서, root 권한으로):
-#   sudo bash install-service.sh                # 포트 5080, 설치 위치 /opt/dxfviewer-web
+#   sudo bash install-service.sh                # 포트 5080, 설치 위치 /opt/layoutconverter-web
 #   sudo bash install-service.sh --port 8080    # 다른 포트
 # 다시 실행하면 새 배포 폴더로 갱신 (설정 파일을 고쳤다면 이전 것을 *.bak-날짜 로 보관). 제거는 uninstall-service.sh
 set -euo pipefail
 
 PORT=
-NAME=dxfviewer-web                      # 서비스 이름
-DEST=/opt/dxfviewer-web                 # 설치 위치
-SVC_USER=dxfviewer                      # 실행 계정 (로그인 불가 시스템 계정)
+NAME=layoutconverter-web                # 서비스 이름
+DEST=/opt/layoutconverter-web           # 설치 위치
+SVC_USER=layoutconverter                # 실행 계정 (로그인 불가 시스템 계정)
+OLD_NAME=dxfviewer-web                  # 이름 바꾸기 전 서비스 (있으면 멈추고 등록 해제, 포트는 이어받음)
 while [ $# -gt 0 ]; do
     case "$1" in
         --port) PORT="$2"; shift 2 ;;
         --dest) DEST="$2"; shift 2 ;;
-        *) echo "알 수 없는 인수: $1 (사용법: sudo bash install-service.sh [--port 5080] [--dest /opt/dxfviewer-web])"; exit 1 ;;
+        *) echo "알 수 없는 인수: $1 (사용법: sudo bash install-service.sh [--port 5080] [--dest /opt/layoutconverter-web])"; exit 1 ;;
     esac
 done
 
 if [ "$(id -u)" -ne 0 ]; then echo "root 권한으로 실행하세요: sudo bash $0 $*"; exit 1; fi
-# 포트: 지정이 없으면 이미 등록된 서비스의 포트, 그것도 없으면 5080
+# 포트: 지정이 없으면 이미 등록된 서비스 (이전 이름 포함) 의 포트, 그것도 없으면 5080
 if [ -z "$PORT" ]; then
-    PORT=$(sed -n 's#.*--urls http://[^:]*:\([0-9]*\).*#\1#p' /etc/systemd/system/$NAME.service 2>/dev/null | head -1)
+    for f in /etc/systemd/system/$NAME.service /etc/systemd/system/$OLD_NAME.service; do
+        PORT=$(sed -n 's#.*--urls http://[^:]*:\([0-9]*\).*#\1#p' "$f" 2>/dev/null | head -1)
+        [ -n "$PORT" ] && break
+    done
     PORT=${PORT:-5080}
 fi
-if ! command -v systemctl >/dev/null; then echo "systemd 가 없는 시스템입니다. 직접 실행: ./DxfViewer.Web --urls http://0.0.0.0:$PORT"; exit 1; fi
+if ! command -v systemctl >/dev/null; then echo "systemd 가 없는 시스템입니다. 직접 실행: ./LayoutConverter.Web --urls http://0.0.0.0:$PORT"; exit 1; fi
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ ! -f "$SRC/DxfViewer.Web" ]; then echo "DxfViewer.Web 이 없습니다: $SRC (Linux 용 배포 폴더인지 확인: publish-server.ps1 -Runtime linux-x64)"; exit 1; fi
+if [ ! -f "$SRC/LayoutConverter.Web" ]; then echo "LayoutConverter.Web 이 없습니다: $SRC (Linux 용 배포 폴더인지 확인: publish-server.ps1 -Runtime linux-x64)"; exit 1; fi
 
 # 실행 계정
 if ! id "$SVC_USER" >/dev/null 2>&1; then
@@ -36,6 +40,13 @@ fi
 
 # 실행 중이면 멈춤
 systemctl stop "$NAME" 2>/dev/null || true
+# 이름 바꾸기 전 서비스는 멈추고 등록 해제 (같은 포트를 쓰므로). 그 설치 폴더는 그대로 둠 (지우기: sudo rm -rf /opt/$OLD_NAME)
+if [ -f /etc/systemd/system/$OLD_NAME.service ]; then
+    systemctl disable --now "$OLD_NAME" 2>/dev/null || true
+    rm -f /etc/systemd/system/$OLD_NAME.service
+    systemctl daemon-reload
+    echo "이전 이름의 서비스 $OLD_NAME 을 멈추고 등록 해제했습니다"
+fi
 
 # 파일 복사 (같은 폴더에서 실행했으면 복사 생략). 고친 설정 파일은 보관
 if [ "$SRC" != "$DEST" ]; then
@@ -52,7 +63,7 @@ fi
 # 권한: 쓰기는 root 만, 실행 파일은 755 (Windows 에서 만든 tar.gz 는 모든 파일이 rw-rw-rw- 이고 실행 권한이 없음)
 chown -R root:root "$DEST"
 chmod -R u=rwX,go=rX "$DEST"
-chmod 755 "$DEST/DxfViewer.Web" "$DEST"/*.sh 2>/dev/null || true
+chmod 755 "$DEST/LayoutConverter.Web" "$DEST"/*.sh 2>/dev/null || true
 [ -f "$DEST/createdump" ] && chmod 755 "$DEST/createdump"
 command -v restorecon >/dev/null && restorecon -R "$DEST" >/dev/null 2>&1 || true   # SELinux (RHEL 계열)
 
@@ -63,10 +74,10 @@ if ! (ldconfig -p 2>/dev/null | grep -q libicuuc); then
     echo "libicu 가 없어 국제화 기능 없이 실행합니다 (동작에는 영향 없음. 설치하면 더 좋음: apt install libicu-dev / dnf install libicu)"
 fi
 
-# systemd 서비스 등록. 업로드 임시 파일은 /var/lib/dxfviewer-web/uploads (/tmp 가 메모리인 시스템 대비)
+# systemd 서비스 등록. 업로드 임시 파일은 /var/lib/layoutconverter-web/uploads (/tmp 가 메모리인 시스템 대비)
 cat > /etc/systemd/system/$NAME.service <<UNIT
 [Unit]
-Description=DXF / DWG 3D 뷰어 (Web)
+Description=Layout Converter (Web)
 After=network-online.target
 Wants=network-online.target
 
@@ -75,10 +86,10 @@ Type=notify
 User=$SVC_USER
 Group=$SVC_USER
 WorkingDirectory=$DEST
-ExecStart=$DEST/DxfViewer.Web --urls http://0.0.0.0:$PORT
+ExecStart=$DEST/LayoutConverter.Web --urls http://0.0.0.0:$PORT
 Environment=NOBROWSER=1
 Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1
-Environment=DxfViewer__TempDir=/var/lib/$NAME/uploads
+Environment=LayoutConverter__TempDir=/var/lib/$NAME/uploads
 $ICU
 StateDirectory=$NAME
 Restart=on-failure

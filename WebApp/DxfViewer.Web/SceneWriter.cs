@@ -221,6 +221,13 @@ namespace DxfViewer.Web
             w.WriteStartObject("nodeModels");
             foreach (var kv in s.NodeModels) w.WriteString(kv.Key, kv.Value);
             w.WriteEndObject();
+            // 출력 여부 (규칙 파일의 "disabled" = 처음부터 출력에서 제외) 와 제외한 묶음
+            w.WriteStartObject("enabled");
+            foreach (var c in rules.Categories) w.WriteBoolean(c.Id, !(s.Enabled.TryGetValue(c.Id, out var en) && !en));
+            w.WriteEndObject();
+            w.WriteStartArray("excludedNodes");
+            foreach (var p in s.ExcludedNodes) w.WriteStringValue(p);
+            w.WriteEndArray();
             w.WriteStartArray("selectableTypes");
             foreach (var t in LayoutTypes.Selectable) w.WriteStringValue(LayoutTypes.ToName(t));
             w.WriteEndArray();

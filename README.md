@@ -1,7 +1,11 @@
-# DXF2Unity — DXF / DWG 레이아웃 도면에서 3D 장면 생성
+# Layout Converter — 레이아웃 도면을 인식해 Layout JSON 으로 변환
 
-공장·건물 레이아웃 도면 (DXF / DWG) 을 읽어 바닥·벽·문·창·기둥·계단·도로·경계선·설비·책상·의자·컨베이어·소화기 등을 자동 인식하고 3D 로 표시하는 앱입니다.
-인식 결과는 Dxf2Json 과 같은 형식의 **Layout JSON** 으로 내보낼 수 있습니다.
+공장·건물 레이아웃 도면 (DXF·DWG 읽기 지원) 을 읽어 바닥·벽·문·창·기둥·계단·도로·경계선·설비·책상·의자·컨베이어·소화기 등을 자동 인식하고,
+3D 로 확인하면서 Dxf2Json 과 같은 형식의 **Layout JSON** 으로 변환하는 앱입니다.
+
+- 실행 파일: WPF 판 `LayoutConverter.exe`, Web 판 `LayoutConverter.Web(.exe)` (서비스 이름 `LayoutConverterWeb` / `layoutconverter-web`).
+  저장소 안의 폴더·네임스페이스 이름 (`DxfViewer.*`) 은 예전 이름 그대로입니다.
+- 제3자 소프트웨어 고지와 DWG·DXF 상표 안내: [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt) (아래 "라이선스·상표" 참조)
 
 - **WPF 판 (메인)**: `WinApp/` — C# / .NET 8 / WPF + [HelixToolkit](https://github.com/helix-toolkit/helix-toolkit) (MIT). Unity 불필요.
 - **Web 판**: `WebApp/` — ASP.NET Core (.NET 8) 서버 + 브라우저 3D ([three.js](https://threejs.org/) 0.170.0, MIT). 분석은 서버, 표시는 브라우저.
@@ -16,7 +20,9 @@
 | 경로 | 내용 |
 |---|---|
 | `WinApp/DxfViewer.sln` | WPF 판 솔루션 (Visual Studio 2022 로 열기) |
-| `WinApp/DxfViewer.Wpf/LayoutExportDialog.xaml` | Layout JSON 내보내기 대화상자 |
+| `WinApp/DxfViewer.Wpf/ExportPanel.xaml` | 왼쪽 패널 "출력" 탭의 출력 설정·내보내기 (트리의 종류·모델 칸 포함) |
+| `WinApp/DxfViewer.Wpf/CheckPresets.cs` | 체크 상태 저장·불러오기 |
+| `THIRD-PARTY-NOTICES.txt` | 제3자 소프트웨어 고지 (빌드·배포 폴더에 함께 복사됨) |
 | `UnityApp/` | Unity 2022.3 프로젝트 |
 | `UnityApp/Assets/DxfScene/Core/` | 읽기·영역 (층/안) 검출·요소 인식 (Unity 비의존 C#) |
 | `UnityApp/Assets/DxfScene/Core/Export/` | Layout JSON 출력 (Dxf2Json 형식) |
@@ -34,7 +40,7 @@
 
 1. Visual Studio 2022 (".NET 데스크톱 개발" 워크로드) 로 `WinApp/DxfViewer.sln` 을 열고 F5 로 실행.
    명령으로는 `dotnet run --project WinApp/DxfViewer.Wpf` (Windows, .NET 8 SDK).
-2. "파일 열기…" 또는 화면에 끌어다 놓기로 DXF / DWG 를 연다.
+2. "파일 열기…" 또는 화면에 끌어다 놓기로 도면 (DXF·DWG) 을 연다.
 3. 층·안 확인 (아래 Unity 판 4. 와 같음) → "3D 생성".
 4. 3D 보기: 왼쪽 드래그 회전, 왼쪽+오른쪽 버튼 드래그 (또는 가운데 드래그) 이동, 휠 확대·축소. 왼쪽 패널에서 층·요소 표시 전환.
    - **요소 트리**: 요소의 ▶ 를 펼치면 출처 (레이어·블록 이름·형상 판별 방법·문자) → 크기 (같은 크기 / 벽은 두께 / 나머지는 면적대) 로 자동으로 묶여 있어, 묶음 단위로 체크해 보이기·숨기기 합니다.
@@ -43,23 +49,28 @@
    - **3D 화면 Ctrl+클릭** (Ctrl 을 누른 채 왼쪽 클릭): 메뉴가 열려 있는 동안 대상 물체가 하늘색 반투명으로 표시됨. 트리에서도 그 물체가 든 줄을 펼쳐 골라 둠 (메뉴를 닫으면 그 줄의 물체 전체가 하늘색). 클릭한 물체에 대해 "이것 숨기기" / "같은 것 모두 숨기기" (같은 요소·출처·크기) / "같은 출처 모두 숨기기" / "이 요소 숨기기" / "같은 것만 표시".
    - **Shift + 왼쪽 드래그**: 사각형 안에 완전히 들어간 물체를 골라 (하늘색으로 표시) "선택한 것 숨기기" / "선택한 것만 표시".
    - **Ctrl+Z** 또는 "되돌리기": 숨기기를 하나씩 되돌림. "모두 표시": 하나씩 숨긴 물체와 꺼진 요소를 처음 상태로.
-   - 하나씩 숨긴 물체는 Layout JSON 내보내기에서도 빠집니다.
-5. "Layout JSON 내보내기…" 로 인식 결과를 JSON 파일로 저장 (아래 참조).
-6. 인식 규칙은 exe 와 같은 폴더의 `DxfRules.json`. 수정 후 "규칙 다시 읽고 재분석" 으로 반영.
+   - 하나씩 숨긴 물체는 Layout JSON 에서도 빠집니다 (**보이는 것 = 출력 대상**).
+5. 왼쪽 패널 위의 **표시 | 출력** 탭으로 전환. 트리는 하나이고, "출력" 탭에서는 트리에 종류·모델 칸이 붙고 아래에 출력 설정과 "Layout JSON 내보내기…" 가 나옵니다 (아래 참조).
+6. **출력에서 제외**: 트리 줄 또는 3D 물체 (Ctrl+클릭) 의 오른쪽 클릭 메뉴 "출력에서 제외" — 화면에는 그대로 보이지만 Layout JSON 에서는 빠집니다. 그 줄은 회색 취소선으로 표시. "출력에 다시 포함" 으로 되돌림.
+7. **체크 상태 저장**: 층 아래의 "체크 상태" 에서 "저장…" 으로 이름을 붙여 저장하고, 목록에서 고르면 그대로 적용 (Ctrl+Z 로 되돌리기 가능).
+   층·요소·묶음의 표시와 출력 제외가 저장됩니다. 묶음은 트리 경로로 저장되므로 비슷한 도면에도 쓸 수 있고, 하나씩 숨긴 물체는 같은 도면에만 적용됩니다. 저장 위치 `%AppData%\LayoutConverter\CheckPresets.json`.
+8. 인식 규칙은 exe 와 같은 폴더의 `DxfRules.json`. 수정 후 "규칙 다시 읽고 재분석" 으로 반영.
+9. "정보·라이선스": 버전과 제3자 소프트웨어 고지.
 
 ## 사용법 (Web 판)
 
 1. .NET 8 SDK 가 있는 PC 에서 `dotnet run --project WebApp/DxfViewer.Web` 실행.
    Windows 에서는 브라우저가 자동으로 `http://localhost:5080` 을 엽니다 (자동으로 열지 않으려면 환경 변수 `NOBROWSER=1`).
    다른 주소·포트: `dotnet run --project WebApp/DxfViewer.Web --urls http://0.0.0.0:5080` (같은 네트워크의 다른 PC 에서 접속할 때. 방화벽 허용 필요).
-2. "파일 열기…" 또는 화면에 끌어다 놓기로 DXF / DWG 를 올린다 (서버로 업로드 → 서버에서 분석).
+2. "파일 열기…" 또는 화면에 끌어다 놓기로 도면 (DXF·DWG) 을 올린다 (서버로 업로드 → 서버에서 분석).
 3. 층·안 확인 → "3D 생성" (WPF 판과 같음. 영역이 1개이고 층을 인식했으면 바로 생성).
 4. 3D 보기·요소 트리·Ctrl+클릭 메뉴 (대상은 하늘색 표시)·Shift+드래그 범위 선택·Ctrl+Z 되돌리기: WPF 판 4. 와 같음. 더블클릭: 클릭한 곳을 주시점으로.
-5. "Layout JSON 내보내기…": WPF 판과 같은 창 (요소 트리의 종류·모델 지정, 모델 목록, 출력 설정). "내보내기…" 를 누르면 브라우저의 다운로드로 저장됩니다.
-   설정은 브라우저 (localStorage) 에 저장되어 다음 번에 그대로 쓰입니다. "기본값으로" 는 `DxfRules.json` 의 기본값.
+5. 표시 | 출력 탭·출력에서 제외·체크 상태 저장: WPF 판 5.~7. 과 같음. "Layout JSON 내보내기…" 를 누르면 브라우저의 다운로드로 저장됩니다.
+   출력 설정·출력 제외·체크 상태는 브라우저 (localStorage) 에 저장되어 다음 번에 그대로 쓰입니다. "기본값으로" 는 `DxfRules.json` 의 기본값.
+   "정보·라이선스" 는 제3자 소프트웨어 고지 (`THIRD-PARTY-NOTICES.txt`) 를 새 탭에 엽니다.
 6. 인식 규칙은 서버 실행 폴더 (`bin/…/DxfRules.json`) 의 파일. 수정 후 "규칙 다시 읽고 재분석" 으로 반영.
 
-- 서버는 최근 도면 4개만 메모리에 둡니다 (임시 파일은 `%TEMP%/DxfViewerWeb`). 서버를 다시 시작하면 파일을 다시 열어야 합니다.
+- 서버는 최근 도면 4개만 메모리에 둡니다 (임시 파일은 `%TEMP%/LayoutConverterWeb`). 서버를 다시 시작하면 파일을 다시 열어야 합니다.
 - 브라우저는 WebGL 을 쓰는 최신 Chrome / Edge / Firefox.
 - 인증·HTTPS 는 없습니다. 사내 LAN 안에서만 쓰고 인터넷에 공개하지 마세요.
 
@@ -67,15 +78,16 @@
 
 1. **배포 폴더 만들기** (개발 PC, 저장소 폴더에서):
    `powershell -ExecutionPolicy Bypass -File .\WebApp\publish-server.ps1`
-   → `WebApp\publish\DxfViewerWeb-win-x64\` 와 같은 이름의 `.zip` (약 100MB). .NET 런타임이 들어 있어 서버 기에 .NET 설치가 필요 없습니다.
-2. **서버 기에 복사**: 폴더 (또는 zip 을 푼 것) 를 예를 들어 `C:\DxfViewerWeb` 에 둔다 (사용자 폴더 아래는 피함).
+   → `WebApp\publish\LayoutConverterWeb-win-x64\` 와 같은 이름의 `.zip` (약 100MB). .NET 런타임이 들어 있어 서버 기에 .NET 설치가 필요 없습니다.
+2. **서버 기에 복사**: 폴더 (또는 zip 을 푼 것) 를 예를 들어 `C:\LayoutConverterWeb` 에 둔다 (사용자 폴더 아래는 피함).
 3. **서비스 등록** (서버 기, 관리자 PowerShell, 그 폴더에서):
    `powershell -ExecutionPolicy Bypass -File .\install-service.ps1` (다른 포트: `-Port 8080`)
-   - 서비스 `DxfViewerWeb` 를 자동 시작으로 등록 (실행 계정 LocalService, 비정상 종료 시 1분 후 재시작)
+   - 서비스 `LayoutConverterWeb` 를 자동 시작으로 등록 (실행 계정 LocalService, 비정상 종료 시 1분 후 재시작)
+   - 예전 이름의 서비스 `DxfViewerWeb` 가 있으면 멈추고 등록 해제 (그 폴더는 그대로이므로 필요 없으면 지움)
    - Windows 방화벽에 받는 TCP 포트 허용 규칙 추가
    - 끝나면 접속 주소 (`http://<서버 이름>:5080`) 를 표시
 4. 다른 PC 의 브라우저에서 그 주소를 연다.
-5. **갱신**: 서비스 멈춤 (`Stop-Service DxfViewerWeb`) → 새 배포 폴더로 덮어쓰기 (`appsettings.json`·`DxfRules.json` 을 고쳤다면 보관) → `Start-Service DxfViewerWeb`.
+5. **갱신**: 서비스 멈춤 (`Stop-Service LayoutConverterWeb`) → 새 배포 폴더로 덮어쓰기 (`appsettings.json`·`DxfRules.json` 을 고쳤다면 보관) → `Start-Service LayoutConverterWeb`.
 6. **제거**: `powershell -ExecutionPolicy Bypass -File .\uninstall-service.ps1` (서비스와 방화벽 규칙 제거, 폴더는 그대로).
 
 ### 다른 서버 기에 배치 (Linux 서버, systemd)
@@ -85,43 +97,44 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 1. **배포 파일 만들기** (개발 PC, 저장소 폴더에서):
    - Windows: `powershell -ExecutionPolicy Bypass -File .\WebApp\publish-server.ps1 -Runtime linux-x64`
    - Linux (.NET 8 SDK 있음): `bash WebApp/publish-server.sh`
-   → `WebApp/publish/DxfViewerWeb-linux-x64.tar.gz` (약 45MB, 풀면 약 100MB). ARM 서버는 `linux-arm64`, Alpine 은 `linux-musl-x64`.
+   → `WebApp/publish/LayoutConverterWeb-linux-x64.tar.gz` (약 45MB, 풀면 약 100MB). ARM 서버는 `linux-arm64`, Alpine 은 `linux-musl-x64`.
 2. **서버에 복사해서 풀기** (예: `scp` 로 복사):
-   `mkdir dxfviewer && tar -xzf DxfViewerWeb-linux-x64.tar.gz -C dxfviewer && cd dxfviewer`
-3. **서비스 등록**: `sudo bash install-service.sh` (다른 포트: `--port 8080`, 설치 위치: `--dest /opt/dxfviewer-web` 가 기본)
-   - `/opt/dxfviewer-web` 에 복사, 전용 사용자 `dxfviewer` 로 실행하는 서비스 `dxfviewer-web` 를 자동 시작으로 등록 (비정상 종료 시 1분 후 재시작)
-   - 업로드 임시 파일은 `/var/lib/dxfviewer-web/uploads`
+   `mkdir layoutconverter && tar -xzf LayoutConverterWeb-linux-x64.tar.gz -C layoutconverter && cd layoutconverter`
+3. **서비스 등록**: `sudo bash install-service.sh` (다른 포트: `--port 8080`, 설치 위치: `--dest /opt/layoutconverter-web` 가 기본)
+   - `/opt/layoutconverter-web` 에 복사, 전용 사용자 `layoutconverter` 로 실행하는 서비스 `layoutconverter-web` 를 자동 시작으로 등록 (비정상 종료 시 1분 후 재시작)
+   - 예전 이름의 서비스 `dxfviewer-web` 가 있으면 멈추고 등록 해제 (포트는 이어받음. `/opt/dxfviewer-web` 는 그대로이므로 필요 없으면 지움)
+   - 업로드 임시 파일은 `/var/lib/layoutconverter-web/uploads`
    - ufw / firewalld 가 켜져 있으면 포트 허용
    - libicu 가 없으면 국제화 없는 모드 (`DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`) 로 실행 (화면·내보내기에는 영향 없음)
    - 끝나면 접속 주소 (`http://<서버 IP>:5080`) 를 표시
 4. **갱신**: 새 tar.gz 를 푼 폴더에서 다시 `sudo bash install-service.sh`. 포트는 그대로 유지되고, 서버에서 고친 `appsettings.json`·`DxfRules.json` 은 `*.bak-날짜` 로 보관됩니다 (필요하면 다시 반영).
-5. **제거**: `sudo bash /opt/dxfviewer-web/uninstall-service.sh` (서비스·방화벽 허용 제거, 파일은 그대로). `--purge` 를 붙이면 설치 폴더·임시 폴더·사용자도 삭제.
+5. **제거**: `sudo bash /opt/layoutconverter-web/uninstall-service.sh` (서비스·방화벽 허용 제거, 파일은 그대로). `--purge` 를 붙이면 설치 폴더·임시 폴더·사용자도 삭제.
 
-- 상태: `systemctl status dxfviewer-web` / 로그: `journalctl -u dxfviewer-web -f` / 다시 시작: `sudo systemctl restart dxfviewer-web`
-- 서버 설정은 `/opt/dxfviewer-web/appsettings.json` 의 `"DxfViewer"` (아래 표와 같음, 바꾼 뒤 다시 시작). 인식 규칙은 `/opt/dxfviewer-web/DxfRules.json`.
-- 서비스로 실행하지 않고 시험할 때: 푼 폴더에서 `chmod +x DxfViewer.Web && ./DxfViewer.Web --urls http://0.0.0.0:5080` (Windows 에서 만든 tar.gz 에는 실행 권한이 기록되지 않음. `install-service.sh` 는 권한을 알아서 맞춤).
+- 상태: `systemctl status layoutconverter-web` / 로그: `journalctl -u layoutconverter-web -f` / 다시 시작: `sudo systemctl restart layoutconverter-web`
+- 서버 설정은 `/opt/layoutconverter-web/appsettings.json` 의 `"LayoutConverter"` (아래 표와 같음, 바꾼 뒤 다시 시작). 인식 규칙은 `/opt/layoutconverter-web/DxfRules.json`.
+- 서비스로 실행하지 않고 시험할 때: 푼 폴더에서 `chmod +x LayoutConverter.Web && ./LayoutConverter.Web --urls http://0.0.0.0:5080` (Windows 에서 만든 tar.gz 에는 실행 권한이 기록되지 않음. `install-service.sh` 는 권한을 알아서 맞춤).
 - 클라우드 서버 (AWS·Azure 등) 는 보안 그룹에서도 포트를 허용해야 합니다. 인터넷에 공개하지 마세요.
 
-서버 설정은 배포 폴더의 `appsettings.json` 의 `"DxfViewer"` (바꾼 뒤 Windows 는 `Restart-Service DxfViewerWeb`, Linux 는 `sudo systemctl restart dxfviewer-web`):
+서버 설정은 배포 폴더의 `appsettings.json` 의 `"LayoutConverter"` (예전 이름 `"DxfViewer"` 도 읽음. 바꾼 뒤 Windows 는 `Restart-Service LayoutConverterWeb`, Linux 는 `sudo systemctl restart layoutconverter-web`):
 
 | 키 | 기본값 | 내용 |
 |---|---|---|
 | `MaxSessions` | 4 | 메모리에 남겨 둘 도면 수. 넘으면 오래된 것부터 지움 (사용자 수 + 여유) |
 | `SessionIdleMinutes` | 120 | 이 시간 (분) 동안 쓰지 않은 도면은 지움 (그 뒤 내보내기 하면 "파일을 다시 여세요") |
 | `MaxConcurrentJobs` | 1 | 동시에 분석·3D 생성하는 도면 수. 나머지는 "대기 중" 으로 차례를 기다림 |
-| `TempDir` | (빈칸) | 업로드 파일 임시 폴더. 비우면 서비스 계정의 `%TEMP%\DxfViewerWeb` (Linux 서비스는 `/var/lib/dxfviewer-web/uploads`) |
+| `TempDir` | (빈칸) | 업로드 파일 임시 폴더. 비우면 서비스 계정의 `%TEMP%\LayoutConverterWeb` (Linux 서비스는 `/var/lib/layoutconverter-web/uploads`) |
 
 - 메모리 기준: 300MB 도면의 분석에 약 3.3GB, 480MB 도면 (K.dxf) 에 약 5.3GB. 큰 도면을 다루면 8GB 이상, 여러 사람이 쓰면 16GB 이상 권장 (`MaxConcurrentJobs` 를 늘리면 그만큼 더 필요).
 - 디스크: 열린 도면 수 × 도면 크기 만큼의 임시 공간.
-- 서비스로 실행하지 않고 시험할 때: 배포 폴더에서 `DxfViewer.Web.exe --urls http://0.0.0.0:5080` (방화벽 허용은 따로 필요).
-- 오류는 Windows: 이벤트 뷰어 > Windows 로그 > 응용 프로그램 (원본 `DxfViewerWeb`), Linux: `journalctl -u dxfviewer-web`.
+- 서비스로 실행하지 않고 시험할 때: 배포 폴더에서 `LayoutConverter.Web.exe --urls http://0.0.0.0:5080` (방화벽 허용은 따로 필요).
+- 오류는 Windows: 이벤트 뷰어 > Windows 로그 > 응용 프로그램 (원본 `LayoutConverterWeb`), Linux: `journalctl -u layoutconverter-web`.
 - 내보내기 설정은 각 사용자의 브라우저에 저장되고, 인식 규칙 (`DxfRules.json`) 은 서버의 것을 모두가 같이 씁니다.
 
 ## 사용법 (Unity 판)
 
 1. Unity Hub 에서 `UnityApp` 폴더를 연다 (Unity 2022.3 LTS). 처음에는 자동으로 API 호환 수준이 `.NET Framework` 로 설정됩니다.
 2. `Assets/Scenes/Main.unity` 를 열어 Play, 또는 `File > Build Settings > Windows` 로 빌드.
-3. "파일 열기…" 로 DXF / DWG 선택 (exe 인수로 경로를 넘겨도 열립니다).
+3. "파일 열기…" 로 도면 (DXF·DWG) 선택 (exe 인수로 경로를 넘겨도 열립니다).
 4. **층·안 확인 화면**
    - 도면 안에서 떨어져 있는 그림 (도면 틀 단위) 을 "영역" 으로 검출해 오른쪽 개요도에 번호와 함께 표시합니다.
    - `1F`, `2층`, `지상 1 층`, `B1` 등의 문자로 층을 자동 인식합니다. 인식하지 못한 영역은 층이 빈칸 (빨강) 이 되므로 입력하세요 (`1`, `2`, `B1` 등).
@@ -134,21 +147,20 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 
 ## Layout JSON 내보내기 (Dxf2Json 형식)
 
-3D 생성 후 "Layout JSON 내보내기…" 를 누르면 설정 대화상자가 열립니다.
+3D 생성 후 왼쪽 패널의 **"출력" 탭** 에서 설정하고 "Layout JSON 내보내기…" 로 저장합니다 (예전의 내보내기 대화상자는 없어짐).
 
-- 층·요소의 체크는 메인 화면의 표시 체크와 양방향으로 연동됩니다. 창을 연 채로 3D 화면을 돌려 보며 체크를 바꿀 수 있습니다 (실명·문자 표시는 처음에 꺼져 있음).
-- 메인 화면에서 하나씩 숨긴 물체 (요소 트리의 묶음·3D 화면 선택) 는 출력하지 않습니다.
-- **층**: 출력할 층을 체크.
-- **요소**: 메인 화면과 같은 트리 (요소 → 출처 → 크기) 이고, 체크도 메인 화면과 같습니다 (한쪽을 바꾸면 다른 쪽도 바뀜).
-  요소 줄에서 종류 (FLOOR / WALL / BOX / DOOR / CONVEYOR / MACHINE) 를, 모든 줄에서 **모델** (Type 22 의 Name) 을 고릅니다.
+- **출력 대상 = 보이는 것 − 출력에서 제외한 것**. 층·요소·묶음의 체크와 하나씩 숨긴 물체는 "표시" 탭과 같습니다 (체크는 한 곳뿐).
+  화면에 보이게 둔 채 출력에서만 빼려면 오른쪽 클릭 "출력에서 제외" (회색 취소선). 도로·주차장·구역·미분류 블록은 처음에 출력에서 제외되어 있습니다 (`layoutExport.disabled`).
+  출력 탭 아래에 "출력 대상: N개 층, 물체 N개 (WALL … · BOX …)" 가 나옵니다.
+- **종류·모델 칸**: 요소 줄에서 종류 (FLOOR / WALL / BOX / DOOR / CONVEYOR / MACHINE) 를, 모든 줄에서 **모델** (Type 22 의 Name) 을 고릅니다.
   모델은 비워 두면 위 줄의 지정 → 종류의 기본 모델 (BOX·MACHINE·DOOR 모델) 을 쓰고, 깊은 줄 (작은 묶음) 의 지정이 우선합니다. 모델 칸의 도움말에 실제로 쓰일 모델이 나옵니다.
-  종류·모델 콤보를 연 동안 그 행은 노란색, 3D 화면에서는 해당 요소·묶음이 노란색으로 점멸합니다.
-  메인 화면의 트리 줄 오른쪽 클릭 또는 3D 화면 물체의 Ctrl+클릭 "모델 지정…" 으로 이 창의 해당 줄로 바로 갈 수 있습니다.
+  종류·모델 칸을 연 동안 그 행은 노란색, 3D 화면에서는 해당 요소·묶음이 노란색으로 점멸합니다.
+  트리 줄 오른쪽 클릭 또는 3D 화면 물체의 Ctrl+클릭 "모델 지정…" 으로 출력 탭의 해당 줄로 바로 갈 수 있습니다.
 - **모델 목록**: 모델 칸에서 고를 모델을 한 줄에 1개 "이름, X, Y, 높이" (모델 원래 크기 m) 로 적습니다. BOX 는 Q = 물체 크기 / 원래 크기 (X, Y, 높이), MACHINE 은 Qx·Qy 만 (Qz = 1). 목록에 없는 이름은 종류의 기본 모델 크기를 씁니다.
   기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 벽 (벽·자동 추정 벽·창·경계선) → WALL, 설비 관련 (설비·형상 추정 설비·랙·차량) → MACHINE, **그 밖 (벽이 아닌 물체) 은 BOX** 입니다. 도로·주차장·구역·미분류 블록은 처음에 체크 해제되어 있습니다.
   **수목** 은 BOX 로 나가며 모델은 나무 모델 `A/02/Tree1_0` (원래 크기 5.5 × 5.5, 높이 9.3) 이 기본입니다. 나무는 모양이 찌그러지지 않도록 가로·세로·높이를 같은 배율 (도면의 지름 / 5.5) 로 늘립니다 (예: 지름 5.5 m → 높이 9.3 m, 1.4 m → 2.4 m).
 - **출력 설정**: FLOOR 높이, WALL 높이·두께, FLOOR/WALL 색 (R,G,B 0~1), DOOR/MACHINE/BOX 모델명과 모델 원래 크기, FLOOR 형식 (93 + 94 / 91) 과 바닥 없는 층의 Type (92 / 91), WALL 겹침 정리 (합칠 간격).
-- 설정은 `%AppData%\DxfViewer\LayoutExportSettings.json` 에 저장되어 다음에도 사용됩니다 (종류·체크는 규칙 파일 기본값과 다른 것만 저장). "기본값으로" 는 `DxfRules.json` 의 `layoutExport` 값으로 되돌립니다.
+- 설정은 `%AppData%\LayoutConverter\LayoutExportSettings.json` 에 저장되어 다음에도 사용됩니다 (종류·출력 제외는 규칙 파일 기본값과 다른 것만 저장. 예전 `%AppData%\DxfViewer` 의 파일은 처음 실행 때 복사). "기본값으로" 는 `DxfRules.json` 의 `layoutExport` 값으로 되돌립니다.
   모델 지정은 트리 경로 (`"EquipmentAuto > 형상: 닫힌 도형 > 1.0×1.0m"` 등) 로 저장되므로, 같은 레이어·블록·크기의 묶음이 있는 다른 도면에도 그대로 적용됩니다.
 - 파일 이름 기본값: `<도면명>_YYMMDDhhmmss_Layout.json`
 
@@ -176,7 +188,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   3. L / T 접합부의 끝점을 상대 벽 중심선에 맞춥니다 (연장 / 잘라냄). 같은 두 끝점을 잇는 중복 선은 하나만 남깁니다.
   샘플 도면에서 같은 선 위에 겹친 WALL 길이는 72~76% → 0~0.3%, WALL 요소 수는 약 1/2~1/7 이 됩니다.
 - FLOOR 사각형은 인식된 바닥판 (벽·기둥 범위) 입니다. 91 형식에서는 FLOOR 가 없으면 내보낼 수 없습니다 (93 + 94 형식은 바닥 없는 층이 92 / 91 로 나감).
-- **종류 추가** (PILLAR, 크레인, 문자 등): `Core/Export/LayoutExportSettings.cs` 의 `LayoutType` 에 값을 추가하고 `LayoutExporter.Build` 에 출력 처리를 추가합니다. 카테고리와의 대응은 `DxfRules.json` 의 `layoutExport.types` 또는 대화상자에서 지정합니다.
+- **종류 추가** (PILLAR, 크레인, 문자 등): `Core/Export/LayoutExportSettings.cs` 의 `LayoutType` 에 값을 추가하고 `LayoutExporter.Build` 에 출력 처리를 추가합니다. 카테고리와의 대응은 `DxfRules.json` 의 `layoutExport.types` 또는 출력 탭의 종류 칸에서 지정합니다.
 
 ```jsonc
 "layoutExport": {
@@ -191,7 +203,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
              "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "WALL",
              "Equipment": "MACHINE", "EquipmentAuto": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE" },
-  "disabled": [ "Road", "Parking", "Zone", "Unknown" ],  // 처음에 체크 해제
+  "disabled": [ "Road", "Parking", "Zone", "Unknown" ],  // 처음에 출력에서 제외
   "optimizeWalls": true, "wallMergeDistance": 0.6,      // WALL 겹침 정리
   "models": [ { "name": "A/02/Tree1_0", "size": [ 5.5, 5.5, 9.3 ] } ],  // 모델 목록 (이름 + 원래 크기). 사용자 목록에 없어도 추가됨
   "nodeModels": { "Tree": "A/02/Tree1_0" }                             // 트리 경로 → 모델 (예: "Equipment > 블록: PUMP")
@@ -251,6 +263,14 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 - 카테고리에 `"look": "machine"` 처럼 지정. 그림에는 요소 색을 살짝 곱해서 씀 (요소마다 색감이 조금 다름).
 - 모두 단색 상자로 되돌리려면 `global` 의 `"lookTextures": false`.
 - 그림은 `UnityApp/Assets/StreamingAssets/Textures/{look}.png` (2048×512 = 512×512 칸 4개: 정면 | 옆면 | 뒷면 | 윗면, 윗면 그림의 위쪽 = 뒤). 바꾸려면 같은 배치로 그린 PNG 로 교체하거나 `python Tools/make_textures.py` 를 고쳐서 다시 만듦.
+
+## 라이선스·상표
+
+- 사용하는 라이브러리는 모두 MIT 라이선스입니다: ACadSharp 3.8.30 (DXF·DWG 읽기), HelixToolkit.Wpf 2.27.3 (WPF 3D), three.js r170 (Web 3D), .NET 런타임·ASP.NET Core.
+  저작권 표시와 라이선스 전문은 `THIRD-PARTY-NOTICES.txt` 에 있고, 빌드·배포 폴더에 자동으로 복사되며 앱의 "정보·라이선스" 에서 볼 수 있습니다. 배포할 때 이 파일을 빼지 마세요.
+  라이브러리를 추가·갱신하면 이 파일도 고칩니다.
+- DWG·DXF 는 Autodesk 가 자사 형식에 대해 상표를 주장하는 이름입니다. 이 앱은 Autodesk 와 관계가 없고, 이 이름은 읽을 수 있는 파일 형식을 설명할 때만 씁니다 (제품 이름에는 넣지 않음).
+  DWG 읽기는 ACadSharp (자체 구현) 로 하며 Autodesk RealDWG·ODA SDK·LibreDWG (GPL) 는 쓰지 않습니다. DWG 파일을 쓰지 않고, "TrustedDWG" 표시도 쓰지 않습니다.
 
 ## 샘플 도면 검증 결과 (Core 만, CLI 로 확인)
 
