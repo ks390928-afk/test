@@ -1,8 +1,8 @@
-# 3D 표시용 표면 그림 (텍스처) 만들기: 설비·랙·차량·작업자
+# 3D 표시용 표면 그림 (텍스처) 만들기: 설비·랙·차량·작업자·상자
 #
 # 사용법 (저장소 폴더에서, Python 3 + Pillow + numpy):
 #   python Tools/make_textures.py
-# 결과: UnityApp/Assets/StreamingAssets/Textures/{machine,rack,vehicle,worker}.png
+# 결과: UnityApp/Assets/StreamingAssets/Textures/{machine,rack,vehicle,worker,box}.png
 #   각 그림은 2560×512 = 512×512 칸 5개: 정면 | 옆면 | 뒷면 | 윗면 | 옆면 2 (윗면 그림의 위쪽 = 물체의 뒤쪽)
 #   옆면 2 = 반대쪽 옆면 (작업자만 왼쪽·오른쪽이 다름. 나머지는 옆면과 같은 그림)
 #   어느 변이 정면인지는 SurfaceLook.cs 참조 (가장 긴 변 = 정면, 그 반대 = 뒷면, 나머지 = 옆면. 차량은 짧은 변이 정면·뒷면)
@@ -374,8 +374,28 @@ def worker():
     save(img, 'worker.png', copy_side=False)
 
 
+# ------------------------------------------------------------
+# 상자 (BOX 로 출력하는 물체): 출력 모델 W/01/Box____00_0 은 그림 없는 단색 상자이고 색 = 표시 색 (Cr/Cg/Cb)
+#   → 흰 면 + 가장자리만 조금 어둡게 (모서리가 보이게). 화면에서 요소 색을 그대로 곱함 (SurfaceLook.TintAmount = 1)
+# ------------------------------------------------------------
+def box():
+    img = Image.new('RGB', (W, H), (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    for i in range(TILES):
+        x0 = i * R
+        steps = 24                                       # 가장자리 → 안쪽 3% 까지 어두움 → 흰색
+        for k in range(steps):
+            t = k / (steps - 1)
+            v = int(175 + (255 - 175) * t ** 0.6)
+            m = int(R * 0.03 * k / steps)
+            d.rectangle([x0 + m, m, x0 + R - 1 - m, R - 1 - m], outline=(v, v, v), width=max(1, int(R * 0.03 / steps) + 1))
+        d.rectangle([x0 + int(R * 0.03), int(R * 0.03), x0 + R - 1 - int(R * 0.03), R - 1 - int(R * 0.03)], fill=(255, 255, 255))
+    save(img, 'box.png', copy_side=False)
+
+
 if __name__ == '__main__':
     machine()
     rack()
     vehicle()
     worker()
+    box()

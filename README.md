@@ -30,7 +30,7 @@
 | `UnityApp/Assets/DxfScene/Editor/` | 첫 실행 시 프로젝트 설정 (API 호환 수준 등) |
 | `UnityApp/Assets/Plugins/ACadSharp/` | ACadSharp 3.8.30 (netstandard2.1) |
 | `UnityApp/Assets/StreamingAssets/DxfRules.json` | 인식 규칙 + Layout JSON 기본 설정 |
-| `UnityApp/Assets/StreamingAssets/Textures/` | 설비·랙·차량·작업자 면 그림 (WPF 판·Web 판 공유, `Tools/make_textures.py` 로 만듦, 작업자 원본 그림은 `Tools/texture_src/`) |
+| `UnityApp/Assets/StreamingAssets/Textures/` | 설비·랙·차량·작업자·상자 면 그림 (WPF 판·Web 판 공유, `Tools/make_textures.py` 로 만듦, 작업자 원본 그림은 `Tools/texture_src/`) |
 | `Tools/DxfSceneCli/` | Unity 없이 Core 를 검증하는 콘솔 도구 (.NET 8) |
 | `WebApp/DxfViewer.Web/` | Web 판 서버 (API: `Api.cs`) |
 | `WebApp/DxfViewer.Web/wwwroot/` | Web 판 화면 (HTML / CSS / JavaScript, three.js 포함) |
@@ -251,25 +251,31 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 
 `mode`: `Wall` / `Box` / `Door` / `Window` / `Flat` / `Fence` / `Stair` / `Marker`
 
-### 설비·랙·차량·작업자의 면 그림 (`look`)
+### 면 그림 (출력 종류에 맞춤)
 
-3D 화면에서 설비·랙·차량·작업자는 모양은 상자 그대로 두고, 면에 그림 (텍스처) 을 붙여 그럴듯하게 보이게 합니다 (표시 전용, Layout JSON 출력은 그대로).
+3D 화면에서 상자 모양 물체는 모양은 그대로 두고, 면에 그림 (텍스처) 을 붙여 출력될 모양과 비슷하게 보이게 합니다 (표시 전용, Layout JSON 출력은 그대로).
 삼각형 수는 거의 늘지 않으므로 큰 도면에서도 가볍습니다.
+어떤 그림을 붙일지는 **출력 탭의 종류** 로 정하며, 종류를 바꾸면 3D 화면도 바로 바뀝니다.
 
-| `look` | 기본 카테고리 | 정면 | 옆면 | 뒷면 | 윗면 |
+| 출력 종류 | 그림 | 정면 | 옆면 | 뒷면 | 윗면 |
 |---|---|---|---|---|---|
-| `machine` | 설비, 설비 (형상 추정) | 큰 판 + 미닫이 문 (정사각 창) + 조작반 + 기둥 | 흰 외장 + 작은 창 + 서랍장 | 어두운 기계부 (주름 덮개) + 높은 판 (세로 창) | 열린 안쪽: 작업대·기둥·주축 |
-| `rack` | 랙·키팅 | 기둥 + 주황 보 + 짐 4단 | 끝 틀 (기둥 + 사선 가새) | 정면과 같음 | 짐 윗면 |
-| `vehicle` | 차량·지게차·AGV | 마스트 + 포크 | 차체 + 창 + 바퀴 | 균형추 + 뒷등 | 지붕 (보호 틀) |
-| `worker` | 작업자 | 사람 정면 | 사람 옆모습 (왼쪽·오른쪽이 다름) | 사람 뒷모습 | 안전모 + 어깨 |
+| MACHINE | `machine` (설비) | 큰 판 + 미닫이 문 (정사각 창) + 조작반 + 기둥 | 흰 외장 + 작은 창 + 서랍장 | 어두운 기계부 (주름 덮개) + 높은 판 (세로 창) | 열린 안쪽: 작업대·기둥·주축 |
+| MACHINE (랙·키팅) | `rack` | 기둥 + 주황 보 + 짐 4단 | 끝 틀 (기둥 + 사선 가새) | 정면과 같음 | 짐 윗면 |
+| MACHINE (차량·지게차·AGV) | `vehicle` | 마스트 + 포크 | 차체 + 창 + 바퀴 | 균형추 + 뒷등 | 지붕 (보호 틀) |
+| WORKER | `worker` | 사람 정면 | 사람 옆모습 (왼쪽·오른쪽이 다름) | 사람 뒷모습 | 안전모 + 어깨 |
+| BOX | `box` | 요소 색 + 어두운 모서리 (출력 색 Cr/Cg/Cb 와 같은 색) | 같음 | 같음 | 같음 |
+| 그 밖 (WALL·DOOR·FLOOR·CONVEYOR·출력 안 함) | 없음 | 단색 | | | |
+
+- 랙·차량은 규칙 파일 카테고리의 `"look": "rack"` / `"vehicle"` 이 있으면 MACHINE 이라도 제 그림을 씀. 그 밖의 `look` 값은 지금은 쓰지 않음 (그림은 출력 종류로 정함).
+- 원통 (수목 등)·선 모양 물체에는 그림을 붙이지 않음.
 
 - 어느 면이 정면인지: 가장 긴 변 = 정면, 그 반대쪽 = 뒷면, 나머지 = 옆면 (차량은 짧은 변이 정면·뒷면). 도면에서 앞뒤 방향은 알 수 없으므로 정면·뒷면이 바뀌어 보일 수 있음.
   작업자는 블록 방향 그대로 (블록의 아래쪽 = 정면) 이고, 작업자 그림은 요소 색을 거의 곱하지 않음 (사진 색 그대로).
 - 각 면에는 그림 1장을 면 크기에 맞춰 늘려 붙임 (반복하지 않음). 윗면도 1장.
 
-- 카테고리에 `"look": "machine"` 처럼 지정. 그림에는 요소 색을 살짝 곱해서 씀 (요소마다 색감이 조금 다름).
+- 그림에는 요소 색을 살짝 곱해서 씀 (요소마다 색감이 조금 다름). 상자는 요소 색을 그대로 곱함.
 - 모두 단색 상자로 되돌리려면 `global` 의 `"lookTextures": false`.
-- 그림은 `UnityApp/Assets/StreamingAssets/Textures/{look}.png` (2560×512 = 512×512 칸 5개: 정면 | 옆면 | 뒷면 | 윗면 | 옆면 2, 윗면 그림의 위쪽 = 뒤. 옆면 2 = 반대쪽 옆면으로 작업자만 다른 그림). 바꾸려면 같은 배치로 그린 PNG 로 교체하거나 `python Tools/make_textures.py` (Pillow + numpy) 를 고쳐서 다시 만듦.
+- 그림은 `UnityApp/Assets/StreamingAssets/Textures/{look}.png` (2560×512 = 512×512 칸 5개: 정면 | 옆면 | 뒷면 | 윗면 | 옆면 2, 윗면 그림의 위쪽 = 뒤. 옆면 2 = 반대쪽 옆면으로 작업자만 다른 그림, `box.png` 는 흰 바탕 + 어두운 모서리). 바꾸려면 같은 배치로 그린 PNG 로 교체하거나 `python Tools/make_textures.py` (Pillow + numpy) 를 고쳐서 다시 만듦.
   작업자 그림은 `Tools/texture_src/worker_*.png` (받은 4방향 화면) 에서 사람만 오려 만듦.
 
 ## 라이선스·상표

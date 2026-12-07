@@ -1,6 +1,6 @@
 // 메인 화면: 파일 열기 → 층/안 확인 → 3D 생성 → 보기 (WPF 판 MainWindow 와 같은 흐름)
 import { Viewer } from './viewer.js';
-import { Kind, buildPart, makeMaterial } from './meshes.js';
+import { Kind, buildPart, makeMaterial, lookForType } from './meshes.js';
 import { ExportPanel } from './export.js';
 import { showMenu, hideMenu } from './menu.js';
 
@@ -304,7 +304,7 @@ function showScene(sc) {
   S.floors = sc.floors; S.bounds = sc.bounds; S.storyHeight = sc.storyHeight; S.exportDefaults = sc.exportDefaults;
   S.catById = new Map(S.cats.map(c => [c.id, c]));
   S.catIndex = new Map(S.cats.map((c, i) => [c.id, i]));
-  S.materials = new Map(S.cats.map(c => [c.id, makeMaterial(c, () => viewer.render())]));
+  S.lookTextures = sc.lookTextures !== false;
   S.objects.forEach((o, i) => {
     o.cat = o.c >= 0 ? S.cats[o.c] : null;
     if (!o.cat) return;
@@ -315,14 +315,35 @@ function showScene(sc) {
     if (!S.parts.has(key)) S.parts.set(key, { floor: o.f, catId: o.cat.id, ids: [] });
     S.parts.get(key).ids.push(i);
   });
-  for (const p of S.parts.values()) rebuildPart(p);
   for (const c of S.cats) if (!c.visible) S.hiddenCats.add(c.id);
   buildTreeData(sc.tree);
-  exportPanel.load(); // 출력 설정 (출력 제외 표시에 필요하므로 트리보다 먼저)
+  exportPanel.load(); // 출력 설정 (출력 제외 표시에 필요하므로 트리보다 먼저. 면 그림도 출력 종류로 정하므로 메시보다 먼저)
+  S.matLook = new Map(S.cats.map(c => [c.id, lookOf(c)]));
+  S.materials = new Map(S.cats.map(c => [c.id, makeMaterial(c, () => viewer.render(), S.matLook.get(c.id))]));
+  for (const p of S.parts.values()) rebuildPart(p);
   buildViewToggles();
   if (outputTab) exportPanel.showColumns(true);
   applyVisibility();
   zoomAll();
+}
+
+/** 면 그림 = 출력 종류에 맞춘 그림 (MACHINE·WORKER·BOX). 규칙 파일 lookTextures = false 면 모두 단색 */
+function lookOf(c) {
+  return S.lookTextures ? lookForType(exportPanel.catType.get(c.id), c.look) : null;
+}
+
+/** 출력 종류가 바뀜 → 면 그림이 달라진 요소의 재질·메시만 다시 만듦 */
+function refreshLooks() {
+  let any = false;
+  for (const c of S.cats) {
+    const look = lookOf(c);
+    if (look === S.matLook.get(c.id)) continue;
+    S.matLook.set(c.id, look);
+    S.materials.get(c.id)?.dispose();
+    S.materials.set(c.id, makeMaterial(c, () => viewer.render(), look));
+    for (const p of S.parts.values()) if (p.catId === c.id) { rebuildPart(p); any = true; }
+  }
+  if (any) applyVisibility();
 }
 
 function rebuildPart(p) {
@@ -681,6 +702,7 @@ const exportPanel = new ExportPanel({
   get S() { return S; },
   highlight, setStatus, isShown,
   exclusionChanged: () => refreshTree(),
+  typesChanged: () => refreshLooks(),
 });
 
 function setTab(output) {

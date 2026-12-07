@@ -31,6 +31,8 @@ namespace DxfViewer.Wpf
         void SetStatus(string s);
         /// <summary>출력 제외가 바뀜 → 트리 줄 모양 갱신</summary>
         void ExclusionChanged();
+        /// <summary>요소의 출력 종류가 바뀜 → 면 그림 갱신</summary>
+        void TypesChanged();
     }
 
     /// <summary>
@@ -46,6 +48,13 @@ namespace DxfViewer.Wpf
         public ExportPanel()
         {
             InitializeComponent();
+        }
+
+        /// <summary>요소의 출력 종류 (출력 탭의 종류 칸, 아직 설정을 읽지 않았으면 저장된 설정)</summary>
+        public LayoutType TypeOf(Category c, RuleSet rules)
+        {
+            if (_settings == null) _settings = ExportSettingsStore.Load(rules);
+            return CatType(c);
         }
 
         /// <summary>새 장면: 설정 읽기 (규칙 파일 기본값 + 사용자 저장값)</summary>
@@ -116,7 +125,7 @@ namespace DxfViewer.Wpf
                     n.TypeBox = new ComboBox { Width = 100 };
                     foreach (var t in LayoutTypes.Selectable) n.TypeBox.Items.Add(LayoutTypes.ToName(t));
                     n.TypeBox.SelectedItem = LayoutTypes.ToName(TypeOfSetting(n.Cat));
-                    n.TypeBox.SelectionChanged += (s, e) => { UpdateModelRows(); UpdateSummary(); };
+                    n.TypeBox.SelectionChanged += (s, e) => { UpdateModelRows(); UpdateSummary(); _host?.TypesChanged(); };
                     HighlightWhileOpen(n.TypeBox, n);
                     n.OutCols.Children.Add(n.TypeBox);
                 }
@@ -406,6 +415,7 @@ namespace DxfViewer.Wpf
             SaveQuietly();
             MessageText.Text = "";
             _host.ExclusionChanged();
+            _host.TypesChanged();
         }
 
         // FLOOR 를 나눠 출력할 때만 "바닥 없는 층" Type 선택

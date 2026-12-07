@@ -213,7 +213,7 @@ export class ExportPanel {
       const sel = document.createElement('select');
       for (const t of this.S.exportDefaults.selectableTypes) sel.add(new Option(t, t));
       sel.value = this.catType.get(n.cat.id);
-      sel.addEventListener('change', () => { this.catType.set(n.cat.id, sel.value); this.updateModelRows(); this.updateSummary(); });
+      sel.addEventListener('change', () => { this.catType.set(n.cat.id, sel.value); this.updateModelRows(); this.updateSummary(); this.host.typesChanged?.(); });
       this.highlightWhileFocused(sel, n);
       out.appendChild(sel);
       n.ui.typeSel = sel;
@@ -371,6 +371,7 @@ export class ExportPanel {
     this.saveSettings(s);
     $('exMessage').textContent = '';
     this.host.exclusionChanged();
+    this.host.typesChanged?.();
   }
 
   async doExport() {

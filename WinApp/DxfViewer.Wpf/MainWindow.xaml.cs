@@ -343,13 +343,14 @@ namespace DxfViewer.Wpf
             if (sel.Count == 0 && _builder.Regions.Count == 1) sel[_builder.Regions[0].EffectiveFloor ?? 1] = _builder.Regions[0];
             ShowMode("busy");
             Dictionary<(int, string), ScenePart> models = null;
+            var looks = _rules.Categories.ToDictionary(c => c, LookOf); // 면 그림 (출력 종류로 정함)
             try
             {
                 await Task.Run(() =>
                 {
                     _model = _builder.Build(sel, s => SetStatus(s));
                     SetStatus("메시 생성 중…");
-                    models = WpfSceneBuilder.BuildModels(_model);
+                    models = WpfSceneBuilder.BuildModels(_model, c => looks.TryGetValue(c, out var l) ? l : null);
                 });
             }
             catch (Exception ex)
@@ -572,6 +573,28 @@ namespace DxfViewer.Wpf
         public ICollection<SceneObject> HiddenObjs => _hiddenObjs;
         public void ExclusionChanged() => RefreshTree();
 
+        /// <summary>면 그림 = 출력 종류에 맞춘 그림 (MACHINE·WORKER·BOX). 규칙 파일 lookTextures = false 면 모두 단색</summary>
+        string LookOf(Category c) => _rules != null && _rules.LookTextures ? SurfaceLook.ForType(ExportPane.TypeOf(c, _rules), c.Look) : null;
+
+        /// <summary>출력 종류가 바뀜 → 면 그림이 달라진 요소의 메시만 다시 만듦</summary>
+        public void TypesChanged()
+        {
+            bool any = false;
+            foreach (var key in _partData.Keys.ToList())
+            {
+                var old = _partData[key];
+                string look = LookOf(old.Cat);
+                if (look == old.Look) continue;
+                var np = WpfSceneBuilder.BuildPart(old.Cat, old.All, _hiddenObjs, look);
+                if (old.Mesh != null) _pick.Remove(old.Mesh);
+                if (np.Mesh != null) _pick[np.Mesh] = np;
+                _partData[key] = np;
+                _parts[key].Content = np.Model;
+                any = true;
+            }
+            if (any) ApplyVisibility();
+        }
+
         // ------------------------------------------------------------
         // 요소 트리 (카테고리 → 출처 → 크기) 와 물체 하나씩 숨기기
         // ------------------------------------------------------------
@@ -738,7 +761,7 @@ namespace DxfViewer.Wpf
             foreach (var key in changed.Where(o => o.Cat != null).Select(o => (o.Floor, o.Cat.Id)).Distinct().ToList())
             {
                 if (!_partData.TryGetValue(key, out var old)) continue;
-                var np = WpfSceneBuilder.BuildPart(old.Cat, old.All, _hiddenObjs);
+                var np = WpfSceneBuilder.BuildPart(old.Cat, old.All, _hiddenObjs, old.Look);
                 if (old.Mesh != null) _pick.Remove(old.Mesh);
                 if (np.Mesh != null) _pick[np.Mesh] = np;
                 _partData[key] = np;

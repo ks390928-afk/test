@@ -11,7 +11,17 @@ const EpsU = 3 / 2560, EpsV = 2 / 512;      // 칸 가장자리에서 옆 칸 �
 const tileUV = (t, u, v) => [t / TileCount + EpsU + u * (1 / TileCount - 2 * EpsU), EpsV + v * (1 - 2 * EpsV)];
 const topUV = (u, v) => tileUV(Tile.Top, u, v);
 const DefaultUV = tileUV(Tile.Side, 0.5, 0.5); // 그림 규칙이 없는 형태 (옆면 판 가운데 색)
-const lookTint = look => look === 'worker' ? 0.1 : 0.35;   // 그림에 요소 색을 곱하는 비율 (작업자는 사진 색을 거의 그대로)
+// 그림에 요소 색을 곱하는 비율 (작업자는 사진 색을 거의 그대로, 상자는 요소 색 그대로 = 출력 색)
+const lookTint = look => look === 'worker' ? 0.1 : look === 'box' ? 1 : 0.35;
+
+/**
+ * 출력 종류에 맞춘 면 그림 (SurfaceLook.ForType 과 같음): MACHINE = 설비 (랙·차량은 제 그림),
+ * WORKER = 작업자, BOX = 상자, 나머지 = 단색. catLook = 규칙 파일의 요소 "look"
+ */
+export function lookForType(type, catLook) {
+  if (type === 'MACHINE') return catLook === 'rack' || catLook === 'vehicle' ? catLook : 'machine';
+  return type === 'WORKER' ? 'worker' : type === 'BOX' ? 'box' : null;
+}
 
 /** 정점/삼각형을 모아 BufferGeometry 로. textured = 텍스처 좌표도 만듦 */
 class MeshBuilder {
@@ -206,28 +216,28 @@ function ccw(p) { return signedArea(p) < 0 ? p.slice().reverse() : p; }
 const textures = new Map();   // 그림 이름 → { tex, ok, waiters }
 
 /**
- * 재질 (요소 색·투명도). 요소에 면 그림 (look) 이 있으면 그림을 읽은 뒤 붙임
- * (그림에 요소 색을 살짝 곱함). 읽기 전·실패하면 단색. onChange = 그림을 붙였을 때 (다시 그리기용)
+ * 재질 (요소 색·투명도). 면 그림 (look) 이 있으면 그림을 읽은 뒤 붙임
+ * (그림에 요소 색을 곱함). 읽기 전·실패하면 단색. onChange = 그림을 붙였을 때 (다시 그리기용)
  */
-export function makeMaterial(cat, onChange) {
+export function makeMaterial(cat, onChange, look = null) {
   const transparent = cat.alpha < 0.99;
   const m = new THREE.MeshLambertMaterial({
     color: new THREE.Color(cat.color), transparent, opacity: Math.max(0, Math.min(1, cat.alpha)),
     side: THREE.DoubleSide, depthWrite: !transparent,
   });
-  if (!cat.look) return m;
-  m.userData.look = cat.look;
+  if (!look) return m;
+  m.userData.look = look;
   const apply = tex => {
     m.map = tex;
-    m.color = new THREE.Color(0xffffff).lerp(new THREE.Color(cat.color), lookTint(cat.look));
+    m.color = new THREE.Color(0xffffff).lerp(new THREE.Color(cat.color), lookTint(look));
     m.needsUpdate = true;
     onChange?.();
   };
-  let e = textures.get(cat.look);
+  let e = textures.get(look);
   if (!e) {
     e = { tex: null, ok: false, waiters: [] };
-    textures.set(cat.look, e);
-    new THREE.TextureLoader().load(`textures/${cat.look}.png`, tex => {
+    textures.set(look, e);
+    new THREE.TextureLoader().load(`textures/${look}.png`, tex => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 8;
       e.tex = tex; e.ok = true;

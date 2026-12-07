@@ -173,6 +173,7 @@ namespace DxfViewer.Wpf
         public List<SceneObject> All;    // 이 묶음의 모든 물체 (숨긴 것 포함)
         public Model3D Model;            // 숨긴 물체를 뺀 모델 (모두 숨기면 null)
         public MeshGeometry3D Mesh;
+        public string Look;              // 붙인 면 그림 (출력 종류로 정함, null = 단색)
         public int[] Starts;             // 보이는 물체마다 첫 정점 번호 (오름차순)
         public SceneObject[] Objs;       // 보이는 물체
 
@@ -188,8 +189,8 @@ namespace DxfViewer.Wpf
     /// <summary>SceneModel → WPF 3D 모델 (층 × 카테고리별)</summary>
     public static class WpfSceneBuilder
     {
-        /// <summary>(층, 카테고리Id) → 메시 묶음. 백그라운드 스레드에서 호출 가능 (모두 Freeze)</summary>
-        public static Dictionary<(int floor, string cat), ScenePart> BuildModels(SceneModel model)
+        /// <summary>(층, 카테고리Id) → 메시 묶음. 백그라운드 스레드에서 호출 가능 (모두 Freeze). lookOf = 요소의 면 그림 (출력 종류로 정함)</summary>
+        public static Dictionary<(int floor, string cat), ScenePart> BuildModels(SceneModel model, Func<Category, string> lookOf)
         {
             var result = new Dictionary<(int, string), ScenePart>();
             foreach (var fg in model.Objects.GroupBy(o => o.Floor))
@@ -197,18 +198,19 @@ namespace DxfViewer.Wpf
                 {
                     var cat = cg.Key;
                     if (cat == null || cat.Id == "Label") continue;
-                    var part = BuildPart(cat, cg.ToList(), null);
+                    var part = BuildPart(cat, cg.ToList(), null, lookOf(cat));
                     if (part.Model != null) result[(fg.Key, cat.Id)] = part;
                 }
             return result;
         }
 
-        /// <summary>물체 목록 → 메시 (hidden 에 든 물체는 뺌)</summary>
-        public static ScenePart BuildPart(Category cat, List<SceneObject> all, ICollection<SceneObject> hidden)
+        /// <summary>물체 목록 → 메시 (hidden 에 든 물체는 뺌). look = 면 그림 이름 (null = 단색)</summary>
+        public static ScenePart BuildPart(Category cat, List<SceneObject> all, ICollection<SceneObject> hidden, string look)
         {
-            // 면 그림 (설비·랙·차량) 이 있으면 그림 재질, 그림 파일이 없으면 단색
-            var lookMat = LookMaterial(cat);
-            string look = lookMat != null ? cat.Look : null;
+            // 면 그림이 있으면 그림 재질, 그림 파일이 없으면 단색
+            var lookMat = LookMaterial(cat, look);
+            string wanted = look;
+            look = lookMat != null ? look : null;
             var mb = new WpfMeshBuilder(look != null);
             var starts = new List<int>();
             var objs = new List<SceneObject>();
@@ -219,7 +221,7 @@ namespace DxfViewer.Wpf
                 Add(mb, o, look);
                 if (mb.VertexCount > v) { starts.Add(v); objs.Add(o); }
             }
-            var part = new ScenePart { Cat = cat, All = all, Starts = starts.ToArray(), Objs = objs.ToArray() };
+            var part = new ScenePart { Cat = cat, All = all, Look = wanted, Starts = starts.ToArray(), Objs = objs.ToArray() };
             if (mb.VertexCount == 0) return part;
             var mesh = mb.ToMesh();
             var mat = lookMat ?? MakeMaterial(cat);
@@ -268,17 +270,17 @@ namespace DxfViewer.Wpf
         static readonly ConcurrentDictionary<string, Material> _lookMats = new ConcurrentDictionary<string, Material>();
 
         /// <summary>요소의 면 그림 재질 (그림에 요소 색을 살짝 곱함). 그림이 없으면 null</summary>
-        static Material LookMaterial(Category cat)
+        static Material LookMaterial(Category cat, string look)
         {
-            if (string.IsNullOrEmpty(cat.Look)) return null;
-            string key = $"{cat.Look}|{cat.Color}|{cat.Alpha}";
+            if (string.IsNullOrEmpty(look)) return null;
+            string key = $"{look}|{cat.Color}|{cat.Alpha}";
             if (_lookMats.TryGetValue(key, out var cached)) return cached;
-            var img = _lookImages.GetOrAdd(cat.Look, LoadLookImage);
+            var img = _lookImages.GetOrAdd(look, LoadLookImage);
             Material mat = null;
             if (img != null)
             {
                 var c = (Color)ColorConverter.ConvertFromString(cat.Color);
-                var tinted = Tint(img, c, SurfaceLook.TintAmount(cat.Look));
+                var tinted = Tint(img, c, SurfaceLook.TintAmount(look));
                 // 텍스처 좌표를 그대로 (0~1 = 그림 전체) 쓰도록 Absolute
                 var brush = new ImageBrush(tinted)
                 {

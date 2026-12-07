@@ -74,6 +74,7 @@ namespace DxfViewer.Web
                     w.WriteStartObject();
                     w.WriteString("fileName", fileName);
                     w.WriteNumber("storyHeight", rules.StoryHeight);
+                    w.WriteBoolean("lookTextures", rules.LookTextures); // 면 그림 사용 (그림은 출력 종류로 정함)
 
                     // 요소 (카테고리)
                     w.WriteStartArray("categories");

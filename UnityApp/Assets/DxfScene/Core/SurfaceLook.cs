@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DxfScene.Core.Export;
 
 namespace DxfScene.Core
 {
@@ -10,17 +11,33 @@ namespace DxfScene.Core
     ///  (랙은 긴 변 양쪽 모두 정면 그림, 차량은 긴 변 = 옆면이고 짧은 변이 정면·뒷면,
     ///   작업자는 정면에서 볼 때 오른쪽 옆면 (사람의 왼쪽) = 옆면, 왼쪽 옆면 (사람의 오른쪽) = 옆면 2)
     /// 각 면에 그림 1장을 면 크기에 맞춰 늘려 붙인다 (반복하지 않음).
+    /// 어떤 그림을 붙일지는 출력 종류로 정함 (ForType): MACHINE = 설비 (랙·차량은 제 그림), WORKER = 작업자, BOX = 상자 (요소 색 + 모서리), 나머지 = 단색
     /// WPF (WpfMeshBuilder) 와 Web (meshes.js) 이 같은 규칙을 쓴다
     /// </summary>
     public static class SurfaceLook
     {
-        public static readonly string[] Names = { "machine", "rack", "vehicle", "worker" };
+        public static readonly string[] Names = { "machine", "rack", "vehicle", "worker", "box" };
+
+        /// <summary>
+        /// 출력 종류에 맞춘 그림 이름 (출력되는 모양과 같게 보이도록). 그 밖의 종류는 null (단색).
+        /// catLook = 요소의 규칙 파일 "look". MACHINE 이라도 랙·차량은 제 그림을 그대로 씀
+        /// </summary>
+        public static string ForType(LayoutType type, string catLook)
+        {
+            switch (type)
+            {
+                case LayoutType.Machine: return catLook == "rack" || catLook == "vehicle" ? catLook : "machine";
+                case LayoutType.Worker: return "worker";
+                case LayoutType.Box: return "box";
+                default: return null;
+            }
+        }
 
         /// <summary>그림 칸 번호 (옆면 2 = 반대쪽 옆면, 작업자만 씀)</summary>
         public const int TileFront = 0, TileSide = 1, TileBack = 2, TileTop = 3, TileSide2 = 4, TileCount = 5;
 
-        /// <summary>그림에 요소 색을 곱하는 비율 (작업자는 사진 색을 거의 그대로)</summary>
-        public static double TintAmount(string look) => look == "worker" ? 0.1 : 0.35;
+        /// <summary>그림에 요소 색을 곱하는 비율 (작업자는 사진 색을 거의 그대로, 상자는 요소 색 그대로 = 출력 색)</summary>
+        public static double TintAmount(string look) => look == "worker" ? 0.1 : look == "box" ? 1.0 : 0.35;
 
         /// <summary>알 수 있는 이름이면 소문자로, 아니면 null</summary>
         public static string Normalize(string s)
