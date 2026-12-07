@@ -5,12 +5,13 @@ import * as THREE from 'three';
 export const Kind = { Prism: 0, Box: 1, Flat: 2, Stair: 3, Cylinder: 4, Tree: 5, Label: 6 };
 
 // ---------------- 면 그림 (텍스처). 규칙은 SurfaceLook.cs 와 같음 ----------------
-// 그림 textures/{look}.png (2048×512) = 칸 4개: 정면 | 옆면 | 뒷면 | 윗면 (윗면 그림의 위쪽 = 물체 뒤쪽)
-const Tile = { Front: 0, Side: 1, Back: 2, Top: 3 };
-const EpsU = 2 / 2048, EpsV = 2 / 512;      // 칸 가장자리에서 옆 칸 색이 번지지 않게 조금 안쪽만 씀
-const tileUV = (t, u, v) => [t / 4 + EpsU + u * (0.25 - 2 * EpsU), EpsV + v * (1 - 2 * EpsV)];
+// 그림 textures/{look}.png (2560×512) = 칸 5개: 정면 | 옆면 | 뒷면 | 윗면 | 옆면 2 (윗면 그림의 위쪽 = 물체 뒤쪽)
+const Tile = { Front: 0, Side: 1, Back: 2, Top: 3, Side2: 4 }, TileCount = 5;
+const EpsU = 3 / 2560, EpsV = 2 / 512;      // 칸 가장자리에서 옆 칸 색이 번지지 않게 조금 안쪽만 씀
+const tileUV = (t, u, v) => [t / TileCount + EpsU + u * (1 / TileCount - 2 * EpsU), EpsV + v * (1 - 2 * EpsV)];
 const topUV = (u, v) => tileUV(Tile.Top, u, v);
 const DefaultUV = tileUV(Tile.Side, 0.5, 0.5); // 그림 규칙이 없는 형태 (옆면 판 가운데 색)
+const lookTint = look => look === 'worker' ? 0.1 : 0.35;   // 그림에 요소 색을 곱하는 비율 (작업자는 사진 색을 거의 그대로)
 
 /** 정점/삼각형을 모아 BufferGeometry 로. textured = 텍스처 좌표도 만듦 */
 class MeshBuilder {
@@ -157,7 +158,7 @@ function frame(p) {
   return { t0, n0: [t0[1], -t0[0]] };
 }
 
-/** 변마다 붙일 그림 칸: 가장 긴 변 = 정면, 그 반대 = 뒷면, 나머지 = 옆면 (랙: 긴 변 모두 정면, 차량: 긴 변 = 옆면) */
+/** 변마다 붙일 그림 칸: 가장 긴 변 = 정면, 그 반대 = 뒷면, 나머지 = 옆면 (랙: 긴 변 모두 정면, 차량: 긴 변 = 옆면, 작업자: 양쪽 옆면이 다름) */
 function edgeTiles(look, p) {
   const { t0, n0 } = frame(p);
   return p.map((a, i) => {
@@ -167,6 +168,7 @@ function edgeTiles(look, p) {
     const role = dn > 0.7 ? 0 : dn < -0.7 ? 1 : (nx * t0[0] + ny * t0[1] > 0 ? 2 : 3);
     if (look === 'rack') return role < 2 ? Tile.Front : Tile.Side;
     if (look === 'vehicle') return role < 2 ? Tile.Side : role === 2 ? Tile.Front : Tile.Back;
+    if (look === 'worker') return role === 0 ? Tile.Front : role === 1 ? Tile.Back : role === 2 ? Tile.Side : Tile.Side2;
     return role === 0 ? Tile.Front : role === 1 ? Tile.Back : Tile.Side;
   });
 }
@@ -217,7 +219,7 @@ export function makeMaterial(cat, onChange) {
   m.userData.look = cat.look;
   const apply = tex => {
     m.map = tex;
-    m.color = new THREE.Color(0xffffff).lerp(new THREE.Color(cat.color), 0.35);
+    m.color = new THREE.Color(0xffffff).lerp(new THREE.Color(cat.color), lookTint(cat.look));
     m.needsUpdate = true;
     onChange?.();
   };

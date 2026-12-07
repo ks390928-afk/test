@@ -30,6 +30,7 @@ namespace DxfScene.Core
         public string Block;
         public string Layer;
         public OrientedRect Rect;
+        public Vec2 Origin;     // 블록 기준점 (삽입점)
         public Category Cat;
         public double Height3D; // 블록에 3D 정보가 있으면 높이(mm), 없으면 0
     }

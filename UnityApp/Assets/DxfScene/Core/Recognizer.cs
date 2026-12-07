@@ -666,7 +666,9 @@ namespace DxfScene.Core
                         _model.Objects.Add(new SceneObject { Cat = cat, Kind = ObjKind.Cylinder, Floor = floor, Base = elev, Height = cat.MarkerSize[2], Rect = new OrientedRect { Center = rect.Center, Width = cat.MarkerSize[0], Depth = cat.MarkerSize[1] }, Text = ins.Block });
                         return;
                     }
-                    break;
+                    // 상자 표식 (작업자 등): 도면의 그림 크기와 관계없이 정한 크기. 위치 = 블록 기준점, 방향 = 블록 회전 (블록의 아래쪽 = 정면)
+                    _model.Objects.Add(new SceneObject { Cat = cat, Kind = ObjKind.Box, Floor = floor, Base = elev + cat.Elevation, Height = cat.MarkerSize[2], Rect = new OrientedRect { Center = S(ins.Origin), Width = cat.MarkerSize[0], Depth = cat.MarkerSize[1], Rotation = rect.Rotation }, Text = ins.Block });
+                    return;
             }
             _model.Objects.Add(new SceneObject
             {

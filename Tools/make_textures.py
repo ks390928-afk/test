@@ -1,19 +1,24 @@
-# 3D 표시용 표면 그림 (텍스처) 만들기: 설비·랙·차량
+# 3D 표시용 표면 그림 (텍스처) 만들기: 설비·랙·차량·작업자
 #
-# 사용법 (저장소 폴더에서, Python 3 + Pillow):
+# 사용법 (저장소 폴더에서, Python 3 + Pillow + numpy):
 #   python Tools/make_textures.py
-# 결과: UnityApp/Assets/StreamingAssets/Textures/{machine,rack,vehicle}.png
-#   각 그림은 2048×512 = 512×512 칸 4개: 정면 | 옆면 | 뒷면 | 윗면 (윗면 그림의 위쪽 = 물체의 뒤쪽)
+# 결과: UnityApp/Assets/StreamingAssets/Textures/{machine,rack,vehicle,worker}.png
+#   각 그림은 2560×512 = 512×512 칸 5개: 정면 | 옆면 | 뒷면 | 윗면 | 옆면 2 (윗면 그림의 위쪽 = 물체의 뒤쪽)
+#   옆면 2 = 반대쪽 옆면 (작업자만 왼쪽·오른쪽이 다름. 나머지는 옆면과 같은 그림)
 #   어느 변이 정면인지는 SurfaceLook.cs 참조 (가장 긴 변 = 정면, 그 반대 = 뒷면, 나머지 = 옆면. 차량은 짧은 변이 정면·뒷면)
+#   작업자는 Tools/texture_src/worker_*.png (사용자가 보내 준 4방향 화면) 에서 사람만 오려 붙임
 #   각 면에 그림 1장을 면 크기에 맞춰 늘려 붙임 (반복하지 않음)
 #   화면에서는 요소 색을 살짝 곱해서 씀 → 기본 색은 밝은 회색 위주
 import os
 from PIL import Image, ImageDraw
 
 S = 2                      # 2배로 그린 뒤 줄여서 테두리를 부드럽게
-W, H = 2048 * S, 512 * S   # 그림 전체 (칸 4개)
+TILES = 5                  # 칸 수 (SurfaceLook.TileCount 와 같음)
+W, H = 512 * TILES * S, 512 * S   # 그림 전체
 R = 512 * S                # 한 칸 (정사각형)
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'UnityApp', 'Assets', 'StreamingAssets', 'Textures')
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, '..', 'UnityApp', 'Assets', 'StreamingAssets', 'Textures')
+SRC = os.path.join(HERE, 'texture_src')
 
 
 class Pane:
@@ -55,8 +60,11 @@ def panes(img):
     return [Pane(d, i) for i in range(4)]
 
 
-def save(img, name):
+def save(img, name, copy_side=True):
+    """저장. copy_side = 옆면 2 칸에 옆면 칸을 그대로 복사 (양쪽 옆면이 같은 그림)"""
     os.makedirs(OUT, exist_ok=True)
+    if copy_side:
+        img.paste(img.crop((R, 0, 2 * R, R)), (4 * R, 0))
     img = img.resize((W // S, H // S), Image.LANCZOS)
     path = os.path.join(OUT, name)
     img.save(path, optimize=True)
@@ -310,7 +318,64 @@ def vehicle():
     save(img, 'vehicle.png')
 
 
+# ------------------------------------------------------------
+# 작업자: 사용자가 보내 준 4방향 화면 (정면·오른쪽을 향함·뒷면·왼쪽을 향함) 에서 사람만 오려 붙임
+#   상자 크기 = WORKER_SIZE (폭, 깊이, 높이 m). 사람의 높이 = 칸 높이, 폭은 실제 비율로 (상자 면에 붙이면 원래 비율)
+#   옆면 = 사람의 왼쪽 (밖에서 보면 왼쪽을 향함), 옆면 2 = 사람의 오른쪽 (오른쪽을 향함)
+#   바탕 (화면의 남색) 은 지우고 밝은 회색으로, 윗면은 안전모·어깨를 그림
+# ------------------------------------------------------------
+WORKER_SIZE = (0.64, 0.62, 1.88)
+WORKER_BG = rgb('#E3E6EA')
+SRC_BG = (66, 75, 121)          # 보내 준 화면의 바탕색
+
+
+def cutout(name, face_w):
+    """원본에서 사람만 오려 (바탕 = WORKER_BG) 한 칸 크기 (R×R) 로. face_w = 그 면의 폭 (m)"""
+    import numpy as np
+    a = np.asarray(Image.open(os.path.join(SRC, f'worker_{name}.png')).convert('RGB')).astype(float)
+    bg = np.array(SRC_BG, float)
+    d = np.abs(a - bg).sum(axis=2)
+    alpha = np.clip((d - 40) / 40, 0, 1)                     # 바탕색과 가까울수록 투명 (테두리는 부드럽게)
+    ys, xs = np.nonzero(alpha > 0.5)
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    # 새 바탕에 합성 (테두리의 반투명 부분은 원래 색 그대로 섞음)
+    al = alpha[..., None]
+    out = np.clip(a * al + np.array(WORKER_BG, float) * (1 - al), 0, 255).astype('uint8')
+    img = Image.fromarray(out)
+    # 자를 범위: 세로 = 사람 키 전체, 가로 = 면 폭 (실제 비율, 사람이 더 넓으면 사람 폭)
+    scale = (y1 - y0) / WORKER_SIZE[2]                        # 픽셀 / m
+    w = max(face_w * scale, (x1 - x0) * 1.02)
+    cx = (x0 + x1) / 2
+    box = (cx - w / 2, y0, cx + w / 2, y1)
+    canvas = Image.new('RGB', (int(round(w)) + 2, y1 - y0), WORKER_BG)
+    canvas.paste(img.crop(tuple(int(round(v)) for v in box)), (0, 0))
+    return canvas.resize((R, R), Image.LANCZOS)
+
+
+def worker():
+    img = Image.new('RGB', (W, H), WORKER_BG)
+    fw, dp, _ = WORKER_SIZE
+    img.paste(cutout('front', fw), (0 * R, 0))     # 정면
+    img.paste(cutout('left', dp), (1 * R, 0))      # 옆면 = 사람의 왼쪽
+    img.paste(cutout('back', fw), (2 * R, 0))      # 뒷면
+    img.paste(cutout('right', dp), (4 * R, 0))     # 옆면 2 = 사람의 오른쪽
+
+    # 윗면 (그림 위쪽 = 뒤, 아래쪽 = 앞): 가로로 긴 어깨 (회색 셔츠) + 앞으로 내민 팔·손 + 노란 안전모
+    p = panes(img)[3]
+    shirt, shade, skin = rgb('#8C8F93'), rgb('#6F7276'), rgb('#D9A98C')
+    p.d.ellipse(p.box(0.06, 0.30, 0.94, 0.66), fill=shade)           # 어깨
+    p.d.ellipse(p.box(0.08, 0.32, 0.92, 0.64), fill=shirt)
+    for x in (0.17, 0.83):
+        p.rect(x - 0.06, 0.48, x + 0.06, 0.84, shirt)                 # 앞으로 굽힌 팔
+        p.ellipse(x, 0.87, 0.06, skin)                                # 손
+    p.d.ellipse(p.box(0.29, 0.27, 0.71, 0.73), fill=rgb('#C9A000'))   # 안전모 챙
+    p.ellipse(0.50, 0.48, 0.18, rgb('#F2CC1C'))                       # 안전모
+    p.ellipse(0.45, 0.42, 0.05, rgb('#FFE57A'))                       # 반사
+    save(img, 'worker.png', copy_side=False)
+
+
 if __name__ == '__main__':
     machine()
     rack()
     vehicle()
+    worker()

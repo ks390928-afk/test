@@ -19,12 +19,13 @@ namespace DxfScene.Core.Export
         Conveyor,  // Type 12 (+ 층별 Type 82)
         Machine,   // Type 22 (장비 모델 M/01/5AM_0, 외접 사각형)
         Box,       // Type 22 (상자 모델 W/01/Box____00_0, 방향 있는 상자 + 높이) : 벽이 아닌 물체
+        Worker,    // Type 22 (작업자 모델, 사람 크기 그대로 Q = 1, 위치·방향만)
     }
 
     public static class LayoutTypes
     {
         /// <summary>설정 화면에서 고를 수 있는 종류 (None 제외)</summary>
-        public static readonly LayoutType[] Selectable = { LayoutType.Floor, LayoutType.Wall, LayoutType.Box, LayoutType.Door, LayoutType.Conveyor, LayoutType.Machine };
+        public static readonly LayoutType[] Selectable = { LayoutType.Floor, LayoutType.Wall, LayoutType.Box, LayoutType.Door, LayoutType.Conveyor, LayoutType.Machine, LayoutType.Worker };
 
         public static string ToName(LayoutType t) => t.ToString().ToUpperInvariant();
 
@@ -69,6 +70,7 @@ namespace DxfScene.Core.Export
         public double MachineModelSize = 2.8;                  // MACHINE 모델 원래 크기 (Qx/Qy = 크기 / 이 값)
         public string BoxModel = "W/01/Box____00_0";
         public double[] BoxModelSize = { 1, 1, 0.36 };          // BOX 모델 원래 크기 X, Y(평면), Z(높이) (Q = 크기 / 이 값)
+        public string WorkerModel = "Worker/worker015_0";       // 작업자 모델 (Q = 1)
         public bool OneLineElements = true;                     // JSON 에서 요소 1개를 1행으로 출력
         public bool UseDisplayColor = true;                     // FLOOR/WALL 색에 3D 표시 색 사용 (false 면 FloorColor/WallColor)
         public bool OptimizeWalls = true;                       // 벽 겹침 정리 (양쪽 선·외곽선·중복 → 중심선 1개)
@@ -85,7 +87,7 @@ namespace DxfScene.Core.Export
         public HashSet<string> ExcludedNodes = new HashSet<string>();                       // 출력에서 제외한 트리 묶음 경로 (카테고리 아래 줄)
         public List<LayoutModelDef> Models = new List<LayoutModelDef>();                   // 모델 목록 (이름 + 원래 크기)
         // 요소 트리 경로 → 모델 이름. 경로 = "카테고리Id" / "카테고리Id > 출처" / "카테고리Id > 출처 > 크기"
-        //  깊은 경로가 우선. 지정이 없으면 종류의 기본 모델 (BoxModel / MachineModel / DoorModel)
+        //  깊은 경로가 우선. 지정이 없으면 종류의 기본 모델 (BoxModel / MachineModel / DoorModel / WorkerModel)
         public Dictionary<string, string> NodeModels = new Dictionary<string, string>();
         public const string PathSep = " > ";
 
@@ -122,7 +124,8 @@ namespace DxfScene.Core.Export
 
         /// <summary>종류의 기본 모델 이름</summary>
         public string DefaultModel(LayoutType t) =>
-            t == LayoutType.Machine ? MachineModel : t == LayoutType.Box ? BoxModel : t == LayoutType.Door ? DoorModel : null;
+            t == LayoutType.Machine ? MachineModel : t == LayoutType.Box ? BoxModel : t == LayoutType.Door ? DoorModel :
+            t == LayoutType.Worker ? WorkerModel : null;
 
         /// <summary>모델 이름 → 원래 크기 (X, Y, 높이). 목록에 없으면 종류의 기본 모델 크기</summary>
         public double[] ModelSize(string name, LayoutType t)
@@ -165,6 +168,7 @@ namespace DxfScene.Core.Export
             DoorModel = d.GetStr("doorModel", DoorModel);
             MachineModelSize = d.GetNum("machineModelSize", MachineModelSize);
             BoxModel = d.GetStr("boxModel", BoxModel);
+            WorkerModel = d.GetStr("workerModel", WorkerModel);
             UseDisplayColor = d.GetBool("useDisplayColor", UseDisplayColor);
             OneLineElements = d.GetBool("oneLineElements", OneLineElements);
             OptimizeWalls = d.GetBool("optimizeWalls", OptimizeWalls);
@@ -250,6 +254,7 @@ namespace DxfScene.Core.Export
             Put(b != null && b.MachineModelSize != MachineModelSize, "machineModelSize", N(MachineModelSize));
             Put(b != null && b.DoorModel != DoorModel, "doorModel", LayoutJson.Quote(DoorModel));
             Put(b != null && b.BoxModel != BoxModel, "boxModel", LayoutJson.Quote(BoxModel));
+            Put(b != null && b.WorkerModel != WorkerModel, "workerModel", LayoutJson.Quote(WorkerModel));
             Put(b != null && !b.BoxModelSize.SequenceEqual(BoxModelSize), "boxModelSize", $"[{N(BoxModelSize[0])}, {N(BoxModelSize[1])}, {N(BoxModelSize[2])}]");
             var sb = new StringBuilder();
             sb.Append("{\n");

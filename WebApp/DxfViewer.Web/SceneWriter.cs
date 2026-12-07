@@ -198,6 +198,7 @@ namespace DxfViewer.Web
             w.WriteString("doorModel", s.DoorModel);
             w.WriteString("boxModel", s.BoxModel);
             Arr(w, "boxModelSize", s.BoxModelSize);
+            w.WriteString("workerModel", s.WorkerModel);
             w.WriteBoolean("useDisplayColor", s.UseDisplayColor);
             w.WriteBoolean("oneLineElements", s.OneLineElements);
             w.WriteBoolean("optimizeWalls", s.OptimizeWalls);

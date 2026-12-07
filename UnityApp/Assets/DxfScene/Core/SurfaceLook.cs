@@ -5,18 +5,22 @@ namespace DxfScene.Core
 {
     /// <summary>
     /// 물체의 면에 붙이는 그림 (텍스처) 의 규칙. 모양은 상자 그대로이고 그림만 붙인다 (표시 전용).
-    /// 그림 파일: Textures/{look}.png (2048×512) = 512×512 칸 4개: 정면 | 옆면 | 뒷면 | 윗면 (윗면 그림의 위쪽 = 물체 뒤쪽)
+    /// 그림 파일: Textures/{look}.png (2560×512) = 512×512 칸 5개: 정면 | 옆면 | 뒷면 | 윗면 | 옆면 2 (윗면 그림의 위쪽 = 물체 뒤쪽)
     /// 어느 변이 어느 면인지: 가장 긴 변 = 정면, 그 반대쪽 = 뒷면, 나머지 = 옆면
-    ///  (랙은 긴 변 양쪽 모두 정면 그림, 차량은 긴 변 = 옆면이고 짧은 변이 정면·뒷면)
+    ///  (랙은 긴 변 양쪽 모두 정면 그림, 차량은 긴 변 = 옆면이고 짧은 변이 정면·뒷면,
+    ///   작업자는 정면에서 볼 때 오른쪽 옆면 (사람의 왼쪽) = 옆면, 왼쪽 옆면 (사람의 오른쪽) = 옆면 2)
     /// 각 면에 그림 1장을 면 크기에 맞춰 늘려 붙인다 (반복하지 않음).
     /// WPF (WpfMeshBuilder) 와 Web (meshes.js) 이 같은 규칙을 쓴다
     /// </summary>
     public static class SurfaceLook
     {
-        public static readonly string[] Names = { "machine", "rack", "vehicle" };
+        public static readonly string[] Names = { "machine", "rack", "vehicle", "worker" };
 
-        /// <summary>그림 칸 번호</summary>
-        public const int TileFront = 0, TileSide = 1, TileBack = 2, TileTop = 3, TileCount = 4;
+        /// <summary>그림 칸 번호 (옆면 2 = 반대쪽 옆면, 작업자만 씀)</summary>
+        public const int TileFront = 0, TileSide = 1, TileBack = 2, TileTop = 3, TileSide2 = 4, TileCount = 5;
+
+        /// <summary>그림에 요소 색을 곱하는 비율 (작업자는 사진 색을 거의 그대로)</summary>
+        public static double TintAmount(string look) => look == "worker" ? 0.1 : 0.35;
 
         /// <summary>알 수 있는 이름이면 소문자로, 아니면 null</summary>
         public static string Normalize(string s)
@@ -67,6 +71,7 @@ namespace DxfScene.Core
             {
                 case "rack": return role < 2 ? TileFront : TileSide;
                 case "vehicle": return role < 2 ? TileSide : role == 2 ? TileFront : TileBack;
+                case "worker": return role == 0 ? TileFront : role == 1 ? TileBack : role == 2 ? TileSide : TileSide2;
                 default: return role == 0 ? TileFront : role == 1 ? TileBack : TileSide;
             }
         }

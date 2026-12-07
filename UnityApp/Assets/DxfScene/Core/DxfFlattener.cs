@@ -273,6 +273,7 @@ namespace DxfScene.Core
             {
                 Block = name, Layer = layer, Cat = cat,
                 Rect = new OrientedRect { Center = c, Width = lb.Width * xf.ScaleX, Depth = lb.Height * xf.ScaleY, Rotation = xf.Rotation },
+                Origin = xf.Apply(BasePoint(block)),
                 Height3D = BlockZ(block) * xf.ScaleX,
             };
             _out.Inserts.Add(item);
@@ -384,6 +385,13 @@ namespace DxfScene.Core
         // ------------------------------------------------------------
 
         /// <summary>삽입 엔티티의 블록 좌표 → 부모 좌표 변환</summary>
+        /// <summary>블록 기준점 (블록 좌표). 삽입점에 해당</summary>
+        static Vec2 BasePoint(BlockRecord block)
+        {
+            var bp = block?.BlockEntity?.BasePoint ?? XYZ.Zero;
+            return new Vec2(bp.X, bp.Y);
+        }
+
         static Affine2 InsertAffine(Insert ins)
         {
             var bp = ins.Block?.BlockEntity?.BasePoint ?? XYZ.Zero;

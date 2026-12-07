@@ -29,9 +29,9 @@ namespace DxfViewer.Wpf
 
         static Point3D P(Vec2 v, double z) => new Point3D(v.X, v.Y, z);
 
-        // 면 그림 (Textures/{look}.png, 2048×512): 칸 4개 = 정면 | 옆면 | 뒷면 | 윗면. 규칙은 SurfaceLook / meshes.js 와 같음
+        // 면 그림 (Textures/{look}.png, 2560×512): 칸 5개 = 정면 | 옆면 | 뒷면 | 윗면 | 옆면 2. 규칙은 SurfaceLook / meshes.js 와 같음
         // WPF 의 텍스처 좌표는 그림 위쪽이 v = 0 이므로 위아래를 뒤집음
-        const double EpsU = 2.0 / 2048, EpsV = 2.0 / 512;   // 칸 가장자리에서 옆 칸 색이 번지지 않게 조금 안쪽만 씀
+        const double EpsU = 3.0 / 2560, EpsV = 2.0 / 512;   // 칸 가장자리에서 옆 칸 색이 번지지 않게 조금 안쪽만 씀
         static Point TileUV(int t, double u, double v) =>
             new Point(t / (double)SurfaceLook.TileCount + EpsU + u * (1.0 / SurfaceLook.TileCount - 2 * EpsU), 1 - (EpsV + v * (1 - 2 * EpsV)));
         static Point TopUV(double u, double v) => TileUV(SurfaceLook.TileTop, u, v);
@@ -278,7 +278,7 @@ namespace DxfViewer.Wpf
             if (img != null)
             {
                 var c = (Color)ColorConverter.ConvertFromString(cat.Color);
-                var tinted = Tint(img, c, 0.35);
+                var tinted = Tint(img, c, SurfaceLook.TintAmount(cat.Look));
                 // 텍스처 좌표를 그대로 (0~1 = 그림 전체) 쓰도록 Absolute
                 var brush = new ImageBrush(tinted)
                 {

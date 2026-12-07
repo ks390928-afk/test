@@ -69,6 +69,7 @@ namespace DxfViewer.Wpf
             MachineModelBox.Text = s.MachineModel;
             MachineSizeBox.Text = Num(s.MachineModelSize);
             BoxModelBox.Text = s.BoxModel;
+            WorkerModelBox.Text = s.WorkerModel;
             BoxSizeBox.Text = string.Join(", ", s.BoxModelSize.Select(Num));
             DisplayColorCheck.IsChecked = s.UseDisplayColor;
             OneLineCheck.IsChecked = s.OneLineElements;
@@ -168,7 +169,7 @@ namespace DxfViewer.Wpf
             string text = combo.Text;
             combo.Items.Clear();
             var names = new List<string> { "" };
-            names.AddRange(new[] { BoxModelBox.Text.Trim(), MachineModelBox.Text.Trim(), DoorModelBox.Text.Trim() });
+            names.AddRange(new[] { BoxModelBox.Text.Trim(), MachineModelBox.Text.Trim(), DoorModelBox.Text.Trim(), WorkerModelBox.Text.Trim() });
             if (TryParseModels(ModelListBox.Text, out var list, out _)) names.AddRange(list.Select(x => x.Name));
             foreach (var nm in names.Where(x => x != null).Distinct()) combo.Items.Add(nm);
             combo.Text = text;
@@ -182,7 +183,7 @@ namespace DxfViewer.Wpf
             {
                 if (n.ModelBox == null || !n.Exportable) continue;
                 var type = CatType(n.Cat);
-                bool uses = type == LayoutType.Machine || type == LayoutType.Box || type == LayoutType.Door;
+                bool uses = type == LayoutType.Machine || type == LayoutType.Box || type == LayoutType.Door || type == LayoutType.Worker;
                 n.ModelBox.IsEnabled = uses;
                 n.ModelBox.ToolTip = uses ? $"출력 모델: {EffectiveModel(n, type)}  (비우면 위 줄의 지정 → {LayoutTypes.ToName(type)} 기본 모델)" : $"{LayoutTypes.ToName(type)} 는 모델을 쓰지 않음";
             }
@@ -199,7 +200,8 @@ namespace DxfViewer.Wpf
         {
             for (var x = n; x != null; x = x.Parent)
                 if (x.ModelBox != null && x.ModelBox.Text.Trim().Length > 0) return x.ModelBox.Text.Trim();
-            return type == LayoutType.Machine ? MachineModelBox.Text.Trim() : type == LayoutType.Box ? BoxModelBox.Text.Trim() : DoorModelBox.Text.Trim();
+            return type == LayoutType.Machine ? MachineModelBox.Text.Trim() : type == LayoutType.Box ? BoxModelBox.Text.Trim() :
+                type == LayoutType.Worker ? WorkerModelBox.Text.Trim() : DoorModelBox.Text.Trim();
         }
 
         void ModelSetting_LostFocus(object sender, RoutedEventArgs e) => UpdateModelRows();
@@ -308,6 +310,8 @@ namespace DxfViewer.Wpf
             if (!TryPositive(MachineSizeBox.Text, out s.MachineModelSize)) { error = "MACHINE 모델 크기는 0보다 큰 숫자여야 합니다"; return null; }
             s.BoxModel = BoxModelBox.Text.Trim();
             if (s.BoxModel.Length == 0) { error = "BOX 모델을 입력하세요"; return null; }
+            s.WorkerModel = WorkerModelBox.Text.Trim();
+            if (s.WorkerModel.Length == 0) { error = "WORKER 모델을 입력하세요"; return null; }
             var bs = BoxSizeBox.Text.Split(new[] { ',', ' ', '/' }, StringSplitOptions.RemoveEmptyEntries);
             var bv = new double[3];
             if (bs.Length != 3 || !Enumerable.Range(0, 3).All(i => TryPositive(bs[i], out bv[i]))) { error = "BOX 모델 크기는 0보다 큰 숫자 3개 (X,Y,Z) 로 입력하세요"; return null; }

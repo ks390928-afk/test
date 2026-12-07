@@ -1,6 +1,6 @@
 # Layout Converter — 레이아웃 도면을 인식해 Layout JSON 으로 변환
 
-공장·건물 레이아웃 도면 (DXF·DWG 읽기 지원) 을 읽어 바닥·벽·문·창·기둥·계단·도로·경계선·설비·책상·의자·컨베이어·소화기 등을 자동 인식하고,
+공장·건물 레이아웃 도면 (DXF·DWG 읽기 지원) 을 읽어 바닥·벽·문·창·기둥·계단·도로·경계선·설비·책상·의자·컨베이어·소화기·작업자 등을 자동 인식하고,
 3D 로 확인하면서 Dxf2Json 과 같은 형식의 **Layout JSON** 으로 변환하는 앱입니다.
 
 - 실행 파일: WPF 판 `LayoutConverter.exe`, Web 판 `LayoutConverter.Web(.exe)` (서비스 이름 `LayoutConverterWeb` / `layoutconverter-web`).
@@ -30,7 +30,7 @@
 | `UnityApp/Assets/DxfScene/Editor/` | 첫 실행 시 프로젝트 설정 (API 호환 수준 등) |
 | `UnityApp/Assets/Plugins/ACadSharp/` | ACadSharp 3.8.30 (netstandard2.1) |
 | `UnityApp/Assets/StreamingAssets/DxfRules.json` | 인식 규칙 + Layout JSON 기본 설정 |
-| `UnityApp/Assets/StreamingAssets/Textures/` | 설비·랙·차량 면 그림 (WPF 판·Web 판 공유, `Tools/make_textures.py` 로 만듦) |
+| `UnityApp/Assets/StreamingAssets/Textures/` | 설비·랙·차량·작업자 면 그림 (WPF 판·Web 판 공유, `Tools/make_textures.py` 로 만듦, 작업자 원본 그림은 `Tools/texture_src/`) |
 | `Tools/DxfSceneCli/` | Unity 없이 Core 를 검증하는 콘솔 도구 (.NET 8) |
 | `WebApp/DxfViewer.Web/` | Web 판 서버 (API: `Api.cs`) |
 | `WebApp/DxfViewer.Web/wwwroot/` | Web 판 화면 (HTML / CSS / JavaScript, three.js 포함) |
@@ -157,7 +157,9 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   종류·모델 칸을 연 동안 그 행은 노란색, 3D 화면에서는 해당 요소·묶음이 노란색으로 점멸합니다.
   트리 줄 오른쪽 클릭 또는 3D 화면 물체의 Ctrl+클릭 "모델 지정…" 으로 출력 탭의 해당 줄로 바로 갈 수 있습니다.
 - **모델 목록**: 모델 칸에서 고를 모델을 한 줄에 1개 "이름, X, Y, 높이" (모델 원래 크기 m) 로 적습니다. BOX 는 Q = 물체 크기 / 원래 크기 (X, Y, 높이), MACHINE 은 Qx·Qy 만 (Qz = 1). 목록에 없는 이름은 종류의 기본 모델 크기를 씁니다.
-  기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 벽 (벽·자동 추정 벽·창·경계선) → WALL, 설비 관련 (설비·형상 추정 설비·랙·차량) → MACHINE, **그 밖 (벽이 아닌 물체) 은 BOX** 입니다. 도로·주차장·구역·미분류 블록은 처음에 체크 해제되어 있습니다.
+  기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 벽 (벽·자동 추정 벽·창·경계선) → WALL, 설비 관련 (설비·형상 추정 설비·랙·차량) → MACHINE, 작업자 → WORKER, **그 밖 (벽이 아닌 물체) 은 BOX** 입니다. 도로·주차장·구역·미분류 블록은 처음에 출력에서 제외되어 있습니다.
+  **작업자** 는 블록 이름·레이어 이름에 `WORKER`·`작업자`·`OPERATOR`·`PERSON` 등이 들어간 것 (또는 문자 `작업자`). 도면의 그림 크기와 관계없이 사람 크기 상자 (0.64 × 0.62, 높이 1.88 m) 를 블록 기준점에 두고, 블록 회전을 방향으로 씁니다 (블록의 아래쪽 (-Y) = 정면).
+  종류 칸에서 다른 요소·묶음도 WORKER 로 바꿀 수 있습니다.
   **수목** 은 BOX 로 나가며 모델은 나무 모델 `A/02/Tree1_0` (원래 크기 5.5 × 5.5, 높이 9.3) 이 기본입니다. 나무는 모양이 찌그러지지 않도록 가로·세로·높이를 같은 배율 (도면의 지름 / 5.5) 로 늘립니다 (예: 지름 5.5 m → 높이 9.3 m, 1.4 m → 2.4 m).
 - **출력 설정**: FLOOR 높이, WALL 높이·두께, FLOOR/WALL 색 (R,G,B 0~1), DOOR/MACHINE/BOX 모델명과 모델 원래 크기, FLOOR 형식 (93 + 94 / 91) 과 바닥 없는 층의 Type (92 / 91), WALL 겹침 정리 (합칠 간격).
 - 설정은 `%AppData%\LayoutConverter\LayoutExportSettings.json` 에 저장되어 다음에도 사용됩니다 (종류·출력 제외는 규칙 파일 기본값과 다른 것만 저장. 예전 `%AppData%\DxfViewer` 의 파일은 처음 실행 때 복사). "기본값으로" 는 `DxfRules.json` 의 `layoutExport` 값으로 되돌립니다.
@@ -178,6 +180,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 | BOX | 22 | Name = `W/01/Box____00_0`. 방향 있는 상자: P = 중심, Pz = 띄움 높이, M = 크기·높이 (m), Q = M / 모델 크기 (X 1, Y 1, 높이 0.36), Rz = 회전 (도), Cr/Cg/Cb = 3D 화면의 표시 색. 수목은 Name = `A/02/Tree1_0`, Qx = Qy = Qz = 지름 / 5.5, Mz = 9.3 × Q |
 | CONVEYOR | 82 / 12 | 영역 → 중심선 경로. 층마다 첫 Type 12 앞에 Type 82 |
 | DOOR | 22 | Name = DOOR 모델 (`A/03/ACC600000`), 위치 = 문 중심, Group 3 |
+| WORKER | 22 | Name = WORKER 모델 (기본 `Worker/worker015_0`, 출력 설정에서 변경). 사람 크기 그대로: Q = 1, M = 표시 상자 크기, 위치 = 중심, Rz = 방향 (-180~180 도, 블록 회전) |
 
 - 좌표는 m. 93 + 94 형식이면 모든 층·요소가 전체 범위 (93) 중심을 (0,0) 으로 한 공통 좌표라 1F·2F 의 위치 관계가 그대로 나옵니다 (층 맞춤은 층·안 확인 화면: 자동 또는 회전 지정 + 위치 보정). 91 형식이면 각 FLOOR 중심 기준. 숫자는 소수 3자리. "JSON 의 요소 1개를 1행으로 출력" (기본 ON) 이면 `e` 배열의 요소를 1행씩 씁니다.
 - 벽·울타리·띠 같은 얇은 요소는 중심선으로, 끝점이 0.25 m 이내로 이어지면 하나의 다중점 WALL 로 합칩니다.
@@ -196,13 +199,15 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
   "machineModel": "M/01/5AM_0", "machineModelSize": 2.8, "doorModel": "A/03/ACC600000",
   "boxModel": "W/01/Box____00_0", "boxModelSize": [ 1, 1, 0.36 ],   // X, Y(평면), Z(높이)
+  "workerModel": "Worker/worker015_0",         // 작업자 모델 (Q = 1)
   "useDisplayColor": true,                     // FLOOR/WALL 색 = 3D 표시 색
   "splitFloor": true,                          // FLOOR = 93 (전체 범위) + 94 (바닥 부분). false 면 층마다 91
   "noFloorType": 92,                           // 바닥이 하나도 없는 층의 Type (92 또는 91)
   "defaultType": "BOX",                        // 지정 없는 카테고리
   "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
              "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "WALL",
-             "Equipment": "MACHINE", "EquipmentAuto": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE" },
+             "Equipment": "MACHINE", "EquipmentAuto": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE",
+             "Worker": "WORKER" },
   "disabled": [ "Road", "Parking", "Zone", "Unknown" ],  // 처음에 출력에서 제외
   "optimizeWalls": true, "wallMergeDistance": 0.6,      // WALL 겹침 정리
   "models": [ { "name": "A/02/Tree1_0", "size": [ 5.5, 5.5, 9.3 ] } ],  // 모델 목록 (이름 + 원래 크기). 사용자 목록에 없어도 추가됨
@@ -246,9 +251,9 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 
 `mode`: `Wall` / `Box` / `Door` / `Window` / `Flat` / `Fence` / `Stair` / `Marker`
 
-### 설비·랙·차량의 면 그림 (`look`)
+### 설비·랙·차량·작업자의 면 그림 (`look`)
 
-3D 화면에서 설비·랙·차량은 모양은 상자 그대로 두고, 면에 그림 (텍스처) 을 붙여 그럴듯하게 보이게 합니다 (표시 전용, Layout JSON 출력은 그대로).
+3D 화면에서 설비·랙·차량·작업자는 모양은 상자 그대로 두고, 면에 그림 (텍스처) 을 붙여 그럴듯하게 보이게 합니다 (표시 전용, Layout JSON 출력은 그대로).
 삼각형 수는 거의 늘지 않으므로 큰 도면에서도 가볍습니다.
 
 | `look` | 기본 카테고리 | 정면 | 옆면 | 뒷면 | 윗면 |
@@ -256,13 +261,16 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 | `machine` | 설비, 설비 (형상 추정) | 큰 판 + 미닫이 문 (정사각 창) + 조작반 + 기둥 | 흰 외장 + 작은 창 + 서랍장 | 어두운 기계부 (주름 덮개) + 높은 판 (세로 창) | 열린 안쪽: 작업대·기둥·주축 |
 | `rack` | 랙·키팅 | 기둥 + 주황 보 + 짐 4단 | 끝 틀 (기둥 + 사선 가새) | 정면과 같음 | 짐 윗면 |
 | `vehicle` | 차량·지게차·AGV | 마스트 + 포크 | 차체 + 창 + 바퀴 | 균형추 + 뒷등 | 지붕 (보호 틀) |
+| `worker` | 작업자 | 사람 정면 | 사람 옆모습 (왼쪽·오른쪽이 다름) | 사람 뒷모습 | 안전모 + 어깨 |
 
 - 어느 면이 정면인지: 가장 긴 변 = 정면, 그 반대쪽 = 뒷면, 나머지 = 옆면 (차량은 짧은 변이 정면·뒷면). 도면에서 앞뒤 방향은 알 수 없으므로 정면·뒷면이 바뀌어 보일 수 있음.
+  작업자는 블록 방향 그대로 (블록의 아래쪽 = 정면) 이고, 작업자 그림은 요소 색을 거의 곱하지 않음 (사진 색 그대로).
 - 각 면에는 그림 1장을 면 크기에 맞춰 늘려 붙임 (반복하지 않음). 윗면도 1장.
 
 - 카테고리에 `"look": "machine"` 처럼 지정. 그림에는 요소 색을 살짝 곱해서 씀 (요소마다 색감이 조금 다름).
 - 모두 단색 상자로 되돌리려면 `global` 의 `"lookTextures": false`.
-- 그림은 `UnityApp/Assets/StreamingAssets/Textures/{look}.png` (2048×512 = 512×512 칸 4개: 정면 | 옆면 | 뒷면 | 윗면, 윗면 그림의 위쪽 = 뒤). 바꾸려면 같은 배치로 그린 PNG 로 교체하거나 `python Tools/make_textures.py` 를 고쳐서 다시 만듦.
+- 그림은 `UnityApp/Assets/StreamingAssets/Textures/{look}.png` (2560×512 = 512×512 칸 5개: 정면 | 옆면 | 뒷면 | 윗면 | 옆면 2, 윗면 그림의 위쪽 = 뒤. 옆면 2 = 반대쪽 옆면으로 작업자만 다른 그림). 바꾸려면 같은 배치로 그린 PNG 로 교체하거나 `python Tools/make_textures.py` (Pillow + numpy) 를 고쳐서 다시 만듦.
+  작업자 그림은 `Tools/texture_src/worker_*.png` (받은 4방향 화면) 에서 사람만 오려 만듦.
 
 ## 라이선스·상표
 

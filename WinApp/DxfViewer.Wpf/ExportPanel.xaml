@@ -24,6 +24,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Grid.Resources>
                         <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="0,3,6,3"/></Style>
@@ -61,10 +62,13 @@
                     <TextBlock Grid.Row="4" Grid.Column="3" Text="MACHINE 모델 크기" ToolTip="모델 원래 크기 (m). Qx/Qy = 물체 크기 / 모델 크기"/>
                     <TextBox Grid.Row="4" Grid.Column="4" x:Name="MachineSizeBox"/>
 
-                    <CheckBox Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="5" x:Name="DisplayColorCheck" Margin="0,6,0,0"
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="WORKER 모델" ToolTip="작업자 (Type 22) 의 Name. 사람 크기 그대로 (Q = 1), 위치·방향만 도면에서"/>
+                    <TextBox Grid.Row="5" Grid.Column="1" x:Name="WorkerModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
+
+                    <CheckBox Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="5" x:Name="DisplayColorCheck" Margin="0,6,0,0"
                               Content="FLOOR / WALL 색에 3D 화면의 표시 색 사용 (해제하면 위의 FLOOR 색 / WALL 색)"
                               Checked="DisplayColor_Changed" Unchecked="DisplayColor_Changed"/>
-                    <DockPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="5" Margin="0,4,0,0">
+                    <DockPanel Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="5" Margin="0,4,0,0">
                         <ComboBox x:Name="NoFloorTypeCombo" DockPanel.Dock="Right" Width="60" ToolTip="바닥 (FLOOR 종류 요소) 이 하나도 없는 층의 Type">
                             <ComboBoxItem Content="92"/>
                             <ComboBoxItem Content="91"/>
@@ -74,17 +78,17 @@
                                   Content="FLOOR 를 93 (전체 범위) + 94 (바닥 부분) 으로 출력 (해제하면 층마다 91)"
                                   ToolTip="93 = 모든 층의 바닥을 합친 범위. 모든 요소의 좌표는 그 중심 기준 (층끼리 위치가 맞음). 해제하면 예전 형식 (각 층 중심 기준)"/>
                     </DockPanel>
-                    <CheckBox Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="5" x:Name="OneLineCheck" Margin="0,4,0,0"
+                    <CheckBox Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="5" x:Name="OneLineCheck" Margin="0,4,0,0"
                               Content="JSON 의 요소 1개를 1행으로 출력"/>
-                    <DockPanel Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="5" Margin="0,4,0,0">
+                    <DockPanel Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="5" Margin="0,4,0,0">
                         <TextBox x:Name="WallMergeBox" DockPanel.Dock="Right" Width="60" ToolTip="이 거리 (m) 이내의 나란한 벽 선은 같은 벽으로 보고 중심선 1개로 합침"/>
                         <TextBlock DockPanel.Dock="Right" Text="합칠 간격 (m)" Margin="8,0,6,0" VerticalAlignment="Center"/>
                         <CheckBox x:Name="OptimizeWallsCheck" VerticalAlignment="Center"
                                   Content="WALL 겹침 정리 (벽 양쪽 선·외곽선·중복 선 → 중심선 1개, 모서리 맞춤)"/>
                     </DockPanel>
-                    <TextBlock Grid.Row="9" Grid.Column="0" Text="모델 목록" VerticalAlignment="Top"
+                    <TextBlock Grid.Row="10" Grid.Column="0" Text="모델 목록" VerticalAlignment="Top"
                                ToolTip="요소 트리의 모델 칸에서 고를 모델. 한 줄에 1개: 이름, X, Y, 높이 (모델 원래 크기 m)"/>
-                    <TextBox Grid.Row="9" Grid.Column="1" Grid.ColumnSpan="4" x:Name="ModelListBox" AcceptsReturn="True" Height="64"
+                    <TextBox Grid.Row="10" Grid.Column="1" Grid.ColumnSpan="4" x:Name="ModelListBox" AcceptsReturn="True" Height="64"
                              VerticalScrollBarVisibility="Auto" FontFamily="Consolas" LostKeyboardFocus="ModelSetting_LostFocus"
                              ToolTip="한 줄에 1개: 이름, X, Y, 높이 (모델 원래 크기 m). 예: M/02/RACK_0, 2, 1, 2.5"/>
                 </Grid>

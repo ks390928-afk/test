@@ -36,7 +36,7 @@ namespace DxfScene.Core
         public double Alpha = 1.0;
         public bool Visible = true;
         public bool UseSizeText = false; // "4.0 X 4.5", "H : 14m" 같은 문자로 크기 보정
-        public string Look;              // 면에 붙일 그림 (표시 전용): machine (설비) / rack (랙) / vehicle (차량). 없으면 단색
+        public string Look;              // 면에 붙일 그림 (표시 전용): machine (설비) / rack (랙) / vehicle (차량) / worker (작업자). 없으면 단색
 
         public bool MatchLayer(string s) => Any(Layers, s);
         public bool MatchBlock(string s) => Any(Blocks, s);

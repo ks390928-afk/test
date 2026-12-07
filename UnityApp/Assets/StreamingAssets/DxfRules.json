@@ -47,13 +47,15 @@
     "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
     "machineModel": "M/01/5AM_0", "machineModelSize": 2.8, "doorModel": "A/03/ACC600000",
     "boxModel": "W/01/Box____00_0", "boxModelSize": [ 1, 1, 0.36 ],  // X, Y(평면), Z(높이)
+    "workerModel": "Worker/worker015_0",  // 작업자 (Type 22) 모델. 사람 크기 그대로 (Q = 1), 위치·방향만 도면에서
     "useDisplayColor": true,  // FLOOR/WALL 색 = 3D 표시 색 (false 면 floorColor / wallColor)
     "splitFloor": true,       // FLOOR = 93 (전체 범위) + 94 (바닥 부분), 바닥 없는 층은 92. false 면 층마다 91
     "noFloorType": 92,        // 바닥이 하나도 없는 층의 Type (92 또는 91)
     "defaultType": "BOX",
     "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
                "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "WALL",
-               "Equipment": "MACHINE", "EquipmentAuto": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE" },
+               "Equipment": "MACHINE", "EquipmentAuto": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE",
+               "Worker": "WORKER" },
     "disabled": [ "Road", "Parking", "Zone", "Unknown" ],
     "models": [ { "name": "A/02/Tree1_0", "size": [ 5.5, 5.5, 9.3 ] } ],
     "nodeModels": { "Tree": "A/02/Tree1_0" }
@@ -108,6 +110,12 @@
       "blocks": [ "CHAIR", "의자" ],
       "texts": [ "^의자$", "^CHAIR$" ],
       "markerSize": [ 0.5, 0.5, 0.9 ], "height": 0.9, "color": "#6D4C41" },
+
+    { "id": "Worker", "name": "작업자", "mode": "Marker",
+      "blocks": [ "WORKER", "작업자", "^OPERATOR", "^PERSON", "^HUMAN", "^MAN\\d*$", "사람" ],
+      "layers": [ "^(WORKER|OPERATOR|PERSON|작업자|인원)$" ],
+      "texts": [ "^작업자$", "^WORKER$" ],
+      "markerSize": [ 0.64, 0.62, 1.88 ], "height": 1.88, "color": "#F57C00", "look": "worker" },
 
     { "id": "Rack", "name": "랙·키팅", "mode": "Box",
       "blocks": [ "RACK", "Kitting", "랙", "STORAGE" ],

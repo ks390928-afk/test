@@ -50,14 +50,14 @@ namespace DxfScene.Core.Export
             var floor = Get(93) + Get(94) + Get(92) > 0
                 ? $"FLOOR 전체(93) {Get(93)} / 바닥(94) {Get(94)}" + (Get(92) > 0 ? $" / 바닥 없는 층(92) {Get(92)}" : Get(91) > 0 ? $" / 바닥 없는 층(91) {Get(91)}" : "")
                 : $"FLOOR {Get(91)}";
-            return $"{floor} / WALL {Get(43)} / Type22 (MACHINE·BOX·DOOR) {Get(22)} / CONVEYOR {Get(12)}";
+            return $"{floor} / WALL {Get(43)} / Type22 (MACHINE·BOX·DOOR·WORKER) {Get(22)} / CONVEYOR {Get(12)}";
         }
     }
 
     /// <summary>
     /// 인식 결과(SceneModel) → Layout JSON.
     /// 형식은 Dxf2Json (frontend/src/layoutExport.ts buildLayoutJson) 과 동일:
-    ///  [0] 헤더 → FLOOR(93 → 92 → 94, 또는 91) → WALL(43) → MACHINE(22) → CONVEYOR(82/12) → DOOR(22)
+    ///  [0] 헤더 → FLOOR(93 → 92 → 94, 또는 91) → WALL(43) → MACHINE(22) → BOX(22) → CONVEYOR(82/12) → DOOR(22) → WORKER(22)
     ///  좌표는 m. FLOOR 를 나눠 출력하면 전체 범위 (93) 중심, 예전 형식 (91) 이면 소속 FLOOR 중심을 (0,0) 으로 한 상대 좌표
     /// </summary>
     public static class LayoutExporter
@@ -327,6 +327,21 @@ namespace DxfScene.Core.Export
                 });
             }
 
+            // ---- WORKER: 작업자 모델을 사람 크기 그대로 (Q = 1). 위치 = 중심, Rz = 방향 (도), M = 표시 상자 크기 ----
+            foreach (var o in objs.Where(o => T(o) == LayoutType.Worker))
+            {
+                var r = OrientedOf(o);
+                if (r.Width <= 0 || r.Depth <= 0) continue;
+                int no = FloorNo(o);
+                var p = r.Center - FloorCenter(no);
+                Add(new LayoutElement
+                {
+                    Type = 22, Id = NextId(22), Name = ModelName(o, LayoutType.Worker), Floor = no,
+                    Px = p.X, Py = p.Y, Pz = Math.Max(0, o.Cat.Elevation), Qx = 1, Qy = 1, Qz = 1,
+                    Mx = r.Width, My = r.Depth, Mz = Math.Max(o.Height, 0.01), Rz = Heading(r.Rotation),
+                });
+            }
+
             return doc;
         }
 
@@ -359,6 +374,15 @@ namespace DxfScene.Core.Export
             var b = Bounds2.Of(o.Poly);
             if (b.Area <= r.Width * r.Depth * 1.05) return new OrientedRect { Center = b.Center, Width = b.Width, Depth = b.Height };
             return r;
+        }
+
+        /// <summary>라디안 → 도 (-180 ~ 180, 앞뒤가 있는 물체 = 작업자)</summary>
+        static double Heading(double rad)
+        {
+            double d = rad * 180 / Math.PI % 360;
+            if (d > 180) d -= 360;
+            if (d <= -180) d += 360;
+            return d;
         }
 
         /// <summary>라디안 → 도 (-90 ~ 90 으로 정규화, 상자는 180도 대칭)</summary>
