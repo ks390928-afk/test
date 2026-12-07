@@ -65,14 +65,10 @@ namespace DxfScene.Core.Export
     {
         public const double ThinWallMax = 0.6; // 이 두께 이하의 벽 도형은 중심선 1개로 출력 (m)
         public const double BorderThickness = 0.1, BorderHeight = 0.02; // BORDER (Type 41) 의 Mx / My
-        public const double ThinHeight = 0.1; // 높이가 이것보다 낮은 물체 (바닥 면 등) 는 출력 높이에 이만큼 더함 (Z-fighting 방지)
+        public const double ThinHeight = 0.1; // 높이가 이것보다 낮은 요소 (바닥 면 등) 는 놓는 높이 Pz 를 이만큼 올림 (Z-fighting 방지)
 
-        /// <summary>출력 높이 (Mz): 0.1 m 미만이면 +0.1 m</summary>
-        public static double ExportHeight(double h)
-        {
-            h = Math.Max(h, 0);
-            return h < ThinHeight ? h + ThinHeight : h;
-        }
+        /// <summary>높이 (M) 가 0.1 m 미만인 요소의 Pz 에 더할 값 (요소의 높이는 그대로)</summary>
+        public static double ThinLift(double height) => height < ThinHeight ? ThinHeight : 0;
 
         class FloorInfo { public int SceneFloor, Number; public Bounds2 Rect; public Category Cat; public List<Bounds2> Parts = new List<Bounds2>(); }
 
@@ -251,7 +247,7 @@ namespace DxfScene.Core.Export
                     {
                         Type = 43, Id = NextId(43), Group = 2, Name = "WALL", Floor = no,
                         Px = rel[0].X, Py = rel[0].Y, Qx = rel[1].X, Qy = rel[1].Y,
-                        Mx = s.WallThickness, My = s.WallHeight, Mz = 0,
+                        Pz = ThinLift(s.WallHeight), Mx = s.WallThickness, My = s.WallHeight, Mz = 0,
                         Cr = wc.R, Cg = wc.G, Cb = wc.B,
                     });
                     SetExtraPoints(e, rel);
@@ -285,7 +281,7 @@ namespace DxfScene.Core.Export
                     {
                         Type = 41, Id = NextId(41), Group = 2, Name = "BORDER", Floor = key.no,
                         Px = rel[0].X, Py = rel[0].Y, Qx = rel[1].X, Qy = rel[1].Y,
-                        Mx = BorderThickness, My = BorderHeight, Mz = 0,
+                        Pz = ThinLift(BorderHeight), Mx = BorderThickness, My = BorderHeight, Mz = 0,
                         Cr = key.col.R, Cg = key.col.G, Cb = key.col.B,
                         Ix = 0, Ox = null, Oy = null,
                     });
@@ -336,7 +332,7 @@ namespace DxfScene.Core.Export
                 var type = T(o);
                 int no = FloorNo(o);
                 var p = r.Center - FloorCenter(no);
-                double h = ExportHeight(o.Height); // 바닥 면 등 0.1 m 미만은 +0.1 m
+                double h = Math.Max(o.Height, 0.01); // 바닥 면 등 높이 0 은 최소 두께
                 string name = ModelName(o, type);
                 var ms = s.ModelSize(name, type);
                 var col = HexColor(o.Cat.Color); // 3D 화면의 표시 색
@@ -349,7 +345,7 @@ namespace DxfScene.Core.Export
                 Add(new LayoutElement
                 {
                     Type = 22, Id = NextId(22), Name = name, Floor = no,
-                    Px = p.X, Py = p.Y, Pz = Math.Max(0, o.Cat.Elevation),
+                    Px = p.X, Py = p.Y, Pz = Math.Max(0, o.Cat.Elevation) + ThinLift(h), // 0.1 m 미만은 0.1 m 위에
                     Qx = qx, Qy = qy, Qz = qz,
                     Mx = r.Width, My = r.Depth, Mz = h, Rz = Degrees(r.Rotation),
                     Cr = col.R, Cg = col.G, Cb = col.B,
@@ -413,8 +409,8 @@ namespace DxfScene.Core.Export
                 Add(new LayoutElement
                 {
                     Type = 22, Id = NextId(22), Name = ModelName(o, LayoutType.Worker), Floor = no,
-                    Px = p.X, Py = p.Y, Pz = Math.Max(0, o.Cat.Elevation), Qx = 1, Qy = 1, Qz = 1,
-                    Mx = r.Width, My = r.Depth, Mz = ExportHeight(o.Height), Rz = Heading(r.Rotation),
+                    Px = p.X, Py = p.Y, Pz = Math.Max(0, o.Cat.Elevation) + ThinLift(Math.Max(o.Height, 0.01)), Qx = 1, Qy = 1, Qz = 1,
+                    Mx = r.Width, My = r.Depth, Mz = Math.Max(o.Height, 0.01), Rz = Heading(r.Rotation),
                 });
             }
 

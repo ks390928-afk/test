@@ -183,9 +183,9 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 | FLOOR 부분 | 94 | 실제로 바닥이 있는 부분. 바닥 물체마다 외접 사각형 1개. 그 층 93 에 대한 상대 좌표: Px/Py = 93 중심에서의 위치, Pz = 0, Qx/Qy = 크기 |
 | (예전 형식) | 91 | "FLOOR 를 93 + 94 로 출력" 을 끄면 층마다 91 1개 (그 층 바닥의 외접 사각형) |
 | WALL | 43 | P/Q = 첫 두 점, 3번째 이후 점은 `Points` ("x,y,0,0" 반복) 와 `Oz` (점 수). Mx = 두께, My = 높이, Group 2 |
-| BORDER | 41 | 경계선. 점은 WALL 과 같음 (P/Q·`Points`·`Oz`, 이어진 선은 하나로). Name = `BORDER`, Mx = 0.1, My = 0.02, Ix = 0, `Ox`·`Oy` 키 없음, 색 = 3D 화면의 표시 색, Group 2. WALL 겹침 정리에는 넣지 않음 |
+| BORDER | 41 | 경계선. 점은 WALL 과 같음 (P/Q·`Points`·`Oz`, 이어진 선은 하나로). Name = `BORDER`, Mx = 0.1, My = 0.02, Pz = 0.1 (높이 0.1 m 미만이므로), Ix = 0, `Ox`·`Oy` 키 없음, 색 = 3D 화면의 표시 색, Group 2. WALL 겹침 정리에는 넣지 않음 |
 | MACHINE | 22 | Name = `M/01/5AM_0`. 외접 사각형 중심 / 크기, Qx/Qy = 크기 / 2.8 (모델 크기), Rz = 180. 가로·세로가 다른 모델 (차량 `A/05/WINCAR_01_0` 등) 은 방향 있는 사각형: P = 중심, M = 크기, Q = M / 모델 크기, Rz = 모델의 긴 변이 물체의 긴 변을 향하는 회전 (도), Qz = 1 |
-| BOX | 22 | Name = `W/01/Box____00_0`. 방향 있는 상자: P = 중심, Pz = 띄움 높이, M = 크기·높이 (m), Q = M / 모델 크기 (X 1, Y 1, 높이 0.36), Rz = 회전 (도), Cr/Cg/Cb = 3D 화면의 표시 색. **높이가 0.1 m 미만 (바닥 면·얇은 선 등) 이면 Mz 에 0.1 m 를 더함** (PILLAR·TREE·WORKER 도 같음. Z-fighting 방지) |
+| BOX | 22 | Name = `W/01/Box____00_0`. 방향 있는 상자: P = 중심, Pz = 띄움 높이, M = 크기·높이 (m), Q = M / 모델 크기 (X 1, Y 1, 높이 0.36), Rz = 회전 (도), Cr/Cg/Cb = 3D 화면의 표시 색. **높이가 0.1 m 미만 (바닥 면·얇은 선 등) 이면 높이는 그대로 두고 놓는 위치 Pz 에 0.1 m 를 더함** (PILLAR·TREE·WORKER·WALL·BORDER 도 같음. Z-fighting 방지) |
 | PILLAR | 22 | Name = `A/02/Pillar_6_0`. BOX 와 같은 방법 (모델 크기 0.5, 0.5, 높이 5). BOX 와 같은 자리 (도면 순서) 에 섞여 나옴 |
 | TREE | 22 | Name = `A/02/Tree1_0`. BOX 와 같으나 Qx = Qy = Qz = 지름 / 5.5, Mz = 9.3 × Q (모양 그대로). BOX 와 같은 자리에 섞여 나옴 |
 | CONVEYOR | 82 / 12 | 영역 → 중심선 경로. 층마다 첫 Type 12 앞에 Type 82 |
