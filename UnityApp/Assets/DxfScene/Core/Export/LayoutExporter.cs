@@ -235,14 +235,30 @@ namespace DxfScene.Core.Export
             }
 
             // ---- MACHINE: 외접 사각형 중심 / 크기 ----
+            //  가로·세로가 다른 모델 (차량 등) 은 방향 있는 사각형으로: 모델의 긴 변을 물체의 긴 변에 맞춰 회전
             foreach (var o in objs.Where(o => T(o) == LayoutType.Machine))
             {
-                var b = BoundsOf(o);
-                if (!b.Valid) continue;
                 int no = FloorNo(o);
-                var p = b.Center - FloorCenter(no);
                 string name = ModelName(o, LayoutType.Machine);
                 var ms = s.ModelSize(name, LayoutType.Machine);
+                if (Math.Abs(ms[0] - ms[1]) > 1e-9)
+                {
+                    var r = OrientedOf(o);
+                    if (r.Width <= 0 || r.Depth <= 0) continue;
+                    double w = r.Width, d = r.Depth, rot = r.Rotation;
+                    if ((w > d) != (ms[0] > ms[1])) { (w, d) = (d, w); rot += Math.PI / 2; } // 로컬 X 를 다른 변으로
+                    var rp = r.Center - FloorCenter(no);
+                    Add(new LayoutElement
+                    {
+                        Type = 22, Id = NextId(22), Name = name, Floor = no,
+                        Px = rp.X, Py = rp.Y, Qx = w / ms[0], Qy = d / ms[1], Qz = 1,
+                        Mx = w, My = d, Mz = 0, Rz = Degrees(rot),
+                    });
+                    continue;
+                }
+                var b = BoundsOf(o);
+                if (!b.Valid) continue;
+                var p = b.Center - FloorCenter(no);
                 Add(new LayoutElement
                 {
                     Type = 22, Id = NextId(22), Name = name, Floor = no,

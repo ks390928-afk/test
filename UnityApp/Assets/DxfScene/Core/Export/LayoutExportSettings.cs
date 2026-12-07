@@ -70,7 +70,7 @@ namespace DxfScene.Core.Export
         public double MachineModelSize = 2.8;                  // MACHINE 모델 원래 크기 (Qx/Qy = 크기 / 이 값)
         public string BoxModel = "W/01/Box____00_0";
         public double[] BoxModelSize = { 1, 1, 0.36 };          // BOX 모델 원래 크기 X, Y(평면), Z(높이) (Q = 크기 / 이 값)
-        public string WorkerModel = "Worker/worker015_0";       // 작업자 모델 (Q = 1)
+        public string WorkerModel = "D/worker015_0";            // 작업자 모델 (Q = 1)
         public bool OneLineElements = true;                     // JSON 에서 요소 1개를 1행으로 출력
         public bool UseDisplayColor = true;                     // FLOOR/WALL 색에 3D 표시 색 사용 (false 면 FloorColor/WallColor)
         public bool OptimizeWalls = true;                       // 벽 겹침 정리 (양쪽 선·외곽선·중복 → 중심선 1개)
@@ -298,6 +298,9 @@ namespace DxfScene.Core.Export
             // 규칙 파일의 기본 모델 (나무 등) 은 사용자 목록에 없어도 추가
             foreach (var m in baseSettings.Models)
                 if (!s.Models.Any(x => x.Name == m.Name)) s.Models.Add(new LayoutModelDef { Name = m.Name, X = m.X, Y = m.Y, Z = m.Z });
+            // 규칙 파일의 기본 모델 지정 (나무·차량 등) 도 사용자 지정이 없는 경로에는 추가 (Web 판과 같음)
+            foreach (var kv in baseSettings.NodeModels)
+                if (!s.NodeModels.ContainsKey(kv.Key)) s.NodeModels[kv.Key] = kv.Value;
             return s;
         }
     }

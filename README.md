@@ -161,6 +161,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   **작업자** 는 블록 이름·레이어 이름에 `WORKER`·`작업자`·`OPERATOR`·`PERSON` 등이 들어간 것 (또는 문자 `작업자`). 도면의 그림 크기와 관계없이 사람 크기 상자 (0.64 × 0.62, 높이 1.88 m) 를 블록 기준점에 두고, 블록 회전을 방향으로 씁니다 (블록의 아래쪽 (-Y) = 정면).
   종류 칸에서 다른 요소·묶음도 WORKER 로 바꿀 수 있습니다.
   **수목** 은 BOX 로 나가며 모델은 나무 모델 `A/02/Tree1_0` (원래 크기 5.5 × 5.5, 높이 9.3) 이 기본입니다. 나무는 모양이 찌그러지지 않도록 가로·세로·높이를 같은 배율 (도면의 지름 / 5.5) 로 늘립니다 (예: 지름 5.5 m → 높이 9.3 m, 1.4 m → 2.4 m).
+  **차량** 은 MACHINE 으로 나가며 모델은 차량 모델 `A/05/WINCAR_01_0` (원래 크기 폭 2.0 × 길이 5.0, 높이 2.19) 이 기본입니다. 가로·세로가 다른 모델이므로 모델의 긴 변을 도면 물체의 긴 변에 맞춰 회전합니다 (Rz). 앞뒤는 도면에서 알 수 없으므로 반대로 놓일 수 있습니다.
 - **출력 설정**: FLOOR 높이, WALL 높이·두께, FLOOR/WALL 색 (R,G,B 0~1), DOOR/MACHINE/BOX 모델명과 모델 원래 크기, FLOOR 형식 (93 + 94 / 91) 과 바닥 없는 층의 Type (92 / 91), WALL 겹침 정리 (합칠 간격).
 - 설정은 `%AppData%\LayoutConverter\LayoutExportSettings.json` 에 저장되어 다음에도 사용됩니다 (종류·출력 제외는 규칙 파일 기본값과 다른 것만 저장. 예전 `%AppData%\DxfViewer` 의 파일은 처음 실행 때 복사). "기본값으로" 는 `DxfRules.json` 의 `layoutExport` 값으로 되돌립니다.
   모델 지정은 트리 경로 (`"EquipmentAuto > 형상: 닫힌 도형 > 1.0×1.0m"` 등) 로 저장되므로, 같은 레이어·블록·크기의 묶음이 있는 다른 도면에도 그대로 적용됩니다.
@@ -176,11 +177,11 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 | FLOOR 부분 | 94 | 실제로 바닥이 있는 부분. 바닥 물체마다 외접 사각형 1개. 그 층 93 에 대한 상대 좌표: Px/Py = 93 중심에서의 위치, Pz = 0, Qx/Qy = 크기 |
 | (예전 형식) | 91 | "FLOOR 를 93 + 94 로 출력" 을 끄면 층마다 91 1개 (그 층 바닥의 외접 사각형) |
 | WALL | 43 | P/Q = 첫 두 점, 3번째 이후 점은 `Points` ("x,y,0,0" 반복) 와 `Oz` (점 수). Mx = 두께, My = 높이, Group 2 |
-| MACHINE | 22 | Name = `M/01/5AM_0`. 외접 사각형 중심 / 크기, Qx/Qy = 크기 / 2.8 (모델 크기), Rz = 180 |
+| MACHINE | 22 | Name = `M/01/5AM_0`. 외접 사각형 중심 / 크기, Qx/Qy = 크기 / 2.8 (모델 크기), Rz = 180. 가로·세로가 다른 모델 (차량 `A/05/WINCAR_01_0` 등) 은 방향 있는 사각형: P = 중심, M = 크기, Q = M / 모델 크기, Rz = 모델의 긴 변이 물체의 긴 변을 향하는 회전 (도), Qz = 1 |
 | BOX | 22 | Name = `W/01/Box____00_0`. 방향 있는 상자: P = 중심, Pz = 띄움 높이, M = 크기·높이 (m), Q = M / 모델 크기 (X 1, Y 1, 높이 0.36), Rz = 회전 (도), Cr/Cg/Cb = 3D 화면의 표시 색. 수목은 Name = `A/02/Tree1_0`, Qx = Qy = Qz = 지름 / 5.5, Mz = 9.3 × Q |
 | CONVEYOR | 82 / 12 | 영역 → 중심선 경로. 층마다 첫 Type 12 앞에 Type 82 |
 | DOOR | 22 | Name = DOOR 모델 (`A/03/ACC600000`), 위치 = 문 중심, Group 3 |
-| WORKER | 22 | Name = WORKER 모델 (기본 `Worker/worker015_0`, 출력 설정에서 변경). 사람 크기 그대로: Q = 1, M = 표시 상자 크기, 위치 = 중심, Rz = 방향 (-180~180 도, 블록 회전) |
+| WORKER | 22 | Name = WORKER 모델 (기본 `D/worker015_0` = S-Prodis 의 `Worker\worker015_0`, 출력 설정에서 변경). 사람 크기 그대로: Q = 1, M = 표시 상자 크기, 위치 = 중심, Rz = 방향 (-180~180 도, 블록 회전) |
 
 - 좌표는 m. 93 + 94 형식이면 모든 층·요소가 전체 범위 (93) 중심을 (0,0) 으로 한 공통 좌표라 1F·2F 의 위치 관계가 그대로 나옵니다 (층 맞춤은 층·안 확인 화면: 자동 또는 회전 지정 + 위치 보정). 91 형식이면 각 FLOOR 중심 기준. 숫자는 소수 3자리. "JSON 의 요소 1개를 1행으로 출력" (기본 ON) 이면 `e` 배열의 요소를 1행씩 씁니다.
 - 벽·울타리·띠 같은 얇은 요소는 중심선으로, 끝점이 0.25 m 이내로 이어지면 하나의 다중점 WALL 로 합칩니다.
@@ -199,7 +200,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
   "machineModel": "M/01/5AM_0", "machineModelSize": 2.8, "doorModel": "A/03/ACC600000",
   "boxModel": "W/01/Box____00_0", "boxModelSize": [ 1, 1, 0.36 ],   // X, Y(평면), Z(높이)
-  "workerModel": "Worker/worker015_0",         // 작업자 모델 (Q = 1)
+  "workerModel": "D/worker015_0",              // 작업자 모델 (Q = 1)
   "useDisplayColor": true,                     // FLOOR/WALL 색 = 3D 표시 색
   "splitFloor": true,                          // FLOOR = 93 (전체 범위) + 94 (바닥 부분). false 면 층마다 91
   "noFloorType": 92,                           // 바닥이 하나도 없는 층의 Type (92 또는 91)
@@ -210,8 +211,9 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
              "Worker": "WORKER" },
   "disabled": [ "Road", "Parking", "Zone", "Unknown" ],  // 처음에 출력에서 제외
   "optimizeWalls": true, "wallMergeDistance": 0.6,      // WALL 겹침 정리
-  "models": [ { "name": "A/02/Tree1_0", "size": [ 5.5, 5.5, 9.3 ] } ],  // 모델 목록 (이름 + 원래 크기). 사용자 목록에 없어도 추가됨
-  "nodeModels": { "Tree": "A/02/Tree1_0" }                             // 트리 경로 → 모델 (예: "Equipment > 블록: PUMP")
+  "models": [ { "name": "A/02/Tree1_0", "size": [ 5.5, 5.5, 9.3 ] },    // 모델 목록 (이름 + 원래 크기). 사용자 목록에 없어도 추가됨
+              { "name": "A/05/WINCAR_01_0", "size": [ 2.0, 5.0, 2.19 ] } ],
+  "nodeModels": { "Tree": "A/02/Tree1_0", "Vehicle": "A/05/WINCAR_01_0" }  // 트리 경로 → 모델 (예: "Equipment > 블록: PUMP"). 사용자 지정이 없는 경로에는 추가됨
 }
 ```
 
