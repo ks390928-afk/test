@@ -51,7 +51,7 @@ namespace DxfScene.Core.Export
             var floor = Get(93) + Get(94) + Get(92) > 0
                 ? $"FLOOR 전체(93) {Get(93)} / 바닥(94) {Get(94)}" + (Get(92) > 0 ? $" / 바닥 없는 층(92) {Get(92)}" : Get(91) > 0 ? $" / 바닥 없는 층(91) {Get(91)}" : "")
                 : $"FLOOR {Get(91)}";
-            return $"{floor} / WALL {Get(43)}" + (Get(41) > 0 ? $" / BORDER {Get(41)}" : "") + $" / Type22 (MACHINE·BOX·PILLAR·TREE·DOOR·WORKER) {Get(22)} / CONVEYOR {Get(12)}";
+            return $"{floor} / WALL {Get(43)}" + (Get(41) > 0 ? $" / BORDER {Get(41)}" : "") + (Get(42) > 0 ? $" / ROAD {Get(42)}" : "") + $" / Type22 (MACHINE·BOX·PILLAR·TREE·DOOR·WORKER) {Get(22)} / CONVEYOR {Get(12)}";
         }
     }
 
@@ -65,6 +65,8 @@ namespace DxfScene.Core.Export
     {
         public const double ThinWallMax = 0.6; // 이 두께 이하의 벽 도형은 중심선 1개로 출력 (m)
         public const double BorderThickness = 0.1, BorderHeight = 0.02; // BORDER (Type 41) 의 Mx / My
+        public const double RoadHeight = 0.02, RoadThickness = 0.1;     // ROAD (Type 42) 의 My / Oy (Mx 는 BORDER 와 같은 0.1)
+        public const double RoadMinLength = 1.0;                        // 이보다 짧은 선 모양 도로 조각 (점선 등) 은 출력 안 함 (m)
         public const double ThinHeight = 0.1; // 높이가 이것보다 낮은 요소 (바닥 면 등) 는 놓는 높이 Pz 를 이만큼 올림 (Z-fighting 방지)
 
         /// <summary>높이 (M) 가 0.1 m 미만인 요소의 Pz 에 더할 값 (요소의 높이는 그대로)</summary>
@@ -284,6 +286,40 @@ namespace DxfScene.Core.Export
                         Pz = ThinLift(BorderHeight), Mx = BorderThickness, My = BorderHeight, Mz = 0,
                         Cr = key.col.R, Cg = key.col.G, Cb = key.col.B,
                         Ix = 0, Ox = null, Oy = null,
+                    });
+                    SetExtraPoints(e, rel);
+                }
+            }
+
+            // ---- ROAD (Type 42): 도로 → 중심선 + 폭 (Ox). 띠·면 = 방향 있는 외접 사각형의 긴 축과 짧은 변 (도면의 폭),
+            //      선 (폭 0.6 m 이하) 은 설정의 RoadWidth (기본 3). 1 m 보다 짧은 선 조각 (점선 등) 은 뺌. (층, 폭) 별로 이어진 중심선은 하나로
+            var roadGroups = new List<(int no, double width)>();
+            var roadLines = new Dictionary<(int, double), List<(Vec2, Vec2)>>();
+            foreach (var o in objs.Where(o => T(o) == LayoutType.Road))
+            {
+                var r = OrientedOf(o);
+                if (r.Width <= 0 && r.Depth <= 0) continue;
+                if (r.Depth > r.Width) r = new OrientedRect { Center = r.Center, Width = r.Depth, Depth = r.Width, Rotation = r.Rotation + Math.PI / 2 };
+                bool line = r.Depth <= ThinWallMax;
+                if (line && r.Width < RoadMinLength) continue;
+                var key = (FloorNo(o), Math.Round(line ? s.RoadWidth : r.Depth, 3));
+                if (!roadLines.TryGetValue(key, out var list)) { roadGroups.Add(key); roadLines[key] = list = new List<(Vec2, Vec2)>(); }
+                list.Add(CenterLine(r));
+            }
+            foreach (var key in roadGroups)
+            {
+                var c = FloorCenter(key.no);
+                foreach (var path in WallLayout.MergeConnected(roadLines[key]))
+                {
+                    var rel = path.Select(p => p - c).ToList();
+                    var e = Add(new LayoutElement
+                    {
+                        Type = 42, Id = NextId(42), Group = 2, Name = "ROAD", Floor = key.no,
+                        Px = rel[0].X, Py = rel[0].Y, Pz = ThinLift(RoadHeight), Qx = rel[1].X, Qy = rel[1].Y,
+                        Mx = BorderThickness, My = RoadHeight, Mz = 0,
+                        Cr = 0.78, Cg = 0.78, Cb = 0,
+                        Ix = 0, Iy = 1, Ox = key.width, Oy = RoadThickness,
+                        Wx = 0.16, Wy = 0.03, Wz = 0.03,
                     });
                     SetExtraPoints(e, rel);
                 }

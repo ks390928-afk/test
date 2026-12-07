@@ -12,7 +12,7 @@ const OldStoreKey = 'dxfviewer.layoutExport';   // 이름 바꾸기 전 저장�
 const UsesModel = t => t === 'MACHINE' || t === 'BOX' || t === 'DOOR' || t === 'WORKER' || t === 'PILLAR' || t === 'TREE';
 const ScalarKeys = ['floorHeight', 'wallHeight', 'wallThickness', 'floorColor', 'wallColor', 'machineModel', 'machineModelSize',
   'doorModel', 'boxModel', 'boxModelSize', 'workerModel', 'pillarModel', 'treeModel', 'useDisplayColor', 'oneLineElements', 'optimizeWalls', 'wallMergeDistance',
-  'splitFloor', 'noFloorType', 'overallPerFloor', 'hideContained', 'containRatio'];
+  'splitFloor', 'noFloorType', 'overallPerFloor', 'hideContained', 'containRatio', 'roadWidth'];
 const LabelWidth = 300;   // 출력 탭: 이름 칸 폭 (들여쓰기만큼 줄여 종류·모델 열을 맞춤)
 const Indent = 16;
 
@@ -136,6 +136,7 @@ export class ExportPanel {
     const s = this.settings;
     $('exFloorHeight').value = num(s.floorHeight);
     $('exWallHeight').value = num(s.wallHeight);
+    $('exRoadWidth').value = num(s.roadWidth);
     $('exWallThickness').value = num(s.wallThickness);
     $('exFloorColor').value = s.floorColor.map(num).join(', ');
     $('exWallColor').value = s.wallColor.map(num).join(', ');
@@ -170,6 +171,7 @@ export class ExportPanel {
     if (isNaN(s.floorHeight = positive($('exFloorHeight').value))) return fail('FLOOR 높이는 0보다 큰 숫자여야 합니다');
     s.wallHeight = positive($('exWallHeight').value);
     if (!(s.wallHeight >= 0.001)) return fail('WALL 높이는 0.001 m 이상이어야 합니다');
+    if (isNaN(s.roadWidth = positive($('exRoadWidth').value))) return fail('ROAD 폭은 0보다 큰 숫자여야 합니다');
     s.wallThickness = positive($('exWallThickness').value);
     if (!(s.wallThickness >= 0.001)) return fail('WALL 두께는 0.001 m 이상이어야 합니다');
     if (!(s.floorColor = parseColor($('exFloorColor').value))) return fail('FLOOR 색은 0~1 사이 숫자 3개 (R,G,B) 로 입력하세요');

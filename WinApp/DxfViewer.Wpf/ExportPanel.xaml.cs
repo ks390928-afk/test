@@ -82,6 +82,7 @@ namespace DxfViewer.Wpf
             var s = _settings;
             FloorHeightBox.Text = Num(s.FloorHeight);
             WallHeightBox.Text = Num(s.WallHeight);
+            RoadWidthBox.Text = Num(s.RoadWidth);
             WallThicknessBox.Text = Num(s.WallThickness);
             FloorColorBox.Text = ColorText(s.FloorColor);
             WallColorBox.Text = ColorText(s.WallColor);
@@ -467,6 +468,7 @@ namespace DxfViewer.Wpf
             var s = _settings.Clone();
             if (!TryPositive(FloorHeightBox.Text, out s.FloorHeight)) { error = "FLOOR 높이는 0보다 큰 숫자여야 합니다"; return null; }
             if (!TryPositive(WallHeightBox.Text, out s.WallHeight) || s.WallHeight < 0.001) { error = "WALL 높이는 0.001 m 이상이어야 합니다"; return null; }
+            if (!TryPositive(RoadWidthBox.Text, out s.RoadWidth)) { error = "ROAD 폭은 0보다 큰 숫자여야 합니다"; return null; }
             if (!TryPositive(WallThicknessBox.Text, out s.WallThickness) || s.WallThickness < 0.001) { error = "WALL 두께는 0.001 m 이상이어야 합니다"; return null; }
             if (!TryColor(FloorColorBox.Text, out s.FloorColor)) { error = "FLOOR 색은 0~1 사이 숫자 3개 (R,G,B) 로 입력하세요"; return null; }
             if (!TryColor(WallColorBox.Text, out s.WallColor)) { error = "WALL 색은 0~1 사이 숫자 3개 (R,G,B) 로 입력하세요"; return null; }

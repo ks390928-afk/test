@@ -36,8 +36,8 @@
     "ignoreLayers": [ "^Defpoints$", "^DIM", "^S-DIM$", "^AXIS$", "^CEN(TER)?$", "^1 cen$", "^A-CENL$", "중심선", "^PDF" ]
   },
   // Layout JSON 출력 (Dxf2Json 형식) 기본 설정. 화면의 [Layout JSON 내보내기] 설정에서 변경 가능
-  //  types: 카테고리 Id → 종류 (FLOOR / WALL / BORDER / BOX / DOOR / CONVEYOR / MACHINE / PILLAR / TREE / WORKER / NONE), 지정 없으면 defaultType
-  //         벽 (벽·자동 추정 벽·창) 은 WALL, 경계선은 BORDER (Type 41: WALL 같은 점 목록, 두께 0.1·높이 0.02, 표시 색), 설비 관련 (설비·형상 추정 설비·랙·차량) 은 MACHINE, 기둥 = PILLAR, 수목 = TREE, 그 밖은 BOX
+  //  types: 카테고리 Id → 종류 (FLOOR / WALL / BORDER / ROAD / BOX / DOOR / CONVEYOR / MACHINE / PILLAR / TREE / WORKER / NONE), 지정 없으면 defaultType
+  //         벽 (벽·자동 추정 벽·창) 은 WALL, 경계선은 BORDER (Type 41: WALL 같은 점 목록, 두께 0.1·높이 0.02, 표시 색), 도로는 ROAD (Type 42: 중심선 + 폭), 설비 관련 (설비·형상 추정 설비·랙·차량) 은 MACHINE, 기둥 = PILLAR, 수목 = TREE, 그 밖은 BOX
   //  BOX = 상자 모델 (boxModel, 원래 크기 boxModelSize) 을 물체 크기·높이·방향에 맞춰 늘린 Type 22, 색 = 3D 표시 색
   //  disabled: 처음에 체크를 해제해 둘 카테고리
   //  models: 모델 목록 (이름 + 원래 크기 X, Y(평면), Z(높이)), nodeModels: 요소 트리 경로 → 모델 (화면의 "모델 지정…" 기본값)
@@ -54,14 +54,15 @@
     "useDisplayColor": true,  // FLOOR/WALL 색 = 3D 표시 색 (false 면 floorColor / wallColor)
     "splitFloor": true,       // FLOOR = 93 (전체 범위) + 94 (바닥 부분), 바닥 없는 층은 92. false 면 층마다 91
     "noFloorType": 92,        // 바닥이 하나도 없는 층의 Type (92 또는 91)
+    "roadWidth": 3,           // ROAD (Type 42) 의 Ox: 선으로만 그린 도로의 폭 (m). 띠·면으로 그린 도로는 도면의 폭
     "hideContained": true,    // 겹친 요소 숨기기: 같은 층·같은 요소의 더 큰 물체에 평면 면적의 containRatio 이상 들어간 물체는 숨김 (출력에서도 빠짐)
     "containRatio": 0.7,      //   그 기준 (0.5~1). 화면의 [겹친 요소 숨기기] 체크·% 칸과 같음
     "defaultType": "BOX",
     "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
-               "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "BORDER",
+               "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "BORDER", "Road": "ROAD",
                "Equipment": "MACHINE", "EquipmentAuto": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE",
                "Worker": "WORKER", "Column": "PILLAR", "Tree": "TREE" },
-    "disabled": [ "Road", "Parking", "Zone", "Unknown" ],
+    "disabled": [ "Parking", "Zone", "Unknown" ],
     "models": [ { "name": "A/02/Tree1_0", "size": [ 5.5, 5.5, 9.3 ] },
                 { "name": "A/02/Pillar_6_0", "size": [ 0.5, 0.5, 5 ] },
                 { "name": "A/05/WINCAR_01_0", "size": [ 2.0, 5.0, 2.19 ] } ],

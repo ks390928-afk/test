@@ -209,6 +209,7 @@ namespace DxfViewer.Web
             w.WriteBoolean("oneLineElements", s.OneLineElements);
             w.WriteBoolean("optimizeWalls", s.OptimizeWalls);
             w.WriteNumber("wallMergeDistance", s.WallMergeDistance);
+            w.WriteNumber("roadWidth", s.RoadWidth);
             w.WriteBoolean("hideContained", s.HideContained);
             w.WriteNumber("containRatio", s.ContainRatio);
             w.WriteBoolean("splitFloor", s.SplitFloor);

@@ -154,7 +154,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 3D 생성 후 왼쪽 패널의 **"출력" 탭** 에서 설정하고 "Layout JSON 내보내기…" 로 저장합니다 (예전의 내보내기 대화상자는 없어짐).
 
 - **출력 대상 = 보이는 것 − 출력에서 제외한 것**. 층·요소·묶음의 체크와 하나씩 숨긴 물체는 "표시" 탭과 같습니다 (체크는 한 곳뿐).
-  화면에 보이게 둔 채 출력에서만 빼려면 오른쪽 클릭 "출력에서 제외" (회색 취소선). 도로·주차장·구역·미분류 블록은 처음에 출력에서 제외되어 있습니다 (`layoutExport.disabled`).
+  화면에 보이게 둔 채 출력에서만 빼려면 오른쪽 클릭 "출력에서 제외" (회색 취소선). 주차장·구역·미분류 블록은 처음에 출력에서 제외되어 있습니다 (`layoutExport.disabled`).
   출력 탭 아래에 "출력 대상: N개 층, 물체 N개 (WALL … · BOX …)" 가 나옵니다.
 - **종류·모델 칸**: 모든 줄에서 종류 (FLOOR / WALL / BORDER / BOX / DOOR / CONVEYOR / MACHINE / PILLAR / TREE / WORKER) 와 **모델** (Type 22 의 Name) 을 고릅니다.
   **모델 칸은 처음에는 숨겨져 있고**, 열 제목의 **[모델 변경]** 버튼으로 열고 [모델 닫기] 로 닫습니다 (오른쪽 클릭 "모델 지정…" 도 모델 칸을 엶. 저장하지 않으므로 다시 실행하면 숨김).
@@ -164,7 +164,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   종류·모델 칸을 연 동안 그 행은 노란색, 3D 화면에서는 해당 요소·묶음이 노란색으로 점멸합니다.
   트리 줄 오른쪽 클릭 또는 3D 화면 물체의 Ctrl+클릭 "모델 지정…" 으로 출력 탭의 해당 줄 (모델 칸) 로 바로 갈 수 있습니다.
 - **모델 목록**: 모델 칸에서 고를 모델을 한 줄에 1개 "이름, X, Y, 높이" (모델 원래 크기 m) 로 적습니다. BOX 는 Q = 물체 크기 / 원래 크기 (X, Y, 높이), MACHINE 은 Qx·Qy 만 (Qz = 1). 목록에 없는 이름은 종류의 기본 모델 크기를 씁니다.
-  기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 벽 (벽·자동 추정 벽·창) → WALL, 경계선 → BORDER, 설비 관련 (설비·형상 추정 설비·랙·차량) → MACHINE, 기둥 → PILLAR, 수목 → TREE, 작업자 → WORKER, **그 밖 (벽이 아닌 물체) 은 BOX** 입니다. 도로·주차장·구역·미분류 블록은 처음에 출력에서 제외되어 있습니다.
+  기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 벽 (벽·자동 추정 벽·창) → WALL, 경계선 → BORDER, 도로 → ROAD, 설비 관련 (설비·형상 추정 설비·랙·차량) → MACHINE, 기둥 → PILLAR, 수목 → TREE, 작업자 → WORKER, **그 밖 (벽이 아닌 물체) 은 BOX** 입니다. 주차장·구역·미분류 블록은 처음에 출력에서 제외되어 있습니다.
   **작업자** 는 블록 이름·레이어 이름에 `WORKER`·`작업자`·`OPERATOR`·`PERSON` 등이 들어간 것 (또는 문자 `작업자`). 도면의 그림 크기와 관계없이 사람 크기 상자 (0.64 × 0.62, 높이 1.88 m) 를 블록 기준점에 두고, 블록 회전을 방향으로 씁니다 (블록의 아래쪽 (-Y) = 정면).
   종류 칸에서 다른 요소·묶음도 WORKER 로 바꿀 수 있습니다.
   종류를 바꾸면 그 줄 (과 종류가 따라 바뀐 아래 줄) 의 모델도 새 종류의 것으로 바뀝니다 (규칙 파일에 그 종류용 지정이 있으면 그것, 예: 차량 = MACHINE 이면 `A/05/WINCAR_01_0`. 없으면 종류의 기본 모델).
@@ -187,6 +187,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 | (예전 형식) | 91 | "FLOOR 를 93 + 94 로 출력" 을 끄면 층마다 91 1개 (그 층 바닥의 외접 사각형) |
 | WALL | 43 | P/Q = 첫 두 점, 3번째 이후 점은 `Points` ("x,y,0,0" 반복) 와 `Oz` (점 수). Mx = 두께, My = 높이, Group 2 |
 | BORDER | 41 | 경계선. 점은 WALL 과 같음 (P/Q·`Points`·`Oz`, 이어진 선은 하나로). Name = `BORDER`, Mx = 0.1, My = 0.02, Pz = 0.1 (높이 0.1 m 미만이므로), Ix = 0, `Ox`·`Oy` 키 없음, 색 = 3D 화면의 표시 색, Group 2. WALL 겹침 정리에는 넣지 않음 |
+| ROAD | 42 | 도로. 중심선의 점 (P/Q·`Points`·`Oz`, 이어진 선은 하나로). 띠·면으로 그린 도로는 방향 있는 외접 사각형의 긴 축 = 중심선, 짧은 변 = 폭. 선으로만 그린 도로는 폭 = `roadWidth` (기본 3 m), 1 m 보다 짧은 선 조각 (점선 등) 은 뺌. Name = `ROAD`, Pz = 0.1, Mx = 0.1, My = 0.02, Ix = 0, Iy = 1, **Ox = 도로 폭**, Oy = 0.1 (두께), Cr/Cg/Cb = 0.78, 0.78, 0, Wx/Wy/Wz = 0.16, 0.03, 0.03, Group 2 |
 | MACHINE | 22 | Name = `M/01/5AM_0`. 외접 사각형 중심 / 크기, Qx/Qy = 크기 / 2.8 (모델 크기), Rz = 180. 가로·세로가 다른 모델 (차량 `A/05/WINCAR_01_0` 등) 은 방향 있는 사각형: P = 중심, M = 크기, Q = M / 모델 크기, Rz = 모델의 긴 변이 물체의 긴 변을 향하는 회전 (도), Qz = 1 |
 | BOX | 22 | Name = `W/01/Box____00_0`. 방향 있는 상자: P = 중심, Pz = 띄움 높이, M = 크기·높이 (m), Q = M / 모델 크기 (X 1, Y 1, 높이 0.36), Rz = 회전 (도), Cr/Cg/Cb = 3D 화면의 표시 색. **높이가 0.1 m 미만 (바닥 면·얇은 선 등) 이면 높이는 그대로 두고 놓는 위치 Pz 에 0.1 m 를 더함** (PILLAR·TREE·WORKER·WALL·BORDER 도 같음. Z-fighting 방지) |
 | PILLAR | 22 | Name = `A/02/Pillar_6_0`. BOX 와 같은 방법 (모델 크기 0.5, 0.5, 높이 5). BOX 와 같은 자리 (도면 순서) 에 섞여 나옴 |
@@ -219,10 +220,12 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   "noFloorType": 92,                           // 바닥이 하나도 없는 층의 Type (92 또는 91)
   "defaultType": "BOX",                        // 지정 없는 카테고리
   "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
-             "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "BORDER",
+             "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "BORDER", "Road": "ROAD",
              "Equipment": "MACHINE", "EquipmentAuto": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE",
              "Worker": "WORKER", "Column": "PILLAR", "Tree": "TREE" },
-  "disabled": [ "Road", "Parking", "Zone", "Unknown" ],  // 처음에 출력에서 제외
+  "disabled": [ "Parking", "Zone", "Unknown" ],  // 처음에 출력에서 제외
+  "roadWidth": 3,                              // ROAD 의 Ox: 선으로만 그린 도로의 폭 (띠·면은 도면의 폭)
+  "hideContained": true, "containRatio": 0.7,  // 겹친 요소 숨기기
   "optimizeWalls": true, "wallMergeDistance": 0.6,      // WALL 겹침 정리
   "models": [ { "name": "A/02/Tree1_0", "size": [ 5.5, 5.5, 9.3 ] },    // 모델 목록 (이름 + 원래 크기). 사용자 목록에 없어도 추가됨
               { "name": "A/02/Pillar_6_0", "size": [ 0.5, 0.5, 5 ] },
