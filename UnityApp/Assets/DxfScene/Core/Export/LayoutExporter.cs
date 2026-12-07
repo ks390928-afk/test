@@ -19,7 +19,8 @@ namespace DxfScene.Core.Export
         public double Rz;
         public double Cr, Cg, Cb;
         public double Ix, Iy, Iz;
-        public double Ox, Oy, Oz;
+        public double? Ox = 0, Oy = 0;   // null = 키를 쓰지 않음 (BORDER)
+        public double Oz;
         // 종류에 따라 추가되는 항목
         public double? Rx, Ry, Wx, Wy, Wz;
         public string Points;
@@ -50,7 +51,7 @@ namespace DxfScene.Core.Export
             var floor = Get(93) + Get(94) + Get(92) > 0
                 ? $"FLOOR 전체(93) {Get(93)} / 바닥(94) {Get(94)}" + (Get(92) > 0 ? $" / 바닥 없는 층(92) {Get(92)}" : Get(91) > 0 ? $" / 바닥 없는 층(91) {Get(91)}" : "")
                 : $"FLOOR {Get(91)}";
-            return $"{floor} / WALL {Get(43)} / Type22 (MACHINE·BOX·PILLAR·TREE·DOOR·WORKER) {Get(22)} / CONVEYOR {Get(12)}";
+            return $"{floor} / WALL {Get(43)}" + (Get(41) > 0 ? $" / BORDER {Get(41)}" : "") + $" / Type22 (MACHINE·BOX·PILLAR·TREE·DOOR·WORKER) {Get(22)} / CONVEYOR {Get(12)}";
         }
     }
 
@@ -63,6 +64,15 @@ namespace DxfScene.Core.Export
     public static class LayoutExporter
     {
         public const double ThinWallMax = 0.6; // 이 두께 이하의 벽 도형은 중심선 1개로 출력 (m)
+        public const double BorderThickness = 0.1, BorderHeight = 0.02; // BORDER (Type 41) 의 Mx / My
+        public const double ThinHeight = 0.1; // 높이가 이것보다 낮은 물체 (바닥 면 등) 는 출력 높이에 이만큼 더함 (Z-fighting 방지)
+
+        /// <summary>출력 높이 (Mz): 0.1 m 미만이면 +0.1 m</summary>
+        public static double ExportHeight(double h)
+        {
+            h = Math.Max(h, 0);
+            return h < ThinHeight ? h + ThinHeight : h;
+        }
 
         class FloorInfo { public int SceneFloor, Number; public Bounds2 Rect; public Category Cat; public List<Bounds2> Parts = new List<Bounds2>(); }
 
@@ -248,6 +258,41 @@ namespace DxfScene.Core.Export
                 }
             }
 
+            // ---- BORDER (Type 41): WALL 과 같은 점 목록. (층, 표시 색) 별로 닫힌 외곽 → 연결된 선 순. 벽 겹침 정리에는 넣지 않음 ----
+            var borderGroups = new List<(int no, LayoutColor col)>();
+            var borderClosed = new Dictionary<(int, LayoutColor), List<List<Vec2>>>();
+            var borderLines = new Dictionary<(int, LayoutColor), List<(Vec2, Vec2)>>();
+            foreach (var o in objs.Where(o => T(o) == LayoutType.Border))
+            {
+                var key = (FloorNo(o), HexColor(o.Cat.Color));
+                if (!borderClosed.ContainsKey(key))
+                {
+                    borderGroups.Add(key);
+                    borderClosed[key] = new List<List<Vec2>>();
+                    borderLines[key] = new List<(Vec2, Vec2)>();
+                }
+                WallGeometry(o, out var closed, out var line);
+                if (closed != null) borderClosed[key].Add(closed);
+                else if (line.HasValue) borderLines[key].Add(line.Value);
+            }
+            foreach (var key in borderGroups)
+            {
+                var c = FloorCenter(key.no);
+                foreach (var path in borderClosed[key].Concat(WallLayout.MergeConnected(borderLines[key])))
+                {
+                    var rel = path.Select(p => p - c).ToList();
+                    var e = Add(new LayoutElement
+                    {
+                        Type = 41, Id = NextId(41), Group = 2, Name = "BORDER", Floor = key.no,
+                        Px = rel[0].X, Py = rel[0].Y, Qx = rel[1].X, Qy = rel[1].Y,
+                        Mx = BorderThickness, My = BorderHeight, Mz = 0,
+                        Cr = key.col.R, Cg = key.col.G, Cb = key.col.B,
+                        Ix = 0, Ox = null, Oy = null,
+                    });
+                    SetExtraPoints(e, rel);
+                }
+            }
+
             // ---- MACHINE: 외접 사각형 중심 / 크기 ----
             //  가로·세로가 다른 모델 (차량 등) 은 방향 있는 사각형으로: 모델의 긴 변을 물체의 긴 변에 맞춰 회전
             foreach (var o in objs.Where(o => T(o) == LayoutType.Machine))
@@ -291,7 +336,7 @@ namespace DxfScene.Core.Export
                 var type = T(o);
                 int no = FloorNo(o);
                 var p = r.Center - FloorCenter(no);
-                double h = Math.Max(o.Height, 0.01); // 바닥 면 등 높이 0 은 최소 두께
+                double h = ExportHeight(o.Height); // 바닥 면 등 0.1 m 미만은 +0.1 m
                 string name = ModelName(o, type);
                 var ms = s.ModelSize(name, type);
                 var col = HexColor(o.Cat.Color); // 3D 화면의 표시 색
@@ -369,7 +414,7 @@ namespace DxfScene.Core.Export
                 {
                     Type = 22, Id = NextId(22), Name = ModelName(o, LayoutType.Worker), Floor = no,
                     Px = p.X, Py = p.Y, Pz = Math.Max(0, o.Cat.Elevation), Qx = 1, Qy = 1, Qz = 1,
-                    Mx = r.Width, My = r.Depth, Mz = Math.Max(o.Height, 0.01), Rz = Heading(r.Rotation),
+                    Mx = r.Width, My = r.Depth, Mz = ExportHeight(o.Height), Rz = Heading(r.Rotation),
                 });
             }
 
@@ -565,7 +610,7 @@ namespace DxfScene.Core.Export
             N("Rz", e.Rz);
             N("Cr", e.Cr); N("Cg", e.Cg); N("Cb", e.Cb);
             N("Ix", e.Ix); N("Iy", e.Iy); N("Iz", e.Iz);
-            N("Ox", e.Ox); N("Oy", e.Oy); N("Oz", e.Oz);
+            O("Ox", e.Ox); O("Oy", e.Oy); N("Oz", e.Oz);
             O("Rx", e.Rx); O("Ry", e.Ry);
             O("Wx", e.Wx); O("Wy", e.Wy); O("Wz", e.Wz);
             if (e.Points != null) f.Add($"\"Points\": {Quote(e.Points)}");

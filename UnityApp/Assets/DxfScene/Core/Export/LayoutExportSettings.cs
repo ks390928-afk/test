@@ -22,12 +22,13 @@ namespace DxfScene.Core.Export
         Worker,    // Type 22 (작업자 모델, 사람 크기 그대로 Q = 1, 위치·방향만)
         Pillar,    // Type 22 (기둥 모델 A/02/Pillar_6_0, BOX 처럼 크기·높이에 맞춰 늘림)
         Tree,      // Type 22 (나무 모델 A/02/Tree1_0, 모양 그대로 같은 배율로 늘림)
+        Border,    // Type 41 (경계선: WALL 처럼 점 목록, 두께 0.1 / 높이 0.02, Ox·Oy 없음)
     }
 
     public static class LayoutTypes
     {
         /// <summary>설정 화면에서 고를 수 있는 종류 (None 제외)</summary>
-        public static readonly LayoutType[] Selectable = { LayoutType.Floor, LayoutType.Wall, LayoutType.Box, LayoutType.Door, LayoutType.Conveyor,
+        public static readonly LayoutType[] Selectable = { LayoutType.Floor, LayoutType.Wall, LayoutType.Border, LayoutType.Box, LayoutType.Door, LayoutType.Conveyor,
                                                             LayoutType.Machine, LayoutType.Pillar, LayoutType.Tree, LayoutType.Worker };
 
         /// <summary>모델 (Type 22 의 Name) 을 쓰는 종류</summary>

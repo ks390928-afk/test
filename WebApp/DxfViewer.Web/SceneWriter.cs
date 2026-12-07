@@ -122,7 +122,7 @@ namespace DxfViewer.Web
                         w.WriteNumber("c", o.Cat != null && catIndex.TryGetValue(o.Cat, out int ci) ? ci : -1);
                         w.WriteNumber("k", (int)o.Kind);
                         w.WriteNumber("f", o.Floor);
-                        w.WriteNumber("b", R(o.Base));
+                        w.WriteNumber("b", R(o.ViewBase)); // 화면용 밑면 (바닥판 위 요소는 0.02 m 띄움)
                         w.WriteNumber("h", R(o.Height));
                         if (o.Poly != null && (o.Kind == ObjKind.Prism || o.Kind == ObjKind.Flat))
                         {

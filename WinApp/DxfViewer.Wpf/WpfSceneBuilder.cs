@@ -236,17 +236,18 @@ namespace DxfViewer.Wpf
         /// <param name="look">면 그림 이름 (없으면 단색)</param>
         static void Add(WpfMeshBuilder mb, SceneObject o, string look)
         {
+            double z = o.ViewBase; // 화면용 밑면 (바닥판 위 요소는 조금 띄움)
             switch (o.Kind)
             {
-                case ObjKind.Prism: if (look != null) mb.PrismLook(o.Poly, o.Base, o.Height, look); else mb.Prism(o.Poly, o.Base, o.Height); break;
-                case ObjKind.Box: if (look != null) mb.BoxLook(o.Rect, o.Base, o.Height, look); else mb.Box(o.Rect, o.Base, o.Height); break;
-                case ObjKind.Flat: mb.Cap(o.Poly, o.Base); break;
-                case ObjKind.Stair: mb.Stair(o.Rect, o.Base, o.Height, o.Steps); break;
-                case ObjKind.Cylinder: mb.Frustum(o.Rect.Center, o.Rect.Width * 0.5, o.Rect.Width * 0.5, o.Base, o.Height); break;
+                case ObjKind.Prism: if (look != null) mb.PrismLook(o.Poly, z, o.Height, look); else mb.Prism(o.Poly, z, o.Height); break;
+                case ObjKind.Box: if (look != null) mb.BoxLook(o.Rect, z, o.Height, look); else mb.Box(o.Rect, z, o.Height); break;
+                case ObjKind.Flat: mb.Cap(o.Poly, z); break;
+                case ObjKind.Stair: mb.Stair(o.Rect, z, o.Height, o.Steps); break;
+                case ObjKind.Cylinder: mb.Frustum(o.Rect.Center, o.Rect.Width * 0.5, o.Rect.Width * 0.5, z, o.Height); break;
                 case ObjKind.Tree:
                     double r = o.Rect.Width * 0.5;
-                    mb.Frustum(o.Rect.Center, r * 0.08, r * 0.08, o.Base, o.Height * 0.3, 6);        // 줄기
-                    mb.Frustum(o.Rect.Center, r, 0.0, o.Base + o.Height * 0.25, o.Height * 0.75, 10); // 수관
+                    mb.Frustum(o.Rect.Center, r * 0.08, r * 0.08, z, o.Height * 0.3, 6);        // 줄기
+                    mb.Frustum(o.Rect.Center, r, 0.0, z + o.Height * 0.25, o.Height * 0.75, 10); // 수관
                     break;
             }
         }
@@ -347,7 +348,7 @@ namespace DxfViewer.Wpf
             foreach (var o in objs)
             {
                 if (o.Kind == ObjKind.Label) continue;
-                double z0 = o.Base - Grow, h = Math.Max(o.Height, 0.02) + Grow * 2;
+                double z0 = o.ViewBase - Grow, h = Math.Max(o.Height, 0.02) + Grow * 2;
                 if (o.Poly != null && o.Poly.Count >= 3)
                 {
                     // 중심에서 바깥쪽으로 Grow 만큼 밀어낸 다각형
@@ -376,7 +377,7 @@ namespace DxfViewer.Wpf
                 var items = fg.Select(o => new BillboardTextItem
                 {
                     Text = o.Text,
-                    Position = new Point3D(o.Rect.Center.X, o.Rect.Center.Y, o.Base),
+                    Position = new Point3D(o.Rect.Center.X, o.Rect.Center.Y, o.ViewBase),
                     DepthOffset = 1e-3,
                     WorldDepthOffset = 0.2,
                 }).ToList();

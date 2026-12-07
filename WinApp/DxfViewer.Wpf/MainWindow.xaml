@@ -91,7 +91,9 @@
                         <StackPanel x:Name="ColumnHeader" Orientation="Horizontal" Margin="0,0,0,2" Visibility="Collapsed">
                             <TextBlock Text="요소 (보이는 수/전체)" Width="343" Margin="19,0,0,0" Foreground="#555"/>
                             <TextBlock Text="종류" Width="106" Foreground="#555"/>
-                            <TextBlock Text="모델" Width="176" Foreground="#555"/>
+                            <!-- 모델 칸은 기본 숨김. 이 버튼으로 열고 닫음 -->
+                            <ToggleButton x:Name="ModelToggle" Content="모델 변경" Click="ModelToggle_Click" Padding="6,0" HorizontalAlignment="Left"
+                                          ToolTip="모델 칸 보이기·숨기기 (기본은 숨김. 종류를 바꾸면 모델도 그 종류의 기본 모델로 바뀜)"/>
                         </StackPanel>
                     </StackPanel>
                     <TreeView x:Name="CategoryTree" BorderThickness="0" Background="Transparent"/>

@@ -30,6 +30,12 @@ namespace DxfScene.Core
         public string Text;          // Label 문자 / 원본 블록명 등
         public string Source;        // 출처 (레이어·블록·형상 판별·문자) — 화면에서 묶어 보이기·숨기기용
         public double TextSize;      // Label 글자 높이 (m)
+
+        /// <summary>3D 화면에서 바닥판 위 요소를 띄우는 높이 (m). 바닥 면과 같은 높이의 면이 깜빡이는 것 (Z-fighting) 방지. 출력에는 영향 없음</summary>
+        public const double ViewLift = 0.02;
+
+        /// <summary>3D 화면에 그릴 밑면 높이: 바닥판 (Slab) 은 그대로, 그 밖은 ViewLift 만큼 위로</summary>
+        public double ViewBase => Cat != null && Cat.Id == "Slab" ? Base : Base + ViewLift;
     }
 
     public class SceneFloor

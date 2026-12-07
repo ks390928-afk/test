@@ -153,7 +153,8 @@ namespace DxfViewer.Wpf
                     n.OutCols.Children.Add(n.TypeBox);
                 }
                 else n.OutCols.Children.Add(new Border { Width = 100 });
-                n.ModelBox = new ComboBox { Width = 170, Margin = new Thickness(6, 0, 0, 0), IsEditable = true, IsEnabled = n.Exportable };
+                n.ModelBox = new ComboBox { Width = 170, Margin = new Thickness(6, 0, 0, 0), IsEditable = true, IsEnabled = n.Exportable,
+                                            Visibility = _modelsShown ? Visibility.Visible : Visibility.Collapsed };
                 n.ModelBox.Text = _settings.NodeModels.TryGetValue(n.Path, out var m) ? m : "";
                 n.ModelBox.DropDownOpened += (s, e) => FillModelItems(n.ModelBox);
                 n.ModelBox.LostKeyboardFocus += (s, e) => TypesEdited();
@@ -163,6 +164,21 @@ namespace DxfViewer.Wpf
                 n.Row.Children.Add(n.OutCols);
             }
             if (made) UpdateModelRows();
+        }
+
+        bool _modelsShown;
+
+        /// <summary>모델 칸을 보일지 (기본 숨김. [모델 변경] 버튼·"모델 지정…" 메뉴로 열기)</summary>
+        public bool ModelsShown
+        {
+            get => _modelsShown;
+            set
+            {
+                _modelsShown = value;
+                if (_host == null) return;
+                foreach (var n in _host.Nodes)
+                    if (n.ModelBox != null) n.ModelBox.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
 
         /// <summary>출력 탭이면 종류·모델 칸을 보이고 이름 칸 폭을 맞춤. 표시 탭이면 숨김</summary>

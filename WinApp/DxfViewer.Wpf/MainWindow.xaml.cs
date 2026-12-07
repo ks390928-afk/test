@@ -539,21 +539,33 @@ namespace DxfViewer.Wpf
         {
             if (ExportPane == null || ViewFooter == null || TreeHelp == null) return; // 화면 준비 전
             bool output = IsOutputTab;
-            LeftColumn.Width = new GridLength(output ? 720 : 400);
+            LeftColumn.Width = new GridLength(output ? (ExportPane.ModelsShown ? 720 : 545) : 400);
             ViewFooter.Visibility = output ? Visibility.Collapsed : Visibility.Visible;
             ExportPane.Visibility = output ? Visibility.Visible : Visibility.Collapsed;
             ColumnHeader.Visibility = output ? Visibility.Visible : Visibility.Collapsed;
             TreeHelp.Text = output
-                ? "보이는 요소 중 취소선이 없는 것을 출력합니다. 체크 = 보이기·숨기기 (출력에도 반영) / 오른쪽 클릭: 출력에서 제외·다시 포함 (표시는 그대로). 모델은 비워 두면 위 줄의 지정 → 종류의 기본 모델"
+                ? "보이는 요소 중 취소선이 없는 것을 출력합니다. 체크 = 보이기·숨기기 (출력에도 반영) / 오른쪽 클릭: 출력에서 제외·다시 포함 (표시는 그대로). 모델 칸은 [모델 변경] 으로 열기 (비워 두면 위 줄의 지정 → 종류의 기본 모델)"
                 : "▶ 를 펼치면 출처 (레이어·블록·형상·문자) 와 크기별로 묶어 보이기·숨기기. 이름 클릭: 3D 에서 하늘색 표시 (다시 클릭·Esc: 해제) / 오른쪽 클릭: 이것만 표시·출력에서 제외. 취소선 = 출력에서 제외";
             if (_model != null) ExportPane.ShowColumns(output);
             if (output) ExportPane.UpdateSummary();
+        }
+
+        void ModelToggle_Click(object sender, RoutedEventArgs e) => ShowModels(ModelToggle.IsChecked == true);
+
+        /// <summary>모델 칸 보이기·숨기기 (기본 숨김. 저장하지 않음)</summary>
+        void ShowModels(bool on)
+        {
+            ModelToggle.IsChecked = on;
+            ModelToggle.Content = on ? "모델 닫기" : "모델 변경";
+            ExportPane.ModelsShown = on;
+            UpdateTabUi();
         }
 
         /// <summary>출력 탭으로 바꾸고 이 줄의 모델 칸으로 이동</summary>
         void GoToModel(ElementNode node)
         {
             OutputTab.IsChecked = true;
+            ShowModels(true);
             RevealNode(node);
             Dispatcher.BeginInvoke(new Action(() => { if (node.ModelBox?.IsEnabled == true) node.ModelBox.Focus(); }), DispatcherPriority.Loaded);
         }
@@ -993,7 +1005,7 @@ namespace DxfViewer.Wpf
         {
             IList<Vec2> pts = o.Kind == ObjKind.Prism || o.Kind == ObjKind.Flat ? o.Poly : o.Rect.Corners();
             if (pts == null || pts.Count == 0) return false;
-            foreach (double z in new[] { o.Base, o.Base + o.Height })
+            foreach (double z in new[] { o.ViewBase, o.ViewBase + o.Height })
                 foreach (var p in pts)
                 {
                     var s = m.Transform(new Point3D(p.X, p.Y, z));
