@@ -314,6 +314,7 @@ function showScene(sc) {
   for (const c of S.cats) if (!c.visible) S.hiddenCats.add(c.id);
   buildTreeData(sc.tree);
   exportPanel.load(); // 출력 설정 (출력 제외 표시에 필요하므로 트리보다 먼저. 면 그림도 출력 종류로 정하므로 메시보다 먼저)
+  initContainment();  // 겹친 요소 숨기기 (설정대로. 메시를 만들기 전에 숨김 목록에 넣음)
   S.materials = new Map();
   S.objects.forEach((o, i) => { if (drawable(o)) { o.lk = lookOf(i); addToPart(i); } });
   for (const p of S.parts.values()) rebuildPart(p);
@@ -541,7 +542,78 @@ function toggleNode(cat, isCategory, objs) {
 
 function updateHiddenInfo() {
   $('hiddenBar').hidden = !(S.hiddenObjs.size > 0 || S.undo.length > 0);
-  $('hiddenText').textContent = S.hiddenObjs.size > 0 ? `하나씩 숨긴 물체 ${S.hiddenObjs.size.toLocaleString()}개 (출력에서도 제외)` : '';
+  // 겹친 요소 숨기기로 숨긴 것은 따로 셈
+  let ab = 0;
+  if ($('hideContained').checked) for (const i of absorbed) if (S.hiddenObjs.has(i)) ab++;
+  const own = S.hiddenObjs.size - ab, parts = [];
+  if (own > 0) parts.push(`하나씩 숨긴 물체 ${own.toLocaleString()}개`);
+  if (ab > 0) parts.push(`겹쳐서 숨긴 물체 ${ab.toLocaleString()}개`);
+  $('hiddenText').textContent = parts.length ? parts.join(' · ') + ' (출력에서도 제외)' : '';
+}
+
+// ---------------- 겹친 요소 숨기기: 같은 층·같은 요소의 더 큰 물체에 기준 % 이상 든 물체를 숨김 (큰 요소에 흡수) ----------------
+//  비율 (o.ct) 은 서버가 계산 (Core Containment). 숨김은 하나씩 숨긴 물체와 같은 목록에 넣으므로 출력·트리 개수·되돌리기에 그대로 반영됨
+let containRatio = 0.7;
+let absorbed = new Set();   // 지금 기준으로 숨길 물체 번호
+const absorbedAt = r => { const s = new Set(); S.objects.forEach((o, i) => { if (o.ct >= r - 1e-9) s.add(i); }); return s; };
+
+/** 새 장면: 저장된 설정대로 체크·숨김 (처음 상태이므로 되돌리기에는 넣지 않음) */
+function initContainment() {
+  const s = exportPanel.settings;
+  containRatio = s.containRatio ?? 0.7;
+  absorbed = absorbedAt(containRatio);
+  showContainUi(!!s.hideContained);
+  if (s.hideContained) for (const i of absorbed) S.hiddenObjs.add(i);
+}
+
+function showContainUi(on) {
+  $('hideContained').checked = on;
+  $('containRatio').value = String(Math.round(containRatio * 100));
+}
+
+$('hideContained').addEventListener('change', () => {
+  if (!S.objects.length) return;
+  const on = $('hideContained').checked;
+  change(() => { for (const i of absorbed) { if (on) S.hiddenObjs.add(i); else S.hiddenObjs.delete(i); } });
+  exportPanel.saveContain(on, containRatio);
+  setStatus(on ? `겹친 요소 숨기기: ${absorbed.size.toLocaleString()}개 숨김 (Ctrl+Z 로 되돌리기)` : '겹친 요소 숨기기 해제');
+});
+
+/** 기준 % 변경: 켜져 있으면 숨길 물체를 다시 정함 */
+$('containRatio').addEventListener('change', () => {
+  if (!S.objects.length) return;
+  const on = $('hideContained').checked;
+  const pct = parseFloat($('containRatio').value);
+  if (!(pct >= 50 && pct <= 100)) { setStatus('겹친 요소 숨기기의 기준은 50~100 (%) 사이 숫자로 입력하세요'); showContainUi(on); return; }
+  const r = Math.round(pct) / 100;
+  if (Math.abs(r - containRatio) < 1e-9) { showContainUi(on); return; }
+  const old = absorbed;
+  containRatio = r; absorbed = absorbedAt(r);
+  if (on) change(() => { for (const i of old) S.hiddenObjs.delete(i); for (const i of absorbed) S.hiddenObjs.add(i); });
+  showContainUi(on);
+  exportPanel.saveContain(on, containRatio);
+});
+
+/** 되돌리기 후: 숨김 목록에 흡수 대상이 모두 들어 있으면 체크, 아니면 해제 */
+function syncContainCheck() {
+  if (!absorbed.size) return;
+  let on = true;
+  for (const i of absorbed) if (!S.hiddenObjs.has(i)) { on = false; break; }
+  if (on === $('hideContained').checked) return;
+  showContainUi(on);
+  exportPanel.saveContain(on, containRatio);
+  updateHiddenInfo();
+}
+
+/** 출력 설정을 기본값으로 되돌림 → 겹친 요소 숨기기도 설정대로 */
+function containSettingsChanged() {
+  if (!S.objects.length) return;
+  const s = exportPanel.settings, was = $('hideContained').checked, old = absorbed;
+  containRatio = s.containRatio ?? 0.7;
+  absorbed = absorbedAt(containRatio);
+  showContainUi(!!s.hideContained);
+  if (was || s.hideContained)
+    change(() => { if (was) for (const i of old) S.hiddenObjs.delete(i); if (s.hideContained) for (const i of absorbed) S.hiddenObjs.add(i); });
 }
 
 /** 숨김 상태 바꾸기: 바뀌기 전 상태를 되돌리기용으로 쌓고 표시 갱신 */
@@ -573,11 +645,16 @@ function undo() {
   const before = new Set(S.hiddenObjs);
   S.hiddenObjs = u.objs; S.hiddenCats = u.cats;
   applyChange(before);
+  syncContainCheck();
 }
 
 /** 하나씩 숨긴 것을 모두 보이고, 요소도 처음 상태로 (문자 등 기본 숨김 요소는 그대로) */
 function showAll() {
-  change(() => { S.hiddenObjs.clear(); for (const c of S.cats) if (c.visible) S.hiddenCats.delete(c.id); });
+  change(() => {
+    S.hiddenObjs.clear();
+    if ($('hideContained').checked) for (const i of absorbed) S.hiddenObjs.add(i); // 겹친 요소 숨기기는 체크로 끔
+    for (const c of S.cats) if (c.visible) S.hiddenCats.delete(c.id);
+  });
 }
 
 /** 주어진 물체만 보이게 (다른 요소는 끄고, 같은 요소 안의 나머지는 숨김) */
@@ -727,6 +804,7 @@ const exportPanel = new ExportPanel({
   highlight, setStatus, isShown,
   exclusionChanged: () => refreshTree(),
   typesChanged: () => refreshLooks(),
+  containChanged: () => containSettingsChanged(),
 });
 
 function setTab(output) {
@@ -836,6 +914,7 @@ function applyPreset(p) {
     }
     for (const path of p.hiddenPaths || []) { const n = byPath.get(path); if (n) for (const o of n.objs) S.hiddenObjs.add(o); else missing++; }
     if (sameDrawing) for (const x of p.objs || []) { const n = byPath.get(x.path); if (n && x.index >= 0 && x.index < n.objs.length) S.hiddenObjs.add(n.objs[x.index]); }
+    if ($('hideContained').checked) for (const i of absorbed) S.hiddenObjs.add(i); // 겹친 요소 숨기기는 그대로
   });
   exportPanel.setExclusions(p.output, p.excludedPaths);
   const note = [];

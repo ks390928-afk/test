@@ -44,11 +44,28 @@ namespace DxfViewer.Wpf
             vp.PreviewMouseDown += OnDown;
             vp.PreviewMouseMove += OnMove;
             vp.PreviewMouseUp += OnUp;
+            vp.PreviewMouseWheel += OnWheel;
             vp.LostMouseCapture += (s, e) =>
             {
                 _dragging = false;
                 if (_box != null) { _overlay.Children.Remove(_box); _box = null; }
             };
+        }
+
+        const double ShiftZoomFactor = 5;       // Shift + 휠: 한 칸에 보통의 5배 확대·축소
+
+        /// <summary>Shift + 휠: Helix 기본 휠 확대·축소와 같은 방법으로 5배 폭 (Shift 없으면 Helix 에 맡김)</summary>
+        void OnWheel(object sender, MouseWheelEventArgs e)
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) == 0 || !_vp.IsZoomEnabled) return;
+            var cc = _vp.CameraController;
+            if (cc == null) return;
+            double delta = -e.Delta * 0.001 * ShiftZoomFactor;
+            if (_vp.ZoomAroundMouseDownPoint && _vp.Viewport.FindNearest(e.GetPosition(_vp.Viewport), out Point3D p, out _, out _))
+                cc.AddZoomForce(delta, p);
+            else
+                cc.AddZoomForce(delta);
+            e.Handled = true;
         }
 
         void OnDown(object sender, MouseButtonEventArgs e)

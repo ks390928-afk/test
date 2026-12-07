@@ -107,6 +107,9 @@ body.dragover #main { outline: 4px dashed #1565C0; outline-offset: -8px; }
 .wrap { display: flex; flex-wrap: wrap; gap: 2px 16px; }
 .row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
 .ex-head { display: flex; color: #555; margin: 2px 0; }
+.contain-row { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; color: #555; }   /* 겹친 요소 숨기기 */
+.contain-row label { color: #222; }
+.contain-row input.pct { width: 52px; }
 .ex-head .c1 { width: 365px; padding-left: 16px; }   /* 트리: ▶ 16 + 견본 17 + 체크 16 + 이름 300 + 6 */
 .ex-head .c2 { width: 106px; }
 .ex-head .c3 { flex: none; white-space: nowrap; }   /* [모델 변경] 버튼 = 모델 칸 위치 */

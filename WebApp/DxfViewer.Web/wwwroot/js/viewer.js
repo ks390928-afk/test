@@ -1,6 +1,6 @@
 // 3D 뷰 (three.js). 마우스 조작은 WPF 판과 같음
 //  - 왼쪽 드래그: 회전 (Z 축 기준 턴테이블)       - 왼쪽+오른쪽 드래그 / 가운데 드래그: 이동
-//  - 휠: 확대·축소 (마우스 위치 기준)             - 더블클릭: 주시점
+//  - 휠: 확대·축소 (마우스 위치 기준, Shift + 휠 = 5배 폭)             - 더블클릭: 주시점
 //  - Ctrl + 왼쪽 클릭 (움직이지 않음): onMenuClick  - Shift + 왼쪽 드래그: onBoxSelect (사각형 범위)
 //  - setSelection: 메뉴 대상 물체를 하늘색 반투명 + 테두리로 표시
 import * as THREE from 'three';
@@ -159,7 +159,12 @@ export class Viewer {
       }
     });
     el.addEventListener('pointercancel', () => { drag = null; box = null; this.selectBox.hidden = true; });
-    el.addEventListener('wheel', e => { e.preventDefault(); this.zoom(e.deltaY, this.pos(e)); }, { passive: false });
+    // 휠: 확대·축소. Shift + 휠은 5배 폭 (브라우저에 따라 Shift + 휠이 가로 스크롤 (deltaX) 로 오므로 그것도 씀)
+    el.addEventListener('wheel', e => {
+      e.preventDefault();
+      const d = e.deltaY || (e.shiftKey ? e.deltaX : 0);
+      this.zoom(e.shiftKey ? d * 5 : d, this.pos(e));
+    }, { passive: false });
     el.addEventListener('dblclick', e => {
       const hit = this.raycast(this.pos(e));
       if (hit) { const off = hit.point.clone().sub(this.target); this.target.add(off); this.camera.position.add(off); this.camera.lookAt(this.target); this.render(); }

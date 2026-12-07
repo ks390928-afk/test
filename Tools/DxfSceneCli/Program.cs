@@ -75,7 +75,12 @@ class Program
         {
             var ls = LayoutExportSettings.FromRules(rules);
             // 요소 트리 경로별 모델 지정 (nodeModels) 을 화면과 같게 적용
-            var doc = LayoutExporter.Build(model, Path.GetFileName(args[1]), ls, DateTime.Now);
+            // 겹친 요소 숨기기 (hideContained) 가 켜져 있으면 화면처럼 흡수된 물체를 뺌
+            var absorbed = ls.HideContained ? Containment.Absorbed(model, ls.ContainRatio) : null;
+            if (absorbed != null)
+                Console.WriteLine($"겹친 요소 숨기기 ({ls.ContainRatio:0.##}): {absorbed.Count}개 (" +
+                    string.Join(", ", absorbed.GroupBy(o => o.Cat.Name).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}")) + ")");
+            var doc = LayoutExporter.Build(model, Path.GetFileName(args[1]), ls, DateTime.Now, null, absorbed);
             File.WriteAllText(lay, LayoutJson.Serialize(doc, Environment.GetEnvironmentVariable("ONELINE") != "0"), new UTF8Encoding(false));
             Console.WriteLine("layout: " + string.Join(" ", doc.CountByType().Select(kv => $"T{kv.Key}={kv.Value}")));
         }

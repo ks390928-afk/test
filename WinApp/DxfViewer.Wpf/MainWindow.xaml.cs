@@ -391,6 +391,7 @@ namespace DxfViewer.Wpf
             ExportPane.Load(this); // 출력 설정 (출력 제외 표시에 필요하므로 트리보다 먼저)
             BuildViewToggles();
             TypesChanged(); // 트리 줄별 종류·모델에 따른 면 그림 (처음에는 카테고리 종류로 만듦)
+            InitContainment(); // 겹친 요소 숨기기 (설정대로)
             if (OutputTab.IsChecked == true) ExportPane.ShowColumns(true);
             ZoomAll();
         }
@@ -774,7 +775,105 @@ namespace DxfViewer.Wpf
         void UpdateHiddenInfo()
         {
             HiddenBar.Visibility = _hiddenObjs.Count > 0 || _undo.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            HiddenText.Text = _hiddenObjs.Count > 0 ? $"하나씩 숨긴 물체 {_hiddenObjs.Count:N0}개 (출력에서도 제외)" : "";
+            // 겹친 요소 숨기기로 숨긴 것은 따로 셈
+            int absorbed = HideContainedCheck.IsChecked == true ? _absorbed.Count(o => _hiddenObjs.Contains(o)) : 0;
+            int own = _hiddenObjs.Count - absorbed;
+            var parts = new List<string>();
+            if (own > 0) parts.Add($"하나씩 숨긴 물체 {own:N0}개");
+            if (absorbed > 0) parts.Add($"겹쳐서 숨긴 물체 {absorbed:N0}개");
+            HiddenText.Text = parts.Count > 0 ? string.Join(" · ", parts) + " (출력에서도 제외)" : "";
+        }
+
+        // ------------------------------------------------------------
+        // 겹친 요소 숨기기: 같은 층·같은 요소의 더 큰 물체에 기준 % 이상 들어간 물체를 숨김 (큰 요소에 흡수)
+        //  숨김은 하나씩 숨긴 물체와 같은 목록에 넣으므로 출력·트리 개수·되돌리기에 그대로 반영됨
+        // ------------------------------------------------------------
+        Dictionary<SceneObject, double> _contain = new Dictionary<SceneObject, double>(); // 물체 → 큰 물체에 들어간 비율 (0.5 이상만)
+        HashSet<SceneObject> _absorbed = new HashSet<SceneObject>();                        // 지금 기준으로 숨길 물체
+        double _containRatio = 0.7;
+        bool _containSync; // 화면 값을 코드에서 바꾸는 중 (이벤트 무시)
+
+        HashSet<SceneObject> AbsorbedAt(double ratio) =>
+            new HashSet<SceneObject>(_contain.Where(kv => kv.Value >= ratio - 1e-9).Select(kv => kv.Key));
+
+        /// <summary>새 장면: 비율을 계산하고 저장된 설정대로 체크·숨김</summary>
+        void InitContainment()
+        {
+            _contain = Containment.Ratios(_model, 0.5);
+            var s = ExportPane.Settings;
+            _containRatio = s.ContainRatio;
+            _absorbed = AbsorbedAt(_containRatio);
+            ShowContainUi(s.HideContained);
+            if (!s.HideContained || _absorbed.Count == 0) { UpdateHiddenInfo(); return; }
+            var before = new HashSet<SceneObject>(_hiddenObjs);
+            _hiddenObjs.UnionWith(_absorbed);
+            ApplyChange(before, new HashSet<string>(_hiddenCats)); // 처음 상태이므로 되돌리기에는 넣지 않음
+        }
+
+        void ShowContainUi(bool on)
+        {
+            _containSync = true;
+            HideContainedCheck.IsChecked = on;
+            ContainRatioBox.Text = Math.Round(_containRatio * 100).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            _containSync = false;
+        }
+
+        void HideContained_Click(object sender, RoutedEventArgs e)
+        {
+            if (_containSync || _model == null) return;
+            bool on = HideContainedCheck.IsChecked == true;
+            Change(() => { if (on) _hiddenObjs.UnionWith(_absorbed); else _hiddenObjs.ExceptWith(_absorbed); });
+            ExportPane.SaveContain(on, _containRatio);
+            SetStatus(on ? $"겹친 요소 숨기기: {_absorbed.Count:N0}개 숨김 (Ctrl+Z 로 되돌리기)" : "겹친 요소 숨기기 해제");
+        }
+
+        void ContainRatio_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) ApplyContainRatio(); }
+        void ContainRatio_LostFocus(object sender, KeyboardFocusChangedEventArgs e) => ApplyContainRatio();
+
+        /// <summary>기준 % 변경: 켜져 있으면 숨길 물체를 다시 정함</summary>
+        void ApplyContainRatio()
+        {
+            if (_containSync || _model == null) return;
+            if (!double.TryParse(ContainRatioBox.Text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pct) || pct < 50 || pct > 100)
+            {
+                SetStatus("겹친 요소 숨기기의 기준은 50~100 (%) 사이 숫자로 입력하세요");
+                ShowContainUi(HideContainedCheck.IsChecked == true);
+                return;
+            }
+            double ratio = Math.Round(pct) / 100;
+            if (Math.Abs(ratio - _containRatio) < 1e-9) { ShowContainUi(HideContainedCheck.IsChecked == true); return; }
+            var old = _absorbed;
+            _containRatio = ratio;
+            _absorbed = AbsorbedAt(ratio);
+            if (HideContainedCheck.IsChecked == true)
+                Change(() => { _hiddenObjs.ExceptWith(old); _hiddenObjs.UnionWith(_absorbed); });
+            ShowContainUi(HideContainedCheck.IsChecked == true);
+            ExportPane.SaveContain(HideContainedCheck.IsChecked == true, _containRatio);
+        }
+
+        /// <summary>되돌리기 후: 숨김 목록에 흡수 대상이 모두 들어 있으면 체크, 아니면 해제</summary>
+        void SyncContainCheck()
+        {
+            if (_absorbed.Count == 0) return;
+            bool on = _absorbed.All(o => _hiddenObjs.Contains(o));
+            if (on == (HideContainedCheck.IsChecked == true)) return;
+            ShowContainUi(on);
+            ExportPane.SaveContain(on, _containRatio);
+            UpdateHiddenInfo();
+        }
+
+        /// <summary>출력 설정을 기본값으로 되돌림 → 겹친 요소 숨기기도 설정대로</summary>
+        public void ContainSettingsChanged()
+        {
+            if (_model == null) return;
+            var s = ExportPane.Settings;
+            bool was = HideContainedCheck.IsChecked == true;
+            var old = _absorbed;
+            _containRatio = s.ContainRatio;
+            _absorbed = AbsorbedAt(_containRatio);
+            ShowContainUi(s.HideContained);
+            if (was || s.HideContained)
+                Change(() => { if (was) _hiddenObjs.ExceptWith(old); if (s.HideContained) _hiddenObjs.UnionWith(_absorbed); });
         }
 
         /// <summary>숨김 상태 바꾸기: 바뀌기 전 상태를 되돌리기용으로 쌓고 표시 갱신</summary>
@@ -823,12 +922,14 @@ namespace DxfViewer.Wpf
             _hiddenObjs.Clear(); _hiddenObjs.UnionWith(objs);
             _hiddenCats.Clear(); _hiddenCats.UnionWith(cats);
             ApplyChange(beforeObjs, beforeCats);
+            SyncContainCheck();
         }
 
         /// <summary>하나씩 숨긴 것을 모두 보이고, 요소도 처음 상태로 (문자 등 기본 숨김 요소는 그대로)</summary>
         void ShowAll() => Change(() =>
         {
             _hiddenObjs.Clear();
+            if (HideContainedCheck.IsChecked == true) _hiddenObjs.UnionWith(_absorbed); // 겹친 요소 숨기기는 체크로 끔
             foreach (var c in _rules.Categories) if (c.Visible) _hiddenCats.Remove(c.Id);
         });
 
@@ -1139,6 +1240,7 @@ namespace DxfViewer.Wpf
                 if (sameDrawing)
                     foreach (var po in p.Objs)
                         if (byPath.TryGetValue(po.Path ?? "", out var n) && po.Index >= 0 && po.Index < n.Objs.Count) _hiddenObjs.Add(n.Objs[po.Index]);
+                if (HideContainedCheck.IsChecked == true) _hiddenObjs.UnionWith(_absorbed); // 겹친 요소 숨기기는 그대로
             });
             ExportPane.SetExclusions(p.Output, p.ExcludedPaths);
             var note = new List<string>();

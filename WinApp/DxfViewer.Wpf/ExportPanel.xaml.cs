@@ -35,6 +35,8 @@ namespace DxfViewer.Wpf
         void TypesChanged();
         /// <summary>물체가 든 가장 깊은 트리 줄의 경로 (없으면 null)</summary>
         string LeafPath(SceneObject o);
+        /// <summary>설정의 겹친 요소 숨기기가 바뀜 (기본값으로 되돌림)</summary>
+        void ContainSettingsChanged();
     }
 
     /// <summary>
@@ -398,6 +400,18 @@ namespace DxfViewer.Wpf
             return (en, _settings.ExcludedNodes.OrderBy(x => x, StringComparer.Ordinal).ToList());
         }
 
+        /// <summary>지금 설정 (겹친 요소 숨기기 등 화면에서 쓰는 값)</summary>
+        public LayoutExportSettings Settings => _settings;
+
+        /// <summary>겹친 요소 숨기기 체크·기준을 설정에 저장</summary>
+        public void SaveContain(bool on, double ratio)
+        {
+            if (_settings == null) return;
+            _settings.HideContained = on;
+            _settings.ContainRatio = ratio;
+            SaveQuietly();
+        }
+
         void SaveQuietly()
         {
             try { ExportSettingsStore.Save(_settings, _host.Rules); } catch { /* 설정 저장 실패는 무시 */ }
@@ -568,6 +582,7 @@ namespace DxfViewer.Wpf
             MessageText.Text = "";
             _host.ExclusionChanged();
             _host.TypesChanged();
+            _host.ContainSettingsChanged();
         }
 
         // FLOOR 를 나눠 출력할 때만 "바닥 없는 층" Type 선택

@@ -53,6 +53,10 @@
           <button id="presetDelete" class="btn small" title="고른 체크 상태를 목록에서 지움">삭제</button>
         </div>
         <h3>요소</h3>
+        <div class="contain-row" title="같은 층·같은 요소에서 더 큰 물체 안에 평면 면적의 지정 % 이상 들어간 물체를 숨김 (큰 요소에 흡수. 출력에서도 제외)">
+          <label><input type="checkbox" id="hideContained"> 겹친 요소 숨기기</label>
+          <input id="containRatio" class="pct" type="number" min="50" max="100" step="1" value="70" title="기준 (50~100 %)"> % 이상 큰 요소 안에 든 것
+        </div>
         <p id="treeHelp" class="note small"></p>
         <div id="hiddenBar" class="hiddenbar" hidden>
           <span id="hiddenText"></span>
@@ -66,7 +70,7 @@
 
       <!-- 표시 탭 아래쪽 -->
       <div id="viewFooter" class="foot">
-        <p class="note small">왼쪽 드래그: 회전 / 왼쪽+오른쪽 드래그 (또는 가운데 드래그): 이동 / 휠: 확대·축소 / 더블클릭: 주시점<br>
+        <p class="note small">왼쪽 드래그: 회전 / 왼쪽+오른쪽 드래그 (또는 가운데 드래그): 이동 / 휠: 확대·축소 (Shift+휠: 5배) / 더블클릭: 주시점<br>
           Ctrl+클릭: 숨기기 메뉴 (대상은 하늘색으로 표시, 빈 곳 = 선택 해제) / Shift+드래그: 범위 선택 (완전히 들어간 물체) / Ctrl+Z: 되돌리기</p>
         <button id="reselectButton" class="btn">층·안 다시 선택</button>
         <button id="reloadButton" class="btn">규칙 다시 읽고 재분석</button>

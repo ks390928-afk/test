@@ -115,6 +115,8 @@ namespace DxfViewer.Web
 
                     // 물체: c = 요소 번호, k = 종류 (ObjKind 순서), f = 층, b/h = 바닥·높이,
                     //       p = 다각형 [x,y,…] 또는 r = [중심 x, y, 폭, 깊이, 회전(rad)], s/z = 출처·크기 문자열 번호
+                    //       ct = 같은 요소의 더 큰 물체에 들어간 비율 (0.5 이상만. 겹친 요소 숨기기용)
+                    var contain = Containment.Ratios(model, 0.5);
                     w.WriteStartArray("objects");
                     foreach (var o in model.Objects)
                     {
@@ -124,6 +126,7 @@ namespace DxfViewer.Web
                         w.WriteNumber("f", o.Floor);
                         w.WriteNumber("b", R(o.ViewBase)); // 화면용 밑면 (바닥판 위 요소는 0.02 m 띄움)
                         w.WriteNumber("h", R(o.Height));
+                        if (contain.TryGetValue(o, out double ct)) w.WriteNumber("ct", ct);
                         if (o.Poly != null && (o.Kind == ObjKind.Prism || o.Kind == ObjKind.Flat))
                         {
                             w.WriteStartArray("p");
@@ -206,6 +209,8 @@ namespace DxfViewer.Web
             w.WriteBoolean("oneLineElements", s.OneLineElements);
             w.WriteBoolean("optimizeWalls", s.OptimizeWalls);
             w.WriteNumber("wallMergeDistance", s.WallMergeDistance);
+            w.WriteBoolean("hideContained", s.HideContained);
+            w.WriteNumber("containRatio", s.ContainRatio);
             w.WriteBoolean("splitFloor", s.SplitFloor);
             w.WriteNumber("noFloorType", s.NoFloorType);
             w.WriteBoolean("overallPerFloor", s.OverallPerFloor);

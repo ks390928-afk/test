@@ -57,7 +57,7 @@
                 <!-- 표시 탭 아래쪽 -->
                 <StackPanel x:Name="ViewFooter" DockPanel.Dock="Bottom">
                     <TextBlock TextWrapping="Wrap" Foreground="#555" Margin="0,6" FontSize="11"
-                               Text="왼쪽 드래그: 회전 / 왼쪽+오른쪽 드래그 (또는 가운데 드래그): 이동 / 휠: 확대·축소 / 더블클릭: 주시점&#x0a;Ctrl+클릭: 숨기기 메뉴 (대상은 하늘색으로 표시, 빈 곳 = 선택 해제) / Shift+드래그: 범위 선택 (완전히 들어간 물체) / Ctrl+Z: 되돌리기"/>
+                               Text="왼쪽 드래그: 회전 / 왼쪽+오른쪽 드래그 (또는 가운데 드래그): 이동 / 휠: 확대·축소 (Shift+휠: 5배) / 더블클릭: 주시점&#x0a;Ctrl+클릭: 숨기기 메뉴 (대상은 하늘색으로 표시, 빈 곳 = 선택 해제) / Shift+드래그: 범위 선택 (완전히 들어간 물체) / Ctrl+Z: 되돌리기"/>
                     <Button Content="층·안 다시 선택" Click="Reselect_Click"/>
                     <Button Content="규칙 다시 읽고 재분석" Click="Reload_Click"/>
                     <Button Content="전체 보기" Click="ZoomAll_Click"/>
@@ -81,6 +81,14 @@
                                       ToolTip="저장한 체크 상태를 고르면 바로 적용 (Ctrl+Z 로 되돌리기). 묶음은 경로로 저장하므로 비슷한 도면에도 적용됨"/>
                         </DockPanel>
                         <TextBlock Text="요소" FontWeight="Bold" Margin="0,10,0,0"/>
+                        <!-- 겹친 요소 숨기기: 같은 층·같은 요소의 더 큰 물체에 기준 % 이상 들어간 물체는 숨김 (큰 요소에 흡수) -->
+                        <StackPanel Orientation="Horizontal" Margin="0,2,0,4">
+                            <CheckBox x:Name="HideContainedCheck" Content="겹친 요소 숨기기" VerticalAlignment="Center" Click="HideContained_Click"
+                                      ToolTip="같은 층·같은 요소에서 더 큰 물체 안에 평면 면적의 지정 % 이상 들어간 물체를 숨김 (큰 요소에 흡수. 출력에서도 제외)"/>
+                            <TextBox x:Name="ContainRatioBox" Width="34" Margin="8,0,2,0" Text="70" LostKeyboardFocus="ContainRatio_LostFocus" KeyDown="ContainRatio_KeyDown"
+                                     ToolTip="기준 (50~100 %)"/>
+                            <TextBlock Text="% 이상 큰 요소 안에 든 것" VerticalAlignment="Center" Foreground="#555"/>
+                        </StackPanel>
                         <TextBlock x:Name="TreeHelp" TextWrapping="Wrap" Foreground="#777" FontSize="11" Margin="0,0,0,4"/>
                         <DockPanel x:Name="HiddenBar" Visibility="Collapsed" Margin="0,0,0,4">
                             <Button Content="모두 표시" Click="ShowAll_Click" DockPanel.Dock="Right" Padding="6,0" Margin="4,0,0,0"/>

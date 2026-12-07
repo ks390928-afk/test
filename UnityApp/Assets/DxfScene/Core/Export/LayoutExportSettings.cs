@@ -86,6 +86,8 @@ namespace DxfScene.Core.Export
         public bool UseDisplayColor = true;                     // FLOOR/WALL 색에 3D 표시 색 사용 (false 면 FloorColor/WallColor)
         public bool OptimizeWalls = true;                       // 벽 겹침 정리 (양쪽 선·외곽선·중복 → 중심선 1개)
         public double WallMergeDistance = 0.6;                  // 겹침 정리: 이 거리(m) 이내의 평행선은 같은 벽
+        public bool HideContained = true;                       // 겹친 요소 숨기기: 같은 요소의 더 큰 물체에 ContainRatio 이상 들어간 물체는 숨김 (출력에서도 빠짐)
+        public double ContainRatio = 0.7;                       // 겹친 요소 숨기기의 기준 (0.5~1)
         // FLOOR 를 나눠 출력: Type 93 = 모든 층의 바닥을 합친 전체 범위 (모든 요소의 공통 원점 = 그 중심),
         //  Type 94 = 실제로 바닥이 있는 부분, 바닥이 하나도 없는 층은 93 대신 NoFloorType (92 또는 91).
         //  false 면 예전 형식 (층마다 Type 91 1개, 각 층 중심 기준 좌표)
@@ -193,6 +195,8 @@ namespace DxfScene.Core.Export
             OneLineElements = d.GetBool("oneLineElements", OneLineElements);
             OptimizeWalls = d.GetBool("optimizeWalls", OptimizeWalls);
             WallMergeDistance = d.GetNum("wallMergeDistance", WallMergeDistance);
+            HideContained = d.GetBool("hideContained", HideContained);
+            ContainRatio = Math.Max(0.5, Math.Min(1, d.GetNum("containRatio", ContainRatio)));
             SplitFloor = d.GetBool("splitFloor", SplitFloor);
             int nft = (int)d.GetNum("noFloorType", NoFloorType);
             if (nft == 91 || nft == 92) NoFloorType = nft;
@@ -281,6 +285,8 @@ namespace DxfScene.Core.Export
             Put(b != null && b.OneLineElements != OneLineElements, "oneLineElements", OneLineElements ? "true" : "false");
             Put(b != null && b.OptimizeWalls != OptimizeWalls, "optimizeWalls", OptimizeWalls ? "true" : "false");
             Put(b != null && b.WallMergeDistance != WallMergeDistance, "wallMergeDistance", N(WallMergeDistance));
+            Put(b != null && b.HideContained != HideContained, "hideContained", HideContained ? "true" : "false");
+            Put(b != null && b.ContainRatio != ContainRatio, "containRatio", N(ContainRatio));
             Put(b != null && b.SplitFloor != SplitFloor, "splitFloor", SplitFloor ? "true" : "false");
             Put(b != null && b.NoFloorType != NoFloorType, "noFloorType", NoFloorType.ToString(CultureInfo.InvariantCulture));
             Put(b != null && b.OverallPerFloor != OverallPerFloor, "overallPerFloor", OverallPerFloor ? "true" : "false");

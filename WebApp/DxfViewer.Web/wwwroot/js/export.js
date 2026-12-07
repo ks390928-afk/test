@@ -12,7 +12,7 @@ const OldStoreKey = 'dxfviewer.layoutExport';   // 이름 바꾸기 전 저장�
 const UsesModel = t => t === 'MACHINE' || t === 'BOX' || t === 'DOOR' || t === 'WORKER' || t === 'PILLAR' || t === 'TREE';
 const ScalarKeys = ['floorHeight', 'wallHeight', 'wallThickness', 'floorColor', 'wallColor', 'machineModel', 'machineModelSize',
   'doorModel', 'boxModel', 'boxModelSize', 'workerModel', 'pillarModel', 'treeModel', 'useDisplayColor', 'oneLineElements', 'optimizeWalls', 'wallMergeDistance',
-  'splitFloor', 'noFloorType', 'overallPerFloor'];
+  'splitFloor', 'noFloorType', 'overallPerFloor', 'hideContained', 'containRatio'];
 const LabelWidth = 300;   // 출력 탭: 이름 칸 폭 (들여쓰기만큼 줄여 종류·모델 열을 맞춤)
 const Indent = 16;
 
@@ -476,6 +476,15 @@ export class ExportPanel {
     $('exMessage').textContent = '';
     this.host.exclusionChanged();
     this.host.typesChanged?.();
+    this.host.containChanged?.();
+  }
+
+  /** 겹친 요소 숨기기 체크·기준을 설정에 저장 */
+  saveContain(on, ratio) {
+    if (!this.settings) return;
+    this.settings.hideContained = on;
+    this.settings.containRatio = ratio;
+    this.saveSettings(this.settings);
   }
 
   async doExport() {

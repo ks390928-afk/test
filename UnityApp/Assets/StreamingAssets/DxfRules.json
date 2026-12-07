@@ -54,6 +54,8 @@
     "useDisplayColor": true,  // FLOOR/WALL 색 = 3D 표시 색 (false 면 floorColor / wallColor)
     "splitFloor": true,       // FLOOR = 93 (전체 범위) + 94 (바닥 부분), 바닥 없는 층은 92. false 면 층마다 91
     "noFloorType": 92,        // 바닥이 하나도 없는 층의 Type (92 또는 91)
+    "hideContained": true,    // 겹친 요소 숨기기: 같은 층·같은 요소의 더 큰 물체에 평면 면적의 containRatio 이상 들어간 물체는 숨김 (출력에서도 빠짐)
+    "containRatio": 0.7,      //   그 기준 (0.5~1). 화면의 [겹친 요소 숨기기] 체크·% 칸과 같음
     "defaultType": "BOX",
     "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
                "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "BORDER",
