@@ -654,7 +654,9 @@ function onViewMenuClick(p, e) {
   if (!S.objects.length) return;
   const items = [];
   const id = viewer.pick(p);
-  if (id >= 0) {
+  // 물체가 없는 곳 → 아무것도 고르지 않은 상태로 (트리에서 고른 줄도 해제)
+  if (id < 0) { selectTreeNode(null); return; }
+  {
     const o = S.objects[id];
     const list = S.catObjs.get(o.cat.id);
     const same = list.filter(i => S.objects[i].s === o.s && S.objects[i].z === o.z);

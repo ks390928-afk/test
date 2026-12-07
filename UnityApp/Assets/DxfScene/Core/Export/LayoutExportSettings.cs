@@ -20,12 +20,19 @@ namespace DxfScene.Core.Export
         Machine,   // Type 22 (장비 모델 M/01/5AM_0, 외접 사각형)
         Box,       // Type 22 (상자 모델 W/01/Box____00_0, 방향 있는 상자 + 높이) : 벽이 아닌 물체
         Worker,    // Type 22 (작업자 모델, 사람 크기 그대로 Q = 1, 위치·방향만)
+        Pillar,    // Type 22 (기둥 모델 A/02/Pillar_6_0, BOX 처럼 크기·높이에 맞춰 늘림)
+        Tree,      // Type 22 (나무 모델 A/02/Tree1_0, 모양 그대로 같은 배율로 늘림)
     }
 
     public static class LayoutTypes
     {
         /// <summary>설정 화면에서 고를 수 있는 종류 (None 제외)</summary>
-        public static readonly LayoutType[] Selectable = { LayoutType.Floor, LayoutType.Wall, LayoutType.Box, LayoutType.Door, LayoutType.Conveyor, LayoutType.Machine, LayoutType.Worker };
+        public static readonly LayoutType[] Selectable = { LayoutType.Floor, LayoutType.Wall, LayoutType.Box, LayoutType.Door, LayoutType.Conveyor,
+                                                            LayoutType.Machine, LayoutType.Pillar, LayoutType.Tree, LayoutType.Worker };
+
+        /// <summary>모델 (Type 22 의 Name) 을 쓰는 종류</summary>
+        public static bool UsesModel(LayoutType t) =>
+            t == LayoutType.Machine || t == LayoutType.Box || t == LayoutType.Door || t == LayoutType.Worker || t == LayoutType.Pillar || t == LayoutType.Tree;
 
         public static string ToName(LayoutType t) => t.ToString().ToUpperInvariant();
 
@@ -34,6 +41,7 @@ namespace DxfScene.Core.Export
             if (string.IsNullOrWhiteSpace(s)) return def;
             s = s.Trim().ToUpperInvariant();
             if (s == "CONVEYER") return LayoutType.Conveyor; // 철자 차이 허용
+            if (s == "PILLER") return LayoutType.Pillar;
             foreach (LayoutType t in Enum.GetValues(typeof(LayoutType)))
                 if (ToName(t) == s) return t;
             return def;
@@ -71,6 +79,8 @@ namespace DxfScene.Core.Export
         public string BoxModel = "W/01/Box____00_0";
         public double[] BoxModelSize = { 1, 1, 0.36 };          // BOX 모델 원래 크기 X, Y(평면), Z(높이) (Q = 크기 / 이 값)
         public string WorkerModel = "D/worker015_0";            // 작업자 모델 (Q = 1)
+        public string PillarModel = "A/02/Pillar_6_0";          // 기둥 모델 (원래 크기는 모델 목록, 없으면 0.5 × 0.5 × 5)
+        public string TreeModel = "A/02/Tree1_0";               // 나무 모델 (원래 크기는 모델 목록, 없으면 5.5 × 5.5 × 9.3)
         public bool OneLineElements = true;                     // JSON 에서 요소 1개를 1행으로 출력
         public bool UseDisplayColor = true;                     // FLOOR/WALL 색에 3D 표시 색 사용 (false 면 FloorColor/WallColor)
         public bool OptimizeWalls = true;                       // 벽 겹침 정리 (양쪽 선·외곽선·중복 → 중심선 1개)
@@ -129,14 +139,15 @@ namespace DxfScene.Core.Export
         /// <summary>종류의 기본 모델 이름</summary>
         public string DefaultModel(LayoutType t) =>
             t == LayoutType.Machine ? MachineModel : t == LayoutType.Box ? BoxModel : t == LayoutType.Door ? DoorModel :
-            t == LayoutType.Worker ? WorkerModel : null;
+            t == LayoutType.Worker ? WorkerModel : t == LayoutType.Pillar ? PillarModel : t == LayoutType.Tree ? TreeModel : null;
 
         /// <summary>모델 이름 → 원래 크기 (X, Y, 높이). 목록에 없으면 종류의 기본 모델 크기</summary>
         public double[] ModelSize(string name, LayoutType t)
         {
             var m = Models.FirstOrDefault(x => x.Name == name);
             if (m != null) return new[] { m.X, m.Y, m.Z };
-            return t == LayoutType.Machine ? new[] { MachineModelSize, MachineModelSize, 1.0 } : (double[])BoxModelSize.Clone();
+            return t == LayoutType.Machine ? new[] { MachineModelSize, MachineModelSize, 1.0 } :
+                   t == LayoutType.Pillar ? new[] { 0.5, 0.5, 5.0 } : t == LayoutType.Tree ? new[] { 5.5, 5.5, 9.3 } : (double[])BoxModelSize.Clone();
         }
 
         public LayoutExportSettings Clone()
@@ -175,6 +186,8 @@ namespace DxfScene.Core.Export
             MachineModelSize = d.GetNum("machineModelSize", MachineModelSize);
             BoxModel = d.GetStr("boxModel", BoxModel);
             WorkerModel = d.GetStr("workerModel", WorkerModel);
+            PillarModel = d.GetStr("pillarModel", PillarModel);
+            TreeModel = d.GetStr("treeModel", TreeModel);
             UseDisplayColor = d.GetBool("useDisplayColor", UseDisplayColor);
             OneLineElements = d.GetBool("oneLineElements", OneLineElements);
             OptimizeWalls = d.GetBool("optimizeWalls", OptimizeWalls);
@@ -277,6 +290,8 @@ namespace DxfScene.Core.Export
             Put(b != null && b.DoorModel != DoorModel, "doorModel", LayoutJson.Quote(DoorModel));
             Put(b != null && b.BoxModel != BoxModel, "boxModel", LayoutJson.Quote(BoxModel));
             Put(b != null && b.WorkerModel != WorkerModel, "workerModel", LayoutJson.Quote(WorkerModel));
+            Put(b != null && b.PillarModel != PillarModel, "pillarModel", LayoutJson.Quote(PillarModel));
+            Put(b != null && b.TreeModel != TreeModel, "treeModel", LayoutJson.Quote(TreeModel));
             Put(b != null && !b.BoxModelSize.SequenceEqual(BoxModelSize), "boxModelSize", $"[{N(BoxModelSize[0])}, {N(BoxModelSize[1])}, {N(BoxModelSize[2])}]");
             var sb = new StringBuilder();
             sb.Append("{\n");

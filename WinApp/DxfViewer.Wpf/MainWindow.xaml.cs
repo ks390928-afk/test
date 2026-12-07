@@ -881,9 +881,15 @@ namespace DxfViewer.Wpf
         void OnViewMenuClick(Point p)
         {
             if (_model == null) return;
-            var menu = new ContextMenu { PlacementTarget = Viewport, Placement = PlacementMode.MousePoint };
             var o = PickAt(p);
-            if (o != null)
+            // 물체가 없는 곳 → 아무것도 고르지 않은 상태로 (트리에서 고른 줄도 해제)
+            if (o == null)
+            {
+                if (CategoryTree.SelectedItem is TreeViewItem sel) sel.IsSelected = false;
+                ShowSelection(null);
+                return;
+            }
+            var menu = new ContextMenu { PlacementTarget = Viewport, Placement = PlacementMode.MousePoint };
             {
                 var same = _catObjs[o.Cat.Id].Where(x => ObjectGrouper.Same(o, x)).ToList();
                 var src = _catObjs[o.Cat.Id].Where(x => x.Source == o.Source).ToList();
@@ -905,12 +911,8 @@ namespace DxfViewer.Wpf
                 }
             }
             AddUndoItems(menu);
-            if (menu.Items.Count == 0) return;
-            if (o != null)
-            {
-                ShowSelection(new[] { o });
-                RevealInTree(o); // 트리에서도 그 물체의 줄을 골라 둠
-            }
+            ShowSelection(new[] { o });
+            RevealInTree(o); // 트리에서도 그 물체의 줄을 골라 둠
             menu.Closed += (s, e) => ShowSelection(null);
             menu.IsOpen = true;
         }

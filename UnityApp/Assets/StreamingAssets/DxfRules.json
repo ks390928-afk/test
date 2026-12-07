@@ -36,8 +36,8 @@
     "ignoreLayers": [ "^Defpoints$", "^DIM", "^S-DIM$", "^AXIS$", "^CEN(TER)?$", "^1 cen$", "^A-CENL$", "중심선", "^PDF" ]
   },
   // Layout JSON 출력 (Dxf2Json 형식) 기본 설정. 화면의 [Layout JSON 내보내기] 설정에서 변경 가능
-  //  types: 카테고리 Id → 종류 (FLOOR / WALL / BOX / DOOR / CONVEYOR / MACHINE / NONE), 지정 없으면 defaultType
-  //         벽 (벽·자동 추정 벽·창·경계선) 은 WALL, 설비 관련 (설비·형상 추정 설비·랙·차량) 은 MACHINE, 그 밖은 BOX
+  //  types: 카테고리 Id → 종류 (FLOOR / WALL / BOX / DOOR / CONVEYOR / MACHINE / PILLAR / TREE / WORKER / NONE), 지정 없으면 defaultType
+  //         벽 (벽·자동 추정 벽·창·경계선) 은 WALL, 설비 관련 (설비·형상 추정 설비·랙·차량) 은 MACHINE, 기둥 = PILLAR, 수목 = TREE, 그 밖은 BOX
   //  BOX = 상자 모델 (boxModel, 원래 크기 boxModelSize) 을 물체 크기·높이·방향에 맞춰 늘린 Type 22, 색 = 3D 표시 색
   //  disabled: 처음에 체크를 해제해 둘 카테고리
   //  models: 모델 목록 (이름 + 원래 크기 X, Y(평면), Z(높이)), nodeModels: 요소 트리 경로 → 모델 (화면의 "모델 지정…" 기본값)
@@ -49,6 +49,7 @@
     "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
     "machineModel": "M/01/5AM_0", "machineModelSize": 2.8, "doorModel": "A/03/ACC600000",
     "boxModel": "W/01/Box____00_0", "boxModelSize": [ 1, 1, 0.36 ],  // X, Y(평면), Z(높이)
+    "pillarModel": "A/02/Pillar_6_0", "treeModel": "A/02/Tree1_0",  // 기둥·나무 (Type 22) 모델. 원래 크기는 models
     "workerModel": "D/worker015_0",  // 작업자 (Type 22) 모델. 사람 크기 그대로 (Q = 1), 위치·방향만 도면에서
     "useDisplayColor": true,  // FLOOR/WALL 색 = 3D 표시 색 (false 면 floorColor / wallColor)
     "splitFloor": true,       // FLOOR = 93 (전체 범위) + 94 (바닥 부분), 바닥 없는 층은 92. false 면 층마다 91
@@ -57,11 +58,12 @@
     "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
                "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "WALL",
                "Equipment": "MACHINE", "EquipmentAuto": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE",
-               "Worker": "WORKER" },
+               "Worker": "WORKER", "Column": "PILLAR", "Tree": "TREE" },
     "disabled": [ "Road", "Parking", "Zone", "Unknown" ],
     "models": [ { "name": "A/02/Tree1_0", "size": [ 5.5, 5.5, 9.3 ] },
+                { "name": "A/02/Pillar_6_0", "size": [ 0.5, 0.5, 5 ] },
                 { "name": "A/05/WINCAR_01_0", "size": [ 2.0, 5.0, 2.19 ] } ],
-    "nodeModels": { "Tree": "A/02/Tree1_0", "Vehicle": "A/05/WINCAR_01_0" },
+    "nodeModels": { "Vehicle": "A/05/WINCAR_01_0" },
     "modelLooks": { "A/05/WINCAR_01_0": "vehicle" }  // 모델 → 3D 면 그림 (트리 줄에서 이 모델을 고르면 그 그림). BOX·MACHINE·WORKER 기본 모델은 지정 불필요
   },
   "categories": [

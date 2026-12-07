@@ -9,9 +9,9 @@ const $ = id => document.getElementById(id);
 const Sep = ' > ';
 const StoreKey = 'layoutconverter.layoutExport';
 const OldStoreKey = 'dxfviewer.layoutExport';   // 이름 바꾸기 전 저장값 (있으면 읽음)
-const UsesModel = t => t === 'MACHINE' || t === 'BOX' || t === 'DOOR' || t === 'WORKER';
+const UsesModel = t => t === 'MACHINE' || t === 'BOX' || t === 'DOOR' || t === 'WORKER' || t === 'PILLAR' || t === 'TREE';
 const ScalarKeys = ['floorHeight', 'wallHeight', 'wallThickness', 'floorColor', 'wallColor', 'machineModel', 'machineModelSize',
-  'doorModel', 'boxModel', 'boxModelSize', 'workerModel', 'useDisplayColor', 'oneLineElements', 'optimizeWalls', 'wallMergeDistance',
+  'doorModel', 'boxModel', 'boxModelSize', 'workerModel', 'pillarModel', 'treeModel', 'useDisplayColor', 'oneLineElements', 'optimizeWalls', 'wallMergeDistance',
   'splitFloor', 'noFloorType', 'overallPerFloor'];
 const LabelWidth = 300;   // 출력 탭: 이름 칸 폭 (들여쓰기만큼 줄여 종류·모델 열을 맞춤)
 const Indent = 16;
@@ -63,7 +63,7 @@ export class ExportPanel {
     $('exDisplayColor').addEventListener('change', () => this.updateColorInputs());
     $('exSplitFloor').addEventListener('change', () => this.updateColorInputs());
     for (const id of ['exFloorColor', 'exWallColor']) $(id).addEventListener('input', () => this.updateColorInputs());
-    for (const id of ['exBoxModel', 'exMachineModel', 'exDoorModel', 'exWorkerModel', 'exModelList'])
+    for (const id of ['exBoxModel', 'exMachineModel', 'exDoorModel', 'exWorkerModel', 'exPillarModel', 'exTreeModel', 'exModelList'])
       $(id).addEventListener('change', () => { this.updateModelRows(); this.host.typesChanged?.(); });
   }
 
@@ -145,6 +145,8 @@ export class ExportPanel {
     $('exBoxModel').value = s.boxModel;
     $('exBoxSize').value = s.boxModelSize.map(num).join(', ');
     $('exWorkerModel').value = s.workerModel;
+    $('exPillarModel').value = s.pillarModel;
+    $('exTreeModel').value = s.treeModel;
     $('exDisplayColor').checked = s.useDisplayColor;
     $('exOneLine').checked = s.oneLineElements;
     $('exSplitFloor').checked = s.splitFloor;
@@ -180,6 +182,8 @@ export class ExportPanel {
     if (bs.length !== 3 || bs.some(x => isNaN(x))) return fail('BOX 모델 크기는 0보다 큰 숫자 3개 (X,Y,Z) 로 입력하세요');
     s.boxModelSize = bs;
     if (!(s.workerModel = $('exWorkerModel').value.trim())) return fail('WORKER 모델을 입력하세요');
+    if (!(s.pillarModel = $('exPillarModel').value.trim())) return fail('PILLAR 모델을 입력하세요');
+    if (!(s.treeModel = $('exTreeModel').value.trim())) return fail('TREE 모델을 입력하세요');
     s.useDisplayColor = $('exDisplayColor').checked;
     s.oneLineElements = $('exOneLine').checked;
     s.splitFloor = $('exSplitFloor').checked;
@@ -235,8 +239,20 @@ export class ExportPanel {
       for (const t of this.S.exportDefaults.selectableTypes) sel.add(new Option(t, t));
       sel.value = n.isCategory ? this.catType.get(n.cat.id) : this.nodeType.get(n.path) || '';
       sel.addEventListener('change', () => {
+        const sub = [], walk = x => { sub.push(x); x.children.forEach(walk); };
+        walk(n);
+        const before = new Map(sub.map(x => [x.path, this.typeOf(x)]));
         if (n.isCategory) this.catType.set(n.cat.id, sel.value);
         else if (sel.value) this.nodeType.set(n.path, sel.value); else this.nodeType.delete(n.path);
+        // 종류가 바뀐 줄 (아래 줄 포함) 은 모델도 그 종류의 것으로 (규칙 파일의 기본 지정이 있으면 그것, 없으면 종류의 기본 모델)
+        this.computeAssign();
+        for (const x of sub) {
+          const t = this.typeOf(x);
+          if (t === before.get(x.path)) continue;
+          const m = this.baseModel(x, t);
+          if (m) this.models.set(x.path, m); else this.models.delete(x.path);
+          if (x.ui?.model) x.ui.model.value = m;
+        }
         this.typesEdited();
       });
       this.highlightWhileFocused(sel, n);
@@ -278,7 +294,7 @@ export class ExportPanel {
 
   /** 모델 칸의 선택지: 종류별 기본 모델 + 모델 목록 */
   fillModelNames() {
-    const names = [$('exBoxModel').value.trim(), $('exMachineModel').value.trim(), $('exDoorModel').value.trim(), $('exWorkerModel').value.trim()];
+    const names = ['exBoxModel', 'exMachineModel', 'exDoorModel', 'exWorkerModel', 'exPillarModel', 'exTreeModel'].map(id => $(id).value.trim());
     const m = parseModels($('exModelList').value);
     if (m.list) names.push(...m.list.map(x => x.name));
     const dl = $('modelNames');
@@ -334,6 +350,15 @@ export class ExportPanel {
 
   typeOf(n) { return this.assign.get(n.path)?.type ?? this.catType.get(n.cat.id); }
 
+  /** 규칙 파일 기본값에서 이 줄이 종류 type 일 때 지정된 모델 (차량 → 차량 모델 등). 없으면 '' */
+  baseModel(n, type) {
+    const d = this.S.exportDefaults, m = d.nodeModels[n.path];
+    if (!m) return '';
+    let t = null;
+    for (let x = n; x && !t; x = x.parent) t = x.isCategory ? d.types[x.cat.id] : d.nodeTypes[x.path];
+    return t === type ? m : '';
+  }
+
   /** 물체 번호 → { type, model } (가장 깊은 줄 기준) */
   objAssign(i) {
     const o = this.S.objects[i];
@@ -353,8 +378,13 @@ export class ExportPanel {
   effectiveModel(n, type) {
     const up = n.parent && this.assign.get(n.parent.path);
     if (up && up.type === type && up.model) return up.model;
-    return type === 'MACHINE' ? $('exMachineModel').value.trim() : type === 'BOX' ? $('exBoxModel').value.trim()
-      : type === 'WORKER' ? $('exWorkerModel').value.trim() : $('exDoorModel').value.trim();
+    return this.typeModel(type);
+  }
+
+  /** 종류의 기본 모델 (출력 설정 칸의 값) */
+  typeModel(type) {
+    const id = { MACHINE: 'exMachineModel', BOX: 'exBoxModel', WORKER: 'exWorkerModel', PILLAR: 'exPillarModel', TREE: 'exTreeModel', DOOR: 'exDoorModel' }[type];
+    return id ? $(id).value.trim() : '';
   }
 
   /** 이 줄의 모델 칸으로 (출력 탭으로 바꾼 뒤 호출) */

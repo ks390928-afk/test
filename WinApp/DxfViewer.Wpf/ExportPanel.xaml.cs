@@ -51,6 +51,7 @@ namespace DxfViewer.Wpf
         readonly Dictionary<string, (LayoutType Type, string Model)> _assign = new Dictionary<string, (LayoutType, string)>();
         LayoutExportSettings _lookSettings; // 면 그림용 (지금 입력된 기본 모델 이름)
         bool _loading;                      // 설정을 칸에 넣는 중 (칸 변경 이벤트 무시)
+        LayoutExportSettings _base;         // 규칙 파일 기본값 (종류를 바꿀 때 모델 기본값)
 
         public ExportPanel()
         {
@@ -69,6 +70,7 @@ namespace DxfViewer.Wpf
         {
             _host = host;
             _settings = ExportSettingsStore.Load(host.Rules);
+            _base = LayoutExportSettings.FromRules(host.Rules);
             MessageText.Text = "";
             ShowSettings();
         }
@@ -86,6 +88,8 @@ namespace DxfViewer.Wpf
             MachineSizeBox.Text = Num(s.MachineModelSize);
             BoxModelBox.Text = s.BoxModel;
             WorkerModelBox.Text = s.WorkerModel;
+            PillarModelBox.Text = s.PillarModel;
+            TreeModelBox.Text = s.TreeModel;
             BoxSizeBox.Text = string.Join(", ", s.BoxModelSize.Select(Num));
             DisplayColorCheck.IsChecked = s.UseDisplayColor;
             OneLineCheck.IsChecked = s.OneLineElements;
@@ -143,7 +147,8 @@ namespace DxfViewer.Wpf
                     _loading = true;
                     n.TypeBox.SelectedItem = TypeItemOfSetting(n);
                     _loading = false;
-                    n.TypeBox.SelectionChanged += (s, e) => TypesEdited();
+                    var node = n;
+                    n.TypeBox.SelectionChanged += (s, e) => TypeChanged(node);
                     HighlightWhileOpen(n.TypeBox, n);
                     n.OutCols.Children.Add(n.TypeBox);
                 }
@@ -196,7 +201,7 @@ namespace DxfViewer.Wpf
             string text = combo.Text;
             combo.Items.Clear();
             var names = new List<string> { "" };
-            names.AddRange(new[] { BoxModelBox.Text.Trim(), MachineModelBox.Text.Trim(), DoorModelBox.Text.Trim(), WorkerModelBox.Text.Trim() });
+            names.AddRange(new[] { BoxModelBox, MachineModelBox, DoorModelBox, WorkerModelBox, PillarModelBox, TreeModelBox }.Select(b => b.Text.Trim()));
             if (TryParseModels(ModelListBox.Text, out var list, out _)) names.AddRange(list.Select(x => x.Name));
             foreach (var nm in names.Where(x => x != null).Distinct()) combo.Items.Add(nm);
             combo.Text = text;
@@ -211,7 +216,7 @@ namespace DxfViewer.Wpf
             {
                 if (n.ModelBox == null || !n.Exportable) continue;
                 var type = _assign[n.Path].Type;
-                bool uses = type == LayoutType.Machine || type == LayoutType.Box || type == LayoutType.Door || type == LayoutType.Worker;
+                bool uses = LayoutTypes.UsesModel(type);
                 n.ModelBox.IsEnabled = uses;
                 n.ModelBox.ToolTip = uses ? $"출력 모델: {EffectiveModel(n, type)}  (비우면 위 줄의 지정 → {LayoutTypes.ToName(type)} 기본 모델)" : $"{LayoutTypes.ToName(type)} 는 모델을 쓰지 않음";
                 if (n.TypeBox != null && !n.IsCategory)
@@ -222,6 +227,39 @@ namespace DxfViewer.Wpf
                     n.TypeBox.ToolTip = inherit ? $"위 줄의 종류 ({LayoutTypes.ToName(_assign[n.Parent.Path].Type)}) 를 따름" : $"이 묶음만 {n.TypeBox.SelectedItem}";
                 }
             }
+        }
+
+        /// <summary>
+        /// 종류 칸이 바뀜: 종류가 바뀐 줄 (아래 줄 포함) 은 모델도 그 종류의 것으로
+        /// (규칙 파일의 기본 지정이 있으면 그것, 없으면 비움 = 종류의 기본 모델)
+        /// </summary>
+        void TypeChanged(ElementNode n)
+        {
+            if (_loading || _host == null) return;
+            string prefix = n.Path + LayoutExportSettings.PathSep;
+            var sub = _host.Nodes.Where(x => x == n || x.Path.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+            var before = sub.ToDictionary(x => x.Path, x => _assign.TryGetValue(x.Path, out var a) ? a.Type : (LayoutType?)null);
+            ComputeAssign();
+            if (_base == null) _base = LayoutExportSettings.FromRules(_host.Rules);
+            _loading = true;
+            foreach (var x in sub)
+            {
+                var t = _assign[x.Path].Type;
+                if (before[x.Path] == t || x.ModelBox == null) continue;
+                x.ModelBox.Text = BaseModel(x, t);
+            }
+            _loading = false;
+            TypesEdited();
+        }
+
+        /// <summary>규칙 파일 기본값에서 이 줄이 종류 type 일 때 지정된 모델 (차량 → 차량 모델 등). 없으면 ""</summary>
+        string BaseModel(ElementNode x, LayoutType type)
+        {
+            if (!_base.NodeModels.TryGetValue(x.Path, out var m)) return "";
+            LayoutType? t = null;
+            for (var y = x; y != null && t == null; y = y.Parent)
+                t = y.IsCategory ? _base.TypeOf(y.Cat) : _base.NodeTypes.TryGetValue(y.Path, out var nt) ? nt : (LayoutType?)null;
+            return t == type ? m : "";
         }
 
         /// <summary>종류·모델 칸이 바뀜 → 칸·요약 갱신, 3D 면 그림도 다시</summary>
@@ -288,8 +326,15 @@ namespace DxfViewer.Wpf
             var own = n.ModelBox?.Text.Trim();
             if (!string.IsNullOrEmpty(own)) return own;
             if (n.Parent != null && _assign.TryGetValue(n.Parent.Path, out var up) && up.Type == type && up.Model != null) return up.Model;
-            return type == LayoutType.Machine ? MachineModelBox.Text.Trim() : type == LayoutType.Box ? BoxModelBox.Text.Trim() :
-                type == LayoutType.Worker ? WorkerModelBox.Text.Trim() : DoorModelBox.Text.Trim();
+            return TypeModel(type);
+        }
+
+        /// <summary>종류의 기본 모델 (출력 설정 칸의 값)</summary>
+        string TypeModel(LayoutType type)
+        {
+            var box = type == LayoutType.Machine ? MachineModelBox : type == LayoutType.Box ? BoxModelBox : type == LayoutType.Worker ? WorkerModelBox :
+                      type == LayoutType.Pillar ? PillarModelBox : type == LayoutType.Tree ? TreeModelBox : type == LayoutType.Door ? DoorModelBox : null;
+            return box?.Text.Trim() ?? "";
         }
 
         void ModelSetting_LostFocus(object sender, RoutedEventArgs e) => TypesEdited();
@@ -404,6 +449,10 @@ namespace DxfViewer.Wpf
             if (s.BoxModel.Length == 0) { error = "BOX 모델을 입력하세요"; return null; }
             s.WorkerModel = WorkerModelBox.Text.Trim();
             if (s.WorkerModel.Length == 0) { error = "WORKER 모델을 입력하세요"; return null; }
+            s.PillarModel = PillarModelBox.Text.Trim();
+            if (s.PillarModel.Length == 0) { error = "PILLAR 모델을 입력하세요"; return null; }
+            s.TreeModel = TreeModelBox.Text.Trim();
+            if (s.TreeModel.Length == 0) { error = "TREE 모델을 입력하세요"; return null; }
             var bs = BoxSizeBox.Text.Split(new[] { ',', ' ', '/' }, StringSplitOptions.RemoveEmptyEntries);
             var bv = new double[3];
             if (bs.Length != 3 || !Enumerable.Range(0, 3).All(i => TryPositive(bs[i], out bv[i]))) { error = "BOX 모델 크기는 0보다 큰 숫자 3개 (X,Y,Z) 로 입력하세요"; return null; }

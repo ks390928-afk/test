@@ -50,7 +50,7 @@ namespace DxfScene.Core.Export
             var floor = Get(93) + Get(94) + Get(92) > 0
                 ? $"FLOOR 전체(93) {Get(93)} / 바닥(94) {Get(94)}" + (Get(92) > 0 ? $" / 바닥 없는 층(92) {Get(92)}" : Get(91) > 0 ? $" / 바닥 없는 층(91) {Get(91)}" : "")
                 : $"FLOOR {Get(91)}";
-            return $"{floor} / WALL {Get(43)} / Type22 (MACHINE·BOX·DOOR·WORKER) {Get(22)} / CONVEYOR {Get(12)}";
+            return $"{floor} / WALL {Get(43)} / Type22 (MACHINE·BOX·PILLAR·TREE·DOOR·WORKER) {Get(22)} / CONVEYOR {Get(12)}";
         }
     }
 
@@ -281,21 +281,22 @@ namespace DxfScene.Core.Export
                 });
             }
 
-            // ---- BOX: 벽이 아닌 물체. 상자 모델을 방향 있는 사각형 + 높이로 늘림 ----
-            //  Q = 실제 크기 / 모델 크기, M = 실제 크기 (m), Rz = 회전 (도)
-            //  수목 (Tree) 은 모델 모양을 지키도록 가로·세로·높이를 같은 배율로 (배율 = 도면의 지름 / 모델 지름, 높이 = 모델 높이 × 배율)
-            foreach (var o in objs.Where(o => T(o) == LayoutType.Box))
+            // ---- BOX·PILLAR·TREE: 벽이 아닌 물체. 모델을 방향 있는 사각형 + 높이로 늘림 (도면 순서대로 섞어서) ----
+            //  Q = 실제 크기 / 모델 크기, M = 실제 크기 (m), Rz = 회전 (도). BOX = 상자 모델, PILLAR = 기둥 모델
+            //  TREE 는 모델 모양을 지키도록 가로·세로·높이를 같은 배율로 (배율 = 도면의 지름 / 모델 지름, 높이 = 모델 높이 × 배율)
+            foreach (var o in objs.Where(o => { var t = T(o); return t == LayoutType.Box || t == LayoutType.Pillar || t == LayoutType.Tree; }))
             {
                 var r = OrientedOf(o);
                 if (r.Width <= 0 || r.Depth <= 0) continue;
+                var type = T(o);
                 int no = FloorNo(o);
                 var p = r.Center - FloorCenter(no);
                 double h = Math.Max(o.Height, 0.01); // 바닥 면 등 높이 0 은 최소 두께
-                string name = ModelName(o, LayoutType.Box);
-                var ms = s.ModelSize(name, LayoutType.Box);
+                string name = ModelName(o, type);
+                var ms = s.ModelSize(name, type);
                 var col = HexColor(o.Cat.Color); // 3D 화면의 표시 색
                 double qx = r.Width / ms[0], qy = r.Depth / ms[1], qz = h / ms[2];
-                if (o.Kind == ObjKind.Tree)
+                if (type == LayoutType.Tree)
                 {
                     qx = qy = qz = (qx + qy) / 2;
                     h = ms[2] * qz;
