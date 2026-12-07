@@ -1,6 +1,6 @@
 // 메인 화면: 파일 열기 → 층/안 확인 → 3D 생성 → 보기 (WPF 판 MainWindow 와 같은 흐름)
 import { Viewer } from './viewer.js';
-import { Kind, buildPart, makeMaterial, lookForType } from './meshes.js';
+import { Kind, buildPart, makeMaterial, lookFor } from './meshes.js';
 import { ExportPanel } from './export.js';
 import { showMenu, hideMenu } from './menu.js';
 
@@ -15,7 +15,7 @@ const S = {
   setup: null,           // 층/안 입력 상태
   objects: [], cats: [], catById: new Map(), catIndex: new Map(), strings: [],
   floors: [], bounds: null, storyHeight: 4.5, exportDefaults: null,
-  parts: new Map(),      // "층|요소" → { floor, catId, ids, mesh, starts, vids }
+  parts: new Map(),      // "층|요소|그림" → { floor, catId, look, ids, mesh, starts, vids }
   materials: new Map(),
   catObjs: new Map(),    // 요소 Id → 물체 번호 목록
   tree: [],              // 요소 트리 (요소 → 출처 → 크기)
@@ -310,16 +310,12 @@ function showScene(sc) {
     if (!o.cat) return;
     if (!S.catObjs.has(o.cat.id)) S.catObjs.set(o.cat.id, []);
     S.catObjs.get(o.cat.id).push(i);
-    if (o.k === Kind.Label || o.cat.id === 'Label') return;
-    const key = o.f + '|' + o.cat.id;
-    if (!S.parts.has(key)) S.parts.set(key, { floor: o.f, catId: o.cat.id, ids: [] });
-    S.parts.get(key).ids.push(i);
   });
   for (const c of S.cats) if (!c.visible) S.hiddenCats.add(c.id);
   buildTreeData(sc.tree);
   exportPanel.load(); // 출력 설정 (출력 제외 표시에 필요하므로 트리보다 먼저. 면 그림도 출력 종류로 정하므로 메시보다 먼저)
-  S.matLook = new Map(S.cats.map(c => [c.id, lookOf(c)]));
-  S.materials = new Map(S.cats.map(c => [c.id, makeMaterial(c, () => viewer.render(), S.matLook.get(c.id))]));
+  S.materials = new Map();
+  S.objects.forEach((o, i) => { if (drawable(o)) { o.lk = lookOf(i); addToPart(i); } });
   for (const p of S.parts.values()) rebuildPart(p);
   buildViewToggles();
   if (outputTab) exportPanel.showColumns(true);
@@ -327,28 +323,54 @@ function showScene(sc) {
   zoomAll();
 }
 
-/** 면 그림 = 출력 종류에 맞춘 그림 (MACHINE·WORKER·BOX). 규칙 파일 lookTextures = false 면 모두 단색 */
-function lookOf(c) {
-  return S.lookTextures ? lookForType(exportPanel.catType.get(c.id), c.look) : null;
+const drawable = o => o.cat && o.k !== Kind.Label && o.cat.id !== 'Label';
+const partKey = o => `${o.f}|${o.cat.id}|${o.lk || ''}`;
+
+/** 물체를 (층, 요소, 그림) 메시 묶음에 넣음 */
+function addToPart(i) {
+  const o = S.objects[i], key = partKey(o);
+  if (!S.parts.has(key)) S.parts.set(key, { floor: o.f, catId: o.cat.id, look: o.lk || null, ids: [] });
+  S.parts.get(key).ids.push(i);
 }
 
-/** 출력 종류가 바뀜 → 면 그림이 달라진 요소의 재질·메시만 다시 만듦 */
+/**
+ * 물체의 면 그림 = 출력 종류 (줄별 종류 포함) 에 맞춘 그림, 트리 줄에서 지정한 모델에 그림이 있으면 그 그림
+ * (작업자 모델 → 작업자 등). 규칙 파일 lookTextures = false 면 모두 단색
+ */
+function lookOf(i) {
+  if (!S.lookTextures) return null;
+  const a = exportPanel.objAssign(i);
+  return lookFor(a.type, S.objects[i].cat.look, exportPanel.modelLook(a.model));
+}
+
+/** (요소, 그림) 재질 (같은 것은 같이 씀) */
+function materialOf(catId, look) {
+  const key = catId + '|' + (look || '');
+  let m = S.materials.get(key);
+  if (!m) S.materials.set(key, m = makeMaterial(S.catById.get(catId), () => viewer.render(), look));
+  return m;
+}
+
+/** 출력 종류·모델이 바뀜 → 면 그림이 달라진 물체가 든 요소의 메시만 다시 나눠 만듦 */
 function refreshLooks() {
-  let any = false;
-  for (const c of S.cats) {
-    const look = lookOf(c);
-    if (look === S.matLook.get(c.id)) continue;
-    S.matLook.set(c.id, look);
-    S.materials.get(c.id)?.dispose();
-    S.materials.set(c.id, makeMaterial(c, () => viewer.render(), look));
-    for (const p of S.parts.values()) if (p.catId === c.id) { rebuildPart(p); any = true; }
-  }
-  if (any) applyVisibility();
+  const cats = new Set();
+  S.objects.forEach((o, i) => {
+    if (!drawable(o)) return;
+    const lk = lookOf(i);
+    if (lk !== o.lk) { o.lk = lk; cats.add(o.cat.id); }
+  });
+  if (!cats.size) return;
+  viewer.clearHighlight();
+  for (const [k, p] of S.parts) if (cats.has(p.catId)) { p.mesh?.geometry.dispose(); S.parts.delete(k); }
+  for (const id of cats) for (const i of S.catObjs.get(id) || []) if (drawable(S.objects[i])) addToPart(i);
+  for (const p of S.parts.values()) if (cats.has(p.catId)) rebuildPart(p);
+  applyVisibility();
+  refreshHighlight();
 }
 
 function rebuildPart(p) {
   p.mesh?.geometry.dispose();
-  const r = buildPart(S.objects, p.ids, S.hiddenObjs, S.materials.get(p.catId));
+  const r = buildPart(S.objects, p.ids, S.hiddenObjs, materialOf(p.catId, p.look));
   p.mesh = r.mesh;
 }
 
@@ -538,7 +560,7 @@ function applyChange(beforeObjs) {
   const keys = new Set();
   for (const o of beforeObjs) if (!S.hiddenObjs.has(o)) keys.add(o);
   for (const o of S.hiddenObjs) if (!beforeObjs.has(o)) keys.add(o);
-  const partKeys = new Set([...keys].map(i => S.objects[i]).filter(o => o.cat).map(o => o.f + '|' + o.cat.id));
+  const partKeys = new Set([...keys].map(i => S.objects[i]).filter(drawable).map(partKey));
   for (const k of partKeys) { const p = S.parts.get(k); if (p) rebuildPart(p); }
   applyVisibility();
   refreshTree();

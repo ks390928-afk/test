@@ -66,26 +66,40 @@ namespace DxfScene.Core.Export
 
         class FloorInfo { public int SceneFloor, Number; public Bounds2 Rect; public Category Cat; public List<Bounds2> Parts = new List<Bounds2>(); }
 
-        /// <summary>요소 트리 경로별 모델 지정 (NodeModels) → 물체별 모델. 깊은 줄 (작은 묶음) 이 우선</summary>
-        public static Dictionary<SceneObject, string> NodeModelMap(SceneModel model, LayoutExportSettings s)
+        /// <summary>
+        /// 요소 트리 경로별 지정 (NodeTypes·NodeModels) → 물체별 종류·모델. 깊은 줄 (작은 묶음) 이 우선.
+        /// 종류가 바뀌는 줄에서는 위 줄의 모델을 물려받지 않음 (Model = null → 종류의 기본 모델). 지정이 없는 물체는 들어 있지 않음
+        /// </summary>
+        public static Dictionary<SceneObject, (LayoutType Type, string Model)> NodeAssignments(SceneModel model, LayoutExportSettings s)
         {
-            var map = new Dictionary<SceneObject, string>();
-            if (s.NodeModels.Count == 0) return map;
+            var map = new Dictionary<SceneObject, (LayoutType Type, string Model)>();
+            if (s.NodeModels.Count == 0 && s.NodeTypes.Count == 0) return map;
             foreach (var (path, _, objs) in ObjectGrouper.Paths(model)) // 얕은 줄부터 → 깊은 줄이 덮어씀
-                if (s.NodeModels.TryGetValue(path, out var m) && !string.IsNullOrWhiteSpace(m))
-                    foreach (var o in objs) map[o] = m.Trim();
+            {
+                bool hasType = s.NodeTypes.TryGetValue(path, out var t);
+                bool hasModel = s.NodeModels.TryGetValue(path, out var m) && !string.IsNullOrWhiteSpace(m);
+                if (!hasType && !hasModel) continue;
+                foreach (var o in objs)
+                {
+                    var a = map.TryGetValue(o, out var cur) ? cur : (s.TypeOf(o.Cat), null);
+                    if (hasType && t != a.Type) a = (t, null);
+                    if (hasModel) a.Model = m.Trim();
+                    map[o] = a;
+                }
+            }
             return map;
         }
 
         /// <param name="floors">출력할 층 (장면 층 번호). null 이면 전체</param>
         /// <param name="exclude">출력하지 않을 물체 (화면에서 하나씩 숨긴 것). null 이면 없음. 설정의 ExcludedNodes (제외한 트리 묶음) 도 따로 빠짐</param>
-        /// <param name="modelOf">물체별 모델 이름 (요소 트리에서 지정). null 을 돌려주면 종류의 기본 모델</param>
+        /// 물체별 종류·모델은 설정의 Types (카테고리) + NodeTypes·NodeModels (트리 줄) 로 정함
         public static LayoutDocument Build(SceneModel model, string projectName, LayoutExportSettings s, DateTime savedAt, ICollection<int> floors = null,
-                                           ICollection<SceneObject> exclude = null, Func<SceneObject, string> modelOf = null)
+                                           ICollection<SceneObject> exclude = null)
         {
+            var assigned = NodeAssignments(model, s);
             string ModelName(SceneObject o, LayoutType t)
             {
-                var m = modelOf?.Invoke(o);
+                var m = assigned.TryGetValue(o, out var a) ? a.Model : null;
                 return (string.IsNullOrWhiteSpace(m) ? s.DefaultModel(t) ?? "" : m).Trim();
             }
             var doc = new LayoutDocument { Project = projectName, SaveDateTime = savedAt };
@@ -106,7 +120,7 @@ namespace DxfScene.Core.Export
                                                 (exclude == null || !exclude.Contains(o)) &&
                                                 (excludedByNode == null || !excludedByNode.Contains(o)) &&
                                                 s.IsEnabled(o.Cat)).ToList();
-            LayoutType T(SceneObject o) => s.TypeOf(o.Cat);
+            LayoutType T(SceneObject o) => assigned.TryGetValue(o, out var a) ? a.Type : s.TypeOf(o.Cat);
 
             // ---- FLOOR: 층 (아래층부터 1, 2, …) 과 그 층의 FLOOR 종류 물체 (바닥) 범위 ----
             //  나눠 출력: 출력 물체가 있는 층 모두. 예전 형식 (91): 바닥이 있는 층만

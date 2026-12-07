@@ -56,6 +56,7 @@ a.btn { color: inherit; text-decoration: none; }   /* 링크 버튼 (정보·라
 .tree:not(.out) .out { display: none; }
 .tree .out { display: flex; align-items: center; flex: none; }
 .tree .out select { width: 100px; margin-left: 6px; }
+.tree .out select.inherit { color: #999; }   /* 아래 줄: 위 줄의 종류를 따름 */
 .tree .out input.model { width: 170px; margin-left: 6px; }
 .tree .out .pad { width: 106px; flex: none; }
 .tree.out .line > .tx { flex: none; white-space: nowrap; }

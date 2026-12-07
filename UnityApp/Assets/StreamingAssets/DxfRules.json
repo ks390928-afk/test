@@ -41,6 +41,7 @@
   //  BOX = 상자 모델 (boxModel, 원래 크기 boxModelSize) 을 물체 크기·높이·방향에 맞춰 늘린 Type 22, 색 = 3D 표시 색
   //  disabled: 처음에 체크를 해제해 둘 카테고리
   //  models: 모델 목록 (이름 + 원래 크기 X, Y(평면), Z(높이)), nodeModels: 요소 트리 경로 → 모델 (화면의 "모델 지정…" 기본값)
+  //  nodeTypes: 요소 트리 경로 → 종류 (카테고리 아래 줄만 다른 종류로. 화면의 출력 탭에서 지정)
   //  수목은 나무 모델 A/02/Tree1_0 (5.5 × 5.5, 높이 9.3) 을 모양 그대로 (같은 배율로) 늘려서 씀
   //  차량은 차량 모델 A/05/WINCAR_01_0 (폭 2.0 × 길이 5.0, 높이 2.19) 을 MACHINE 으로. 모델의 긴 변을 도면 물체의 긴 변에 맞춰 회전
   "layoutExport": {
@@ -60,7 +61,8 @@
     "disabled": [ "Road", "Parking", "Zone", "Unknown" ],
     "models": [ { "name": "A/02/Tree1_0", "size": [ 5.5, 5.5, 9.3 ] },
                 { "name": "A/05/WINCAR_01_0", "size": [ 2.0, 5.0, 2.19 ] } ],
-    "nodeModels": { "Tree": "A/02/Tree1_0", "Vehicle": "A/05/WINCAR_01_0" }
+    "nodeModels": { "Tree": "A/02/Tree1_0", "Vehicle": "A/05/WINCAR_01_0" },
+    "modelLooks": { "A/05/WINCAR_01_0": "vehicle" }  // 모델 → 3D 면 그림 (트리 줄에서 이 모델을 고르면 그 그림). BOX·MACHINE·WORKER 기본 모델은 지정 불필요
   },
   "categories": [
     { "id": "FireExtinguisher", "name": "소화기·소화전", "mode": "Marker", "shape": "cylinder",

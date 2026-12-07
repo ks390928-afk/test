@@ -37,8 +37,10 @@ namespace DxfViewer.Wpf
         readonly Dictionary<int, Region> _chosen = new Dictionary<int, Region>();
 
         // 3D 표시 상태: (층, 카테고리) → 비주얼 / 메시 묶음
-        readonly Dictionary<(int floor, string cat), ModelVisual3D> _parts = new Dictionary<(int, string), ModelVisual3D>();
-        readonly Dictionary<(int floor, string cat), ScenePart> _partData = new Dictionary<(int, string), ScenePart>();
+        // 메시 묶음 = (층, 카테고리, 면 그림)
+        readonly Dictionary<(int floor, string cat, string look), ModelVisual3D> _parts = new Dictionary<(int, string, string), ModelVisual3D>();
+        readonly Dictionary<(int floor, string cat, string look), ScenePart> _partData = new Dictionary<(int, string, string), ScenePart>();
+        readonly Dictionary<SceneObject, string> _objLook = new Dictionary<SceneObject, string>(); // 물체 → 지금 붙인 면 그림
         readonly Dictionary<MeshGeometry3D, ScenePart> _pick = new Dictionary<MeshGeometry3D, ScenePart>(); // 클릭한 메시 → 물체 찾기
         readonly Dictionary<int, BillboardTextGroupVisual3D> _labels = new Dictionary<int, BillboardTextGroupVisual3D>();
         readonly HashSet<int> _hiddenFloors = new HashSet<int>();
@@ -342,7 +344,7 @@ namespace DxfViewer.Wpf
             var sel = new Dictionary<int, Region>(_chosen);
             if (sel.Count == 0 && _builder.Regions.Count == 1) sel[_builder.Regions[0].EffectiveFloor ?? 1] = _builder.Regions[0];
             ShowMode("busy");
-            Dictionary<(int, string), ScenePart> models = null;
+            Dictionary<(int, string, string), ScenePart> models = null;
             var looks = _rules.Categories.ToDictionary(c => c, LookOf); // 면 그림 (출력 종류로 정함)
             try
             {
@@ -371,26 +373,33 @@ namespace DxfViewer.Wpf
             _selModel = null; _menuSel = null; _treeSel = null;
             SceneRoot.Children.Clear();
             _parts.Clear(); _labels.Clear(); _hiddenFloors.Clear(); _hiddenCats.Clear();
-            _partData.Clear(); _pick.Clear(); _hiddenObjs.Clear(); _undo.Clear();
+            _partData.Clear(); _pick.Clear(); _hiddenObjs.Clear(); _undo.Clear(); _objLook.Clear();
             _treeNodes.Clear(); _catObjs.Clear(); CategoryTree.Items.Clear();
         }
 
-        void ShowScene(Dictionary<(int, string), ScenePart> models)
+        void ShowScene(Dictionary<(int, string, string), ScenePart> models)
         {
             ClearScene();
             foreach (var kv in models)
             {
-                _parts[kv.Key] = new ModelVisual3D { Content = kv.Value.Model };
-                _partData[kv.Key] = kv.Value;
-                _pick[kv.Value.Mesh] = kv.Value;
+                AddPart(kv.Key, kv.Value);
+                foreach (var o in kv.Value.All) _objLook[o] = kv.Key.Item3;
             }
             foreach (var kv in WpfSceneBuilder.BuildLabels(_model)) _labels[kv.Key] = kv.Value;
             foreach (var c in _rules.Categories) if (!c.Visible) _hiddenCats.Add(c.Id);
             ApplyVisibility();
             ExportPane.Load(this); // 출력 설정 (출력 제외 표시에 필요하므로 트리보다 먼저)
             BuildViewToggles();
+            TypesChanged(); // 트리 줄별 종류·모델에 따른 면 그림 (처음에는 카테고리 종류로 만듦)
             if (OutputTab.IsChecked == true) ExportPane.ShowColumns(true);
             ZoomAll();
+        }
+
+        void AddPart((int floor, string cat, string look) key, ScenePart part)
+        {
+            _parts[key] = new ModelVisual3D { Content = part.Model };
+            _partData[key] = part;
+            if (part.Mesh != null) _pick[part.Mesh] = part;
         }
 
         // 표시 상태 반영 (투명한 것은 나중에 그려야 하므로 순서 정렬)
@@ -573,26 +582,41 @@ namespace DxfViewer.Wpf
         public ICollection<SceneObject> HiddenObjs => _hiddenObjs;
         public void ExclusionChanged() => RefreshTree();
 
-        /// <summary>면 그림 = 출력 종류에 맞춘 그림 (MACHINE·WORKER·BOX). 규칙 파일 lookTextures = false 면 모두 단색</summary>
+        public string LeafPath(SceneObject o) => _leafPath.TryGetValue(o, out var p) ? p : null;
+
+        /// <summary>처음 메시용: 카테고리 종류에 맞춘 면 그림 (MACHINE·WORKER·BOX). 규칙 파일 lookTextures = false 면 모두 단색</summary>
         string LookOf(Category c) => _rules != null && _rules.LookTextures ? SurfaceLook.ForType(ExportPane.TypeOf(c, _rules), c.Look) : null;
 
-        /// <summary>출력 종류가 바뀜 → 면 그림이 달라진 요소의 메시만 다시 만듦</summary>
+        /// <summary>물체의 면 그림: 트리 줄별 종류 + 지정 모델 (작업자 모델 → 작업자 그림 등)</summary>
+        string LookOf(SceneObject o) => _rules != null && _rules.LookTextures ? ExportPane.LookOf(o, LeafPath(o)) : null;
+
+        /// <summary>출력 종류·모델이 바뀜 → 면 그림이 달라진 물체가 든 카테고리의 메시만 (층, 그림) 별로 다시 나눠 만듦</summary>
         public void TypesChanged()
         {
-            bool any = false;
-            foreach (var key in _partData.Keys.ToList())
+            if (_model == null) return;
+            ExportPane.RefreshAssign();
+            var cats = new HashSet<string>();
+            foreach (var o in _model.Objects)
+            {
+                if (o.Cat == null || o.Cat.Id == "Label") continue;
+                string look = LookOf(o);
+                _objLook.TryGetValue(o, out var cur);
+                if (look == cur) continue;
+                _objLook[o] = look;
+                cats.Add(o.Cat.Id);
+            }
+            if (cats.Count == 0) return;
+            foreach (var key in _partData.Keys.Where(k => cats.Contains(k.cat)).ToList())
             {
                 var old = _partData[key];
-                string look = LookOf(old.Cat);
-                if (look == old.Look) continue;
-                var np = WpfSceneBuilder.BuildPart(old.Cat, old.All, _hiddenObjs, look);
                 if (old.Mesh != null) _pick.Remove(old.Mesh);
-                if (np.Mesh != null) _pick[np.Mesh] = np;
-                _partData[key] = np;
-                _parts[key].Content = np.Model;
-                any = true;
+                _partData.Remove(key);
+                _parts.Remove(key);
             }
-            if (any) ApplyVisibility();
+            foreach (var g in _model.Objects.Where(o => o.Cat != null && cats.Contains(o.Cat.Id))
+                                            .GroupBy(o => (o.Floor, o.Cat.Id, _objLook.TryGetValue(o, out var l) ? l : null)))
+                AddPart(g.Key, WpfSceneBuilder.BuildPart(g.First().Cat, g.ToList(), _hiddenObjs, g.Key.Item3));
+            ApplyVisibility();
         }
 
         // ------------------------------------------------------------
@@ -758,10 +782,10 @@ namespace DxfViewer.Wpf
         {
             var changed = new HashSet<SceneObject>(beforeObjs);
             changed.SymmetricExceptWith(_hiddenObjs);
-            foreach (var key in changed.Where(o => o.Cat != null).Select(o => (o.Floor, o.Cat.Id)).Distinct().ToList())
+            foreach (var key in changed.Where(o => o.Cat != null).Select(o => (o.Floor, o.Cat.Id, _objLook.TryGetValue(o, out var l) ? l : null)).Distinct().ToList())
             {
                 if (!_partData.TryGetValue(key, out var old)) continue;
-                var np = WpfSceneBuilder.BuildPart(old.Cat, old.All, _hiddenObjs, old.Look);
+                var np = WpfSceneBuilder.BuildPart(old.Cat, old.All, _hiddenObjs, key.Item3);
                 if (old.Mesh != null) _pick.Remove(old.Mesh);
                 if (np.Mesh != null) _pick[np.Mesh] = np;
                 _partData[key] = np;

@@ -223,6 +223,12 @@ namespace DxfViewer.Web
             w.WriteStartObject("nodeModels");
             foreach (var kv in s.NodeModels) w.WriteString(kv.Key, kv.Value);
             w.WriteEndObject();
+            w.WriteStartObject("nodeTypes"); // 트리 줄별 종류 (카테고리 아래 줄)
+            foreach (var kv in s.NodeTypes) w.WriteString(kv.Key, LayoutTypes.ToName(kv.Value));
+            w.WriteEndObject();
+            w.WriteStartObject("modelLooks"); // 모델 → 3D 면 그림
+            foreach (var kv in s.ModelLooks) w.WriteString(kv.Key, kv.Value);
+            w.WriteEndObject();
             // 출력 여부 (규칙 파일의 "disabled" = 처음부터 출력에서 제외) 와 제외한 묶음
             w.WriteStartObject("enabled");
             foreach (var c in rules.Categories) w.WriteBoolean(c.Id, !(s.Enabled.TryGetValue(c.Id, out var en) && !en));

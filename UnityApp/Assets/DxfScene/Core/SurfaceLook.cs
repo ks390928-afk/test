@@ -11,7 +11,8 @@ namespace DxfScene.Core
     ///  (랙은 긴 변 양쪽 모두 정면 그림, 차량은 긴 변 = 옆면이고 짧은 변이 정면·뒷면,
     ///   작업자는 정면에서 볼 때 오른쪽 옆면 (사람의 왼쪽) = 옆면, 왼쪽 옆면 (사람의 오른쪽) = 옆면 2)
     /// 각 면에 그림 1장을 면 크기에 맞춰 늘려 붙인다 (반복하지 않음).
-    /// 어떤 그림을 붙일지는 출력 종류로 정함 (ForType): MACHINE = 설비 (랙·차량은 제 그림), WORKER = 작업자, BOX = 상자 (요소 색 + 모서리), 나머지 = 단색
+    /// 어떤 그림을 붙일지는 출력 종류로 정함 (ForType): MACHINE = 설비 (랙·차량은 제 그림), WORKER = 작업자, BOX = 상자 (요소 색 + 모서리), 나머지 = 단색.
+    /// 트리 줄에서 모델을 지정했고 그 모델에 정해진 그림이 있으면 그 그림 (For / ForModel)
     /// WPF (WpfMeshBuilder) 와 Web (meshes.js) 이 같은 규칙을 쓴다
     /// </summary>
     public static class SurfaceLook
@@ -31,6 +32,27 @@ namespace DxfScene.Core
                 case LayoutType.Box: return "box";
                 default: return null;
             }
+        }
+
+        /// <summary>
+        /// 물체 하나의 그림: 출력 종류 + 트리 줄에서 지정한 모델 (없으면 null).
+        /// 지정 모델에 그림이 있으면 (작업자 모델 → 작업자 등) 그 그림, 아니면 종류의 그림. 그림을 쓰는 종류 (MACHINE·BOX·WORKER) 에서만
+        /// </summary>
+        public static string For(LayoutType type, string catLook, string assignedModel, LayoutExportSettings s)
+        {
+            if (type != LayoutType.Machine && type != LayoutType.Box && type != LayoutType.Worker) return null;
+            return ForModel(assignedModel, s) ?? ForType(type, catLook);
+        }
+
+        /// <summary>모델 이름 → 그림 (종류의 기본 모델 = 그 종류의 그림, 규칙 파일 modelLooks). 모르는 모델은 null</summary>
+        public static string ForModel(string model, LayoutExportSettings s)
+        {
+            model = model?.Trim();
+            if (string.IsNullOrEmpty(model) || s == null) return null;
+            if (model == s.WorkerModel) return "worker";
+            if (model == s.MachineModel) return "machine";
+            if (model == s.BoxModel) return "box";
+            return s.ModelLooks.TryGetValue(model, out var l) ? l : null;
         }
 
         /// <summary>그림 칸 번호 (옆면 2 = 반대쪽 옆면, 작업자만 씀)</summary>

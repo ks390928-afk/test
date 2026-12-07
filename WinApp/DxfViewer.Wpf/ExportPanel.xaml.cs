@@ -31,8 +31,10 @@ namespace DxfViewer.Wpf
         void SetStatus(string s);
         /// <summary>출력 제외가 바뀜 → 트리 줄 모양 갱신</summary>
         void ExclusionChanged();
-        /// <summary>요소의 출력 종류가 바뀜 → 면 그림 갱신</summary>
+        /// <summary>출력 종류·모델이 바뀜 → 면 그림 갱신</summary>
         void TypesChanged();
+        /// <summary>물체가 든 가장 깊은 트리 줄의 경로 (없으면 null)</summary>
+        string LeafPath(SceneObject o);
     }
 
     /// <summary>
@@ -44,6 +46,11 @@ namespace DxfViewer.Wpf
         const double LabelWidth = 300, Indent = 19; // 출력 탭: 들여쓰기만큼 이름 칸을 줄여 종류·모델 열을 맞춤
         IExportHost _host;
         LayoutExportSettings _settings;
+        const string Inherit = "(위 줄)";  // 아래 줄 종류 칸: 위 줄의 종류를 따름
+        // 줄 경로 → 실제로 쓰일 종류·지정 모델 (null = 종류의 기본 모델). ComputeAssign 으로 계산
+        readonly Dictionary<string, (LayoutType Type, string Model)> _assign = new Dictionary<string, (LayoutType, string)>();
+        LayoutExportSettings _lookSettings; // 면 그림용 (지금 입력된 기본 모델 이름)
+        bool _loading;                      // 설정을 칸에 넣는 중 (칸 변경 이벤트 무시)
 
         public ExportPanel()
         {
@@ -91,14 +98,21 @@ namespace DxfViewer.Wpf
             ModelListBox.Text = string.Join(Environment.NewLine, s.Models.Select(m => $"{m.Name}, {Num(m.X)}, {Num(m.Y)}, {Num(m.Z)}"));
             Color_TextChanged(null, null);
             // 이미 만든 종류·모델 칸도 설정 값으로
+            _loading = true;
             if (_host != null)
                 foreach (var n in _host.Nodes.Where(n => n.OutCols != null))
                 {
-                    if (n.TypeBox != null) n.TypeBox.SelectedItem = LayoutTypes.ToName(TypeOfSetting(n.Cat));
+                    if (n.TypeBox != null) n.TypeBox.SelectedItem = TypeItemOfSetting(n);
                     n.ModelBox.Text = s.NodeModels.TryGetValue(n.Path, out var m) ? m : "";
                 }
+            _loading = false;
             UpdateModelRows();
         }
+
+        /// <summary>설정의 종류 → 종류 칸 항목 (카테고리 줄 = 카테고리 종류, 아래 줄 = 줄별 종류 또는 "(위 줄)")</summary>
+        string TypeItemOfSetting(ElementNode n) =>
+            n.IsCategory ? LayoutTypes.ToName(TypeOfSetting(n.Cat)) :
+            _settings.NodeTypes.TryGetValue(n.Path, out var t) ? LayoutTypes.ToName(t) : Inherit;
 
         LayoutType TypeOfSetting(Category c)
         {
@@ -120,12 +134,16 @@ namespace DxfViewer.Wpf
                 if (n.OutCols != null) continue;
                 made = true;
                 n.OutCols = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 0, 0, 0) };
-                if (n.IsCategory && n.Exportable)
+                if (n.Exportable)
                 {
+                    // 카테고리 줄 = 요소 전체, 아래 줄 = 그 묶음만 ("(위 줄)" = 위 줄의 종류를 따름)
                     n.TypeBox = new ComboBox { Width = 100 };
+                    if (!n.IsCategory) n.TypeBox.Items.Add(Inherit);
                     foreach (var t in LayoutTypes.Selectable) n.TypeBox.Items.Add(LayoutTypes.ToName(t));
-                    n.TypeBox.SelectedItem = LayoutTypes.ToName(TypeOfSetting(n.Cat));
-                    n.TypeBox.SelectionChanged += (s, e) => { UpdateModelRows(); UpdateSummary(); _host?.TypesChanged(); };
+                    _loading = true;
+                    n.TypeBox.SelectedItem = TypeItemOfSetting(n);
+                    _loading = false;
+                    n.TypeBox.SelectionChanged += (s, e) => TypesEdited();
                     HighlightWhileOpen(n.TypeBox, n);
                     n.OutCols.Children.Add(n.TypeBox);
                 }
@@ -133,8 +151,8 @@ namespace DxfViewer.Wpf
                 n.ModelBox = new ComboBox { Width = 170, Margin = new Thickness(6, 0, 0, 0), IsEditable = true, IsEnabled = n.Exportable };
                 n.ModelBox.Text = _settings.NodeModels.TryGetValue(n.Path, out var m) ? m : "";
                 n.ModelBox.DropDownOpened += (s, e) => FillModelItems(n.ModelBox);
-                n.ModelBox.LostKeyboardFocus += (s, e) => UpdateModelRows();
-                n.ModelBox.SelectionChanged += (s, e) => Dispatcher.BeginInvoke(new Action(UpdateModelRows), DispatcherPriority.Background);
+                n.ModelBox.LostKeyboardFocus += (s, e) => TypesEdited();
+                n.ModelBox.SelectionChanged += (s, e) => Dispatcher.BeginInvoke(new Action(TypesEdited), DispatcherPriority.Background);
                 HighlightWhileOpen(n.ModelBox, n);
                 n.OutCols.Children.Add(n.ModelBox);
                 n.Row.Children.Add(n.OutCols);
@@ -188,14 +206,73 @@ namespace DxfViewer.Wpf
         void UpdateModelRows()
         {
             if (_host == null) return;
+            ComputeAssign();
             foreach (var n in _host.Nodes)
             {
                 if (n.ModelBox == null || !n.Exportable) continue;
-                var type = CatType(n.Cat);
+                var type = _assign[n.Path].Type;
                 bool uses = type == LayoutType.Machine || type == LayoutType.Box || type == LayoutType.Door || type == LayoutType.Worker;
                 n.ModelBox.IsEnabled = uses;
                 n.ModelBox.ToolTip = uses ? $"출력 모델: {EffectiveModel(n, type)}  (비우면 위 줄의 지정 → {LayoutTypes.ToName(type)} 기본 모델)" : $"{LayoutTypes.ToName(type)} 는 모델을 쓰지 않음";
+                if (n.TypeBox != null && !n.IsCategory)
+                {
+                    // 위 줄을 따르면 흐리게, 도움말에 위 줄의 종류
+                    bool inherit = n.TypeBox.SelectedItem as string == Inherit;
+                    n.TypeBox.Foreground = inherit ? Brushes.Gray : SystemColors.ControlTextBrush;
+                    n.TypeBox.ToolTip = inherit ? $"위 줄의 종류 ({LayoutTypes.ToName(_assign[n.Parent.Path].Type)}) 를 따름" : $"이 묶음만 {n.TypeBox.SelectedItem}";
+                }
             }
+        }
+
+        /// <summary>종류·모델 칸이 바뀜 → 칸·요약 갱신, 3D 면 그림도 다시</summary>
+        void TypesEdited()
+        {
+            if (_loading) return;
+            UpdateModelRows();
+            UpdateSummary();
+            _host?.TypesChanged();
+        }
+
+        /// <summary>
+        /// 줄마다 실제로 쓰일 종류와 지정 모델 (LayoutExporter.NodeAssignments 와 같은 규칙):
+        /// 종류 = 이 줄의 지정 → 위 줄, 모델 = 이 줄의 지정 → 위 줄 (종류가 바뀌는 줄에서는 물려받지 않음)
+        /// </summary>
+        void ComputeAssign()
+        {
+            _assign.Clear();
+            if (_host == null || _settings == null) return;
+            foreach (var n in _host.Nodes) // 트리 순서 = 위 줄이 먼저
+            {
+                bool hasUp = n.Parent != null && _assign.ContainsKey(n.Parent.Path);
+                var up = hasUp ? _assign[n.Parent.Path] : default;
+                var type = n.IsCategory || !hasUp ? CatType(n.Cat) : NodeType(n) ?? up.Type;
+                string model = hasUp && up.Type == type ? up.Model : null;
+                var m = n.ModelBox != null ? n.ModelBox.Text.Trim() : _settings.NodeModels.TryGetValue(n.Path, out var sm) ? sm.Trim() : "";
+                if (m.Length > 0) model = m;
+                _assign[n.Path] = (type, model);
+            }
+            _lookSettings = _settings.Clone();
+            _lookSettings.WorkerModel = WorkerModelBox.Text.Trim();
+            _lookSettings.MachineModel = MachineModelBox.Text.Trim();
+            _lookSettings.BoxModel = BoxModelBox.Text.Trim();
+        }
+
+        /// <summary>아래 줄의 종류 지정 (없으면 null = 위 줄을 따름)</summary>
+        LayoutType? NodeType(ElementNode n)
+        {
+            if (n.TypeBox != null) return n.TypeBox.SelectedItem is string t && t != Inherit ? LayoutTypes.Parse(t, _settings.DefaultType) : (LayoutType?)null;
+            return _settings.NodeTypes.TryGetValue(n.Path, out var st) ? st : (LayoutType?)null;
+        }
+
+        /// <summary>트리를 새로 만든 뒤 줄별 종류·모델 다시 계산</summary>
+        public void RefreshAssign() => ComputeAssign();
+
+        /// <summary>물체의 면 그림 (줄별 종류·지정 모델 반영). leafPath = 물체가 든 가장 깊은 줄</summary>
+        public string LookOf(SceneObject o, string leafPath)
+        {
+            if (_assign.Count == 0) ComputeAssign();
+            var a = leafPath != null && _assign.TryGetValue(leafPath, out var x) ? x : (CatType(o.Cat), null);
+            return SurfaceLook.For(a.Type, o.Cat.Look, a.Model, _lookSettings ?? _settings);
         }
 
         /// <summary>카테고리의 종류 (출력 탭의 콤보가 있으면 그 값)</summary>
@@ -205,15 +282,17 @@ namespace DxfViewer.Wpf
             return n?.TypeBox?.SelectedItem is string t ? LayoutTypes.Parse(t, _settings.DefaultType) : _settings.TypeOf(c);
         }
 
+        /// <summary>이 줄을 비웠을 때 쓰일 모델 (같은 종류인 위 줄의 지정 → 종류의 기본 모델)</summary>
         string EffectiveModel(ElementNode n, LayoutType type)
         {
-            for (var x = n; x != null; x = x.Parent)
-                if (x.ModelBox != null && x.ModelBox.Text.Trim().Length > 0) return x.ModelBox.Text.Trim();
+            var own = n.ModelBox?.Text.Trim();
+            if (!string.IsNullOrEmpty(own)) return own;
+            if (n.Parent != null && _assign.TryGetValue(n.Parent.Path, out var up) && up.Type == type && up.Model != null) return up.Model;
             return type == LayoutType.Machine ? MachineModelBox.Text.Trim() : type == LayoutType.Box ? BoxModelBox.Text.Trim() :
                 type == LayoutType.Worker ? WorkerModelBox.Text.Trim() : DoorModelBox.Text.Trim();
         }
 
-        void ModelSetting_LostFocus(object sender, RoutedEventArgs e) => UpdateModelRows();
+        void ModelSetting_LostFocus(object sender, RoutedEventArgs e) => TypesEdited();
 
         // ------------------------------------------------------------
         // 출력에서 제외 (표시와 별도. 설정 파일에 저장되어 다음에도 유지)
@@ -270,13 +349,17 @@ namespace DxfViewer.Wpf
         {
             if (_host?.Model == null || _settings == null) { SummaryText.Text = ""; return; }
             var excluded = ExcludedObjects();
+            if (_assign.Count == 0) ComputeAssign();
             var typeOf = new Dictionary<Category, LayoutType>();
             var byType = new Dictionary<LayoutType, int>();
             int total = 0;
             foreach (var o in _host.Model.Objects)
             {
                 if (o.Cat == null || o.Kind == ObjKind.Label || !Shown(o) || excluded.Contains(o)) continue;
-                if (!typeOf.TryGetValue(o.Cat, out var t)) typeOf[o.Cat] = t = CatType(o.Cat);
+                var lp = _host.LeafPath(o);
+                LayoutType t;
+                if (lp != null && _assign.TryGetValue(lp, out var a)) t = a.Type; // 줄별 종류
+                else if (!typeOf.TryGetValue(o.Cat, out t)) typeOf[o.Cat] = t = CatType(o.Cat);
                 if (t == LayoutType.None) continue;
                 byType.TryGetValue(t, out int c);
                 byType[t] = c + 1;
@@ -336,7 +419,12 @@ namespace DxfViewer.Wpf
             // 종류·모델: 출력 탭의 칸 (이 도면의 줄만 갱신, 다른 도면용 지정은 그대로 둠)
             foreach (var n in _host.Nodes)
             {
-                if (n.TypeBox?.SelectedItem is string t) s.Types[n.Cat.Id] = LayoutTypes.Parse(t, s.DefaultType);
+                if (n.TypeBox?.SelectedItem is string t)
+                {
+                    if (n.IsCategory) s.Types[n.Cat.Id] = LayoutTypes.Parse(t, s.DefaultType);
+                    else if (t == Inherit) s.NodeTypes.Remove(n.Path);
+                    else s.NodeTypes[n.Path] = LayoutTypes.Parse(t, s.DefaultType);
+                }
                 if (n.ModelBox == null || !n.Exportable) continue;
                 var m = n.ModelBox.Text.Trim();
                 if (m.Length > 0) s.NodeModels[n.Path] = m; else s.NodeModels.Remove(n.Path);
@@ -383,8 +471,7 @@ namespace DxfViewer.Wpf
             var es = s.Clone();
             foreach (var id in _host.HiddenCats) es.Enabled[id] = false;
             var now = DateTime.Now;
-            var modelOf = LayoutExporter.NodeModelMap(_host.Model, s);
-            var doc = LayoutExporter.Build(_host.Model, Path.GetFileName(_host.DrawingPath), es, now, floors, _host.HiddenObjs, o => modelOf.TryGetValue(o, out var mm) ? mm : null);
+            var doc = LayoutExporter.Build(_host.Model, Path.GetFileName(_host.DrawingPath), es, now, floors, _host.HiddenObjs);
             if (!doc.HasFloor()) { MessageText.Text = "FLOOR 가 없습니다. 바닥 등 FLOOR 종류의 요소를 보이게 하거나 출력에 포함하세요"; return; }
 
             // 설정은 다음 번을 위해 저장

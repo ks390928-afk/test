@@ -1,5 +1,6 @@
 // 출력 탭 (WPF 판 ExportPanel 과 같은 내용)
-//  - 요소 트리는 메인 화면의 트리를 같이 씀: 출력 탭에서는 줄마다 종류 (요소 줄만)·모델 칸이 더 보임
+//  - 요소 트리는 메인 화면의 트리를 같이 씀: 출력 탭에서는 줄마다 종류·모델 칸이 더 보임
+//    (아래 줄의 종류는 비워 두면 위 줄을 따름. 종류가 바뀌는 줄에서는 위 줄의 모델을 물려받지 않음)
 //  - 출력 대상 = 보이는 것 (층·요소·하나씩 숨김) 중 "출력에서 제외" 하지 않은 것
 //  - 설정·출력 제외는 브라우저 (localStorage) 에 저장
 import { Kind } from './meshes.js';
@@ -52,6 +53,8 @@ export class ExportPanel {
     this.settings = null;
     this.models = new Map();   // 경로 → 모델 입력값
     this.catType = new Map();  // 요소 Id → 종류
+    this.nodeType = new Map(); // 아래 줄 경로 → 종류 (없으면 위 줄을 따름)
+    this.assign = new Map();   // 줄 경로 → { type, model } (실제로 쓰일 종류와 지정 모델. computeAssign 으로 계산)
     this.hlRow = null;
     this.columns = false;      // 출력 탭 (종류·모델 칸 보임)
 
@@ -60,7 +63,8 @@ export class ExportPanel {
     $('exDisplayColor').addEventListener('change', () => this.updateColorInputs());
     $('exSplitFloor').addEventListener('change', () => this.updateColorInputs());
     for (const id of ['exFloorColor', 'exWallColor']) $(id).addEventListener('input', () => this.updateColorInputs());
-    for (const id of ['exBoxModel', 'exMachineModel', 'exDoorModel', 'exWorkerModel', 'exModelList']) $(id).addEventListener('change', () => this.updateModelRows());
+    for (const id of ['exBoxModel', 'exMachineModel', 'exDoorModel', 'exWorkerModel', 'exModelList'])
+      $(id).addEventListener('change', () => { this.updateModelRows(); this.host.typesChanged?.(); });
   }
 
   get S() { return this.host.S; }
@@ -68,12 +72,21 @@ export class ExportPanel {
   /** 새 장면: 설정 읽기 */
   load() {
     this.loadSettings();
-    this.models.clear(); this.catType.clear();
-    const s = this.settings;
-    for (const n of this.S.allNodes) if (s.nodeModels[n.path]) this.models.set(n.path, s.nodeModels[n.path]);
-    for (const r of this.S.tree) { const ty = s.types[r.cat.id]; this.catType.set(r.cat.id, ty && ty !== 'NONE' ? ty : s.defaultType); }
+    this.fromSettings();
     $('exMessage').textContent = '';
     this.showSettings();
+  }
+
+  /** 설정 → 이 도면의 줄별 종류·모델 */
+  fromSettings() {
+    const s = this.settings;
+    this.models.clear(); this.catType.clear(); this.nodeType.clear();
+    for (const n of this.S.allNodes) {
+      if (s.nodeModels[n.path]) this.models.set(n.path, s.nodeModels[n.path]);
+      if (!n.isCategory && s.nodeTypes[n.path]) this.nodeType.set(n.path, s.nodeTypes[n.path]);
+    }
+    for (const r of this.S.tree) { const ty = s.types[r.cat.id]; this.catType.set(r.cat.id, ty && ty !== 'NONE' ? ty : s.defaultType); }
+    this.computeAssign();
   }
 
   // ---------------- 설정 읽기·저장 ----------------
@@ -92,6 +105,8 @@ export class ExportPanel {
         for (const m of d.models) if (!s.models.some(x => x.name === m.name)) s.models.push(structuredClone(m));
       }
       if (saved.nodeModels && typeof saved.nodeModels === 'object') Object.assign(s.nodeModels, saved.nodeModels);
+      if (saved.nodeTypes && typeof saved.nodeTypes === 'object')
+        for (const [k, v] of Object.entries(saved.nodeTypes)) if (d.selectableTypes.includes(v)) s.nodeTypes[k] = v;
       // 출력 제외 (version 2 부터)
       if (saved.version >= 2) {
         if (saved.enabled && typeof saved.enabled === 'object')
@@ -113,6 +128,7 @@ export class ExportPanel {
     out.excludedNodes = s.excludedNodes;
     out.models = s.models;
     out.nodeModels = s.nodeModels;
+    out.nodeTypes = s.nodeTypes;
     try { localStorage.setItem(StoreKey, JSON.stringify(out)); } catch { /* 저장 실패는 무시 */ }
   }
 
@@ -139,7 +155,7 @@ export class ExportPanel {
     this.updateColorInputs();
     // 이미 만든 종류·모델 칸도 설정 값으로
     for (const n of this.S.allNodes) {
-      if (n.ui?.typeSel) n.ui.typeSel.value = this.catType.get(n.cat.id);
+      if (n.ui?.typeSel) n.ui.typeSel.value = n.isCategory ? this.catType.get(n.cat.id) : this.nodeType.get(n.path) || '';
       if (n.ui?.model) n.ui.model.value = this.models.get(n.path) || '';
     }
     this.updateModelRows();
@@ -179,6 +195,9 @@ export class ExportPanel {
     for (const n of this.S.allNodes) {
       const v = (this.models.get(n.path) || '').trim();
       if (v) s.nodeModels[n.path] = v; else delete s.nodeModels[n.path];
+      if (n.isCategory) continue;
+      const t = this.nodeType.get(n.path);
+      if (t) s.nodeTypes[n.path] = t; else delete s.nodeTypes[n.path];
     }
     return s;
   }
@@ -209,11 +228,17 @@ export class ExportPanel {
     if (!this.settings || !n.ui || n.ui.out) return;
     const out = document.createElement('span'); out.className = 'out';
     n.ui.tx.style.width = Math.max(80, LabelWidth - Indent * n.depth) + 'px';
-    if (n.isCategory && exportable(n)) {
+    if (exportable(n)) {
+      // 종류: 요소 줄 = 요소 전체, 아래 줄 = 그 묶음만 (첫 항목 "(위 줄)" = 위 줄의 종류를 따름)
       const sel = document.createElement('select');
+      if (!n.isCategory) sel.add(new Option('', ''));
       for (const t of this.S.exportDefaults.selectableTypes) sel.add(new Option(t, t));
-      sel.value = this.catType.get(n.cat.id);
-      sel.addEventListener('change', () => { this.catType.set(n.cat.id, sel.value); this.updateModelRows(); this.updateSummary(); this.host.typesChanged?.(); });
+      sel.value = n.isCategory ? this.catType.get(n.cat.id) : this.nodeType.get(n.path) || '';
+      sel.addEventListener('change', () => {
+        if (n.isCategory) this.catType.set(n.cat.id, sel.value);
+        else if (sel.value) this.nodeType.set(n.path, sel.value); else this.nodeType.delete(n.path);
+        this.typesEdited();
+      });
       this.highlightWhileFocused(sel, n);
       out.appendChild(sel);
       n.ui.typeSel = sel;
@@ -224,7 +249,7 @@ export class ExportPanel {
     model.disabled = !exportable(n);
     model.addEventListener('focus', () => this.fillModelNames());
     model.addEventListener('input', () => { this.models.set(n.path, model.value); });
-    model.addEventListener('change', () => this.updateModelRows());
+    model.addEventListener('change', () => this.typesEdited());
     this.highlightWhileFocused(model, n);
     out.appendChild(model);
     // 칸을 눌러도 줄 고르기·메뉴가 되지 않게
@@ -263,20 +288,71 @@ export class ExportPanel {
 
   /** 종류가 모델을 쓰지 않으면 (WALL·FLOOR·CONVEYOR) 모델 칸 비활성, 흐린 글자로 실제로 쓰일 모델 표시 */
   updateModelRows(nodes) {
+    if (!nodes) this.computeAssign();
     for (const n of nodes || this.S.allNodes) {
       if (!n.ui?.model || !exportable(n)) continue;
-      const type = this.catType.get(n.cat.id);
+      const type = this.typeOf(n);
       const uses = UsesModel(type);
       const eff = this.effectiveModel(n, type);
       n.ui.model.disabled = !uses;
       n.ui.model.placeholder = uses ? eff : '';
       n.ui.model.title = uses ? `출력 모델: ${(this.models.get(n.path) || '').trim() || eff}  (비우면 위 줄의 지정 → ${type} 기본 모델)` : `${type} 는 모델을 쓰지 않음`;
+      const sel = n.ui.typeSel;
+      if (sel && !n.isCategory) {
+        // 비어 있으면 위 줄의 종류를 흐리게 표시
+        sel.options[0].text = `(${this.typeOf(n.parent)})`;
+        sel.classList.toggle('inherit', !sel.value);
+        sel.title = sel.value ? `이 묶음만 ${sel.value}` : `위 줄의 종류 (${this.typeOf(n.parent)}) 를 따름`;
+      }
     }
   }
 
-  /** 이 줄을 비웠을 때 쓰일 모델 (위 줄의 지정 → 종류의 기본 모델) */
+  /** 종류·모델 칸이 바뀜 → 칸·요약 갱신, 3D 면 그림도 다시 */
+  typesEdited() {
+    this.updateModelRows();
+    this.updateSummary();
+    this.host.typesChanged?.();
+  }
+
+  /**
+   * 줄마다 실제로 쓰일 종류와 지정 모델 (LayoutExporter.NodeAssignments 와 같은 규칙):
+   * 종류 = 이 줄의 지정 → 위 줄, 모델 = 이 줄의 지정 → 위 줄 (종류가 바뀌는 줄에서는 물려받지 않음). 모델 null = 종류의 기본 모델
+   */
+  computeAssign() {
+    this.assign.clear();
+    const walk = (n, up) => {
+      let type = n.isCategory ? this.catType.get(n.cat.id) : this.nodeType.get(n.path) || up.type;
+      let model = up && type === up.type ? up.model : null;
+      const m = (this.models.get(n.path) || '').trim();
+      if (m) model = m;
+      const a = { type, model };
+      this.assign.set(n.path, a);
+      for (const c of n.children) walk(c, a);
+    };
+    for (const r of this.S.tree) walk(r, null);
+  }
+
+  typeOf(n) { return this.assign.get(n.path)?.type ?? this.catType.get(n.cat.id); }
+
+  /** 물체 번호 → { type, model } (가장 깊은 줄 기준) */
+  objAssign(i) {
+    const o = this.S.objects[i];
+    return this.assign.get(this.S.leafPath.get(i)) || { type: this.catType.get(o.cat.id), model: null };
+  }
+
+  /** 모델 이름 → 3D 면 그림 (SurfaceLook.ForModel 과 같음). 모르는 모델은 null */
+  modelLook(model) {
+    if (!model) return null;
+    if (model === $('exWorkerModel').value.trim()) return 'worker';
+    if (model === $('exMachineModel').value.trim()) return 'machine';
+    if (model === $('exBoxModel').value.trim()) return 'box';
+    return this.S.exportDefaults.modelLooks?.[model] ?? null;
+  }
+
+  /** 이 줄을 비웠을 때 쓰일 모델 (같은 종류인 위 줄의 지정 → 종류의 기본 모델) */
   effectiveModel(n, type) {
-    for (let x = n.parent; x; x = x.parent) { const m = (this.models.get(x.path) || '').trim(); if (m) return m; }
+    const up = n.parent && this.assign.get(n.parent.path);
+    if (up && up.type === type && up.model) return up.model;
     return type === 'MACHINE' ? $('exMachineModel').value.trim() : type === 'BOX' ? $('exBoxModel').value.trim()
       : type === 'WORKER' ? $('exWorkerModel').value.trim() : $('exDoorModel').value.trim();
   }
@@ -349,7 +425,7 @@ export class ExportPanel {
     let total = 0;
     S.objects.forEach((o, i) => {
       if (!o.cat || o.k === Kind.Label || o.cat.id === 'Label' || excluded.has(i) || !this.host.isShown(i)) return;
-      const t = this.catType.get(o.cat.id);
+      const t = this.objAssign(i).type;
       if (!t || t === 'NONE') return;
       byType.set(t, (byType.get(t) || 0) + 1);
       total++;
@@ -362,10 +438,8 @@ export class ExportPanel {
   // ---------------- 버튼 ----------------
   reset() {
     this.settings = structuredClone(this.S.exportDefaults);
-    this.models.clear(); this.catType.clear();
     const s = this.settings;
-    for (const n of this.S.allNodes) if (s.nodeModels[n.path]) this.models.set(n.path, s.nodeModels[n.path]);
-    for (const r of this.S.tree) { const ty = s.types[r.cat.id]; this.catType.set(r.cat.id, ty && ty !== 'NONE' ? ty : s.defaultType); }
+    this.fromSettings();
     this.unhighlight();
     this.showSettings();
     this.saveSettings(s);

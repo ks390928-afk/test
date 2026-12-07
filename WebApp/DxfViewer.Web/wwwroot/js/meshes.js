@@ -23,6 +23,12 @@ export function lookForType(type, catLook) {
   return type === 'WORKER' ? 'worker' : type === 'BOX' ? 'box' : null;
 }
 
+/** 물체 하나의 그림 (SurfaceLook.For 와 같음): 지정 모델에 그림이 있으면 그 그림, 아니면 종류의 그림. MACHINE·BOX·WORKER 만 */
+export function lookFor(type, catLook, modelLook) {
+  if (type !== 'MACHINE' && type !== 'BOX' && type !== 'WORKER') return null;
+  return modelLook || lookForType(type, catLook);
+}
+
 /** 정점/삼각형을 모아 BufferGeometry 로. textured = 텍스처 좌표도 만듦 */
 class MeshBuilder {
   constructor(textured = false) { this.p = []; this.n = []; this.t = []; this.uv = textured ? [] : null; }

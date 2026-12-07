@@ -24,7 +24,7 @@ namespace DxfViewer.Wpf
         public CheckBox Check;
         public TextBlock Text;
         public StackPanel OutCols;   // 출력 탭에서만 보이는 칸 (종류·모델). 처음 출력 탭을 열 때 만듦
-        public ComboBox TypeBox;     // 종류 (카테고리 줄만)
+        public ComboBox TypeBox;     // 종류 (카테고리 줄 = 요소 전체, 아래 줄 = 그 묶음만. "(위 줄)" = 위 줄을 따름)
         public ComboBox ModelBox;    // 모델 (비우면 위 줄의 지정 → 종류의 기본 모델)
 
         /// <summary>문자 라벨은 형태가 없어 출력 대상이 아님</summary>

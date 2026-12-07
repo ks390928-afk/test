@@ -137,11 +137,9 @@ namespace DxfViewer.Web
                     }
                 if (floors != null && floors.Count == 0) return Error("층을 1개 이상 선택하세요");
 
-                // 물체별 모델: 요소 트리 경로의 지정 (깊은 줄 = 작은 묶음이 우선)
-                var modelOf = LayoutExporter.NodeModelMap(s.Model, settings);
-
+                // 물체별 종류·모델은 설정의 트리 경로 지정 (nodeTypes·nodeModels, 깊은 줄 = 작은 묶음이 우선) 으로 정해짐
                 var now = DateTime.Now;
-                var layout = LayoutExporter.Build(s.Model, s.FileName, settings, now, floors, hidden, o => modelOf.TryGetValue(o, out var mm) ? mm : null);
+                var layout = LayoutExporter.Build(s.Model, s.FileName, settings, now, floors, hidden);
                 if (!layout.HasFloor()) return Error("FLOOR 가 없습니다. 바닥 등 FLOOR 종류의 요소를 체크하세요");
                 return Results.Json(new
                 {

@@ -173,7 +173,7 @@ namespace DxfViewer.Wpf
         public List<SceneObject> All;    // 이 묶음의 모든 물체 (숨긴 것 포함)
         public Model3D Model;            // 숨긴 물체를 뺀 모델 (모두 숨기면 null)
         public MeshGeometry3D Mesh;
-        public string Look;              // 붙인 면 그림 (출력 종류로 정함, null = 단색)
+        public string Look;              // 붙인 면 그림 (출력 종류·지정 모델로 정함, null = 단색)
         public int[] Starts;             // 보이는 물체마다 첫 정점 번호 (오름차순)
         public SceneObject[] Objs;       // 보이는 물체
 
@@ -190,16 +190,17 @@ namespace DxfViewer.Wpf
     public static class WpfSceneBuilder
     {
         /// <summary>(층, 카테고리Id) → 메시 묶음. 백그라운드 스레드에서 호출 가능 (모두 Freeze). lookOf = 요소의 면 그림 (출력 종류로 정함)</summary>
-        public static Dictionary<(int floor, string cat), ScenePart> BuildModels(SceneModel model, Func<Category, string> lookOf)
+        public static Dictionary<(int floor, string cat, string look), ScenePart> BuildModels(SceneModel model, Func<Category, string> lookOf)
         {
-            var result = new Dictionary<(int, string), ScenePart>();
+            var result = new Dictionary<(int, string, string), ScenePart>();
             foreach (var fg in model.Objects.GroupBy(o => o.Floor))
                 foreach (var cg in fg.GroupBy(o => o.Cat))
                 {
                     var cat = cg.Key;
                     if (cat == null || cat.Id == "Label") continue;
-                    var part = BuildPart(cat, cg.ToList(), null, lookOf(cat));
-                    if (part.Model != null) result[(fg.Key, cat.Id)] = part;
+                    var look = lookOf(cat);
+                    var part = BuildPart(cat, cg.ToList(), null, look);
+                    if (part.Model != null) result[(fg.Key, cat.Id, look)] = part;
                 }
             return result;
         }

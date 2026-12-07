@@ -89,6 +89,10 @@ namespace DxfScene.Core.Export
         // 요소 트리 경로 → 모델 이름. 경로 = "카테고리Id" / "카테고리Id > 출처" / "카테고리Id > 출처 > 크기"
         //  깊은 경로가 우선. 지정이 없으면 종류의 기본 모델 (BoxModel / MachineModel / DoorModel / WorkerModel)
         public Dictionary<string, string> NodeModels = new Dictionary<string, string>();
+        // 요소 트리 경로 → 종류 (카테고리 아래 줄에서 지정). 깊은 경로가 우선, 지정이 없으면 위 줄 → 카테고리의 종류 (Types)
+        public Dictionary<string, LayoutType> NodeTypes = new Dictionary<string, LayoutType>();
+        // 모델 이름 → 3D 면 그림 (규칙 파일 전용, 사용자 설정에는 저장 안 함). 종류의 기본 모델 (BOX·MACHINE·WORKER) 은 따로 지정 불필요
+        public Dictionary<string, string> ModelLooks = new Dictionary<string, string>();
         public const string PathSep = " > ";
 
         /// <summary>사용자 설정 파일 버전 (종류 기본값이 바뀌면 올림)</summary>
@@ -143,6 +147,8 @@ namespace DxfScene.Core.Export
             s.ExcludedNodes = new HashSet<string>(ExcludedNodes);
             s.Models = Models.Select(m => new LayoutModelDef { Name = m.Name, X = m.X, Y = m.Y, Z = m.Z }).ToList();
             s.NodeModels = new Dictionary<string, string>(NodeModels);
+            s.NodeTypes = new Dictionary<string, LayoutType>(NodeTypes);
+            s.ModelLooks = new Dictionary<string, string>(ModelLooks);
             s.BoxModelSize = (double[])BoxModelSize.Clone();
             return s;
         }
@@ -213,6 +219,22 @@ namespace DxfScene.Core.Export
                 NodeModels.Clear();
                 foreach (var kv in nd) if (kv.Value is string m && m.Trim().Length > 0) NodeModels[kv.Key] = m.Trim();
             }
+            // "nodeTypes": { "Equipment > 레이어: EQ > 0.3×0.3m": "WORKER", ... } → 트리 줄별 종류
+            if (d.TryGetValue("nodeTypes", out var nto) && nto is Dictionary<string, object> ntd)
+            {
+                NodeTypes.Clear();
+                foreach (var kv in ntd)
+                {
+                    var t = LayoutTypes.Parse(kv.Value as string, LayoutType.None);
+                    if (Array.IndexOf(LayoutTypes.Selectable, t) >= 0) NodeTypes[kv.Key] = t;
+                }
+            }
+            // "modelLooks": { "A/05/WINCAR_01_0": "vehicle" } → 모델별 3D 면 그림
+            if (d.TryGetValue("modelLooks", out var mlo) && mlo is Dictionary<string, object> mld)
+            {
+                ModelLooks.Clear();
+                foreach (var kv in mld) if (kv.Value is string l && SurfaceLook.Normalize(l) != null) ModelLooks[kv.Key.Trim()] = SurfaceLook.Normalize(l);
+            }
         }
 
         static LayoutColor Color(Dictionary<string, object> d, string k, LayoutColor def)
@@ -274,6 +296,9 @@ namespace DxfScene.Core.Export
                 $"\n    {LayoutJson.Quote(kv.Key)}: {LayoutJson.Quote(kv.Value)}")) + (x.NodeModels.Count > 0 ? "\n  }" : "}");
             if (b == null || ModelsJson(b) != ModelsJson(this)) sb.Append(",\n  \"models\": ").Append(ModelsJson(this));
             if (b == null || NodeJson(b) != NodeJson(this)) sb.Append(",\n  \"nodeModels\": ").Append(NodeJson(this));
+            string NodeTypesJson(LayoutExportSettings x) => "{" + string.Join(",", x.NodeTypes.OrderBy(k => k.Key, StringComparer.Ordinal).Select(kv =>
+                $"\n    {LayoutJson.Quote(kv.Key)}: \"{LayoutTypes.ToName(kv.Value)}\"")) + (x.NodeTypes.Count > 0 ? "\n  }" : "}");
+            if (b == null || NodeTypesJson(b) != NodeTypesJson(this)) sb.Append(",\n  \"nodeTypes\": ").Append(NodeTypesJson(this));
             if (b == null || !b.ExcludedNodes.SetEquals(ExcludedNodes))
                 sb.Append(",\n  \"excludedNodes\": [").Append(string.Join(",", ExcludedNodes.OrderBy(x => x, StringComparer.Ordinal)
                     .Select(x => "\n    " + LayoutJson.Quote(x)))).Append(ExcludedNodes.Count > 0 ? "\n  ]" : "]");
