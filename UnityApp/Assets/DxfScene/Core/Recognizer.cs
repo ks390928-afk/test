@@ -77,10 +77,34 @@ namespace DxfScene.Core
             // ---- 문자 ----
             BuildFromTexts(texts, floor, elevation, S, before);
 
+            // ---- 문: 0.5 m 안의 벽에 맞춤 (벽 사이 → 그 사이의 폭, 벽 안 → 방향만) ----
+            FitDoors(before, floor);
+
             // ---- 바닥판 ----
             int slabStart = _model.Objects.Count;
             BuildSlab(floor, elevation, before);
             Tag(slabStart, "자동 (영역 외곽)");
+        }
+
+        /// <summary>블록 문의 탐색 범위 (블록 외곽, 장면 m). 얇은 판으로 바꾼 뒤에도 벽 사이를 찾을 수 있도록</summary>
+        readonly Dictionary<SceneObject, OrientedRect> _doorArea = new Dictionary<SceneObject, OrientedRect>();
+
+        /// <summary>start 이후에 만든 문을 같은 층의 벽·창에 맞춤</summary>
+        void FitDoors(int start, int floor)
+        {
+            var doors = new List<(SceneObject, OrientedRect)>();
+            var walls = new List<SceneObject>();
+            for (int i = start; i < _model.Objects.Count; i++)
+            {
+                var o = _model.Objects[i];
+                if (o.Cat == null || (o.Kind != ObjKind.Box && o.Kind != ObjKind.Prism)) continue;
+                if (o.Cat.Mode == BuildMode.Door)
+                    doors.Add((o, _doorArea.TryGetValue(o, out var a) ? a : (o.Poly != null ? PolygonUtil.MinAreaRect(o.Poly) : o.Rect)));
+                else if (o.Cat.Mode == BuildMode.Wall || o.Cat.Mode == BuildMode.Window) walls.Add(o);
+            }
+            if (doors.Count == 0 || walls.Count == 0) return;
+            var r = DoorFitter.Fit(doors, walls);
+            if (r.Between + r.InWall > 0) _model.Log.Add($"{floor}층 문 {doors.Count}개: 벽 사이에 맞춤 {r.Between}개, 벽 방향에 맞춤 {r.InWall}개");
         }
 
         /// <summary>start 이후에 추가된 물체 중 출처가 없는 것에 출처를 붙임</summary>
@@ -637,6 +661,7 @@ namespace DxfScene.Core
             var rect = new OrientedRect { Center = S(r.Center), Width = r.Width * 0.001, Depth = r.Depth * 0.001, Rotation = r.Rotation };
             if (rect.Width < 0.01 || rect.Depth < 0.01) return;
             double h = ins.Height3D > 100 ? ins.Height3D * 0.001 : cat.Height;
+            OrientedRect? doorArea = null;
 
             switch (cat.Mode)
             {
@@ -647,7 +672,8 @@ namespace DxfScene.Core
                     AddSegmentsAsBoxes(cat, rect.Corners().ToList(), true, floor, elev, cat.Height, cat.Thickness);
                     return;
                 case BuildMode.Door:
-                    // 여닫이 문 블록은 호(arc) 때문에 정사각형에 가까움 → 블록 로컬 아래쪽 변에 얇은 판으로
+                    doorArea = rect;
+                    // 여닫이 문 블록은 호(arc) 때문에 정사각형에 가까움 → 블록 로컬 아래쪽 변에 얇은 판으로 (벽이 가까우면 나중에 벽에 맞춤)
                     if (rect.Depth > rect.Width * 0.5)
                     {
                         double c = Math.Cos(rect.Rotation), s = Math.Sin(rect.Rotation);
@@ -674,11 +700,13 @@ namespace DxfScene.Core
                     _model.Objects.Add(new SceneObject { Cat = cat, Kind = ObjKind.Box, Floor = floor, Base = elev + cat.Elevation, Height = cat.MarkerSize[2], Rect = new OrientedRect { Center = S(ins.Origin), Width = cat.MarkerSize[0], Depth = cat.MarkerSize[1], Rotation = rect.Rotation }, Text = ins.Block });
                     return;
             }
-            _model.Objects.Add(new SceneObject
+            var obj = new SceneObject
             {
                 Cat = cat, Kind = ObjKind.Box, Floor = floor, Rect = rect, Text = ins.Block,
                 Base = elev + cat.Elevation, Height = h,
-            });
+            };
+            _model.Objects.Add(obj);
+            if (doorArea.HasValue) _doorArea[obj] = doorArea.Value;
         }
 
         // ------------------------------------------------------------

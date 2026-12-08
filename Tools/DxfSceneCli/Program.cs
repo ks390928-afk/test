@@ -20,6 +20,8 @@ class Program
         var rules = RuleSet.LoadFile(args[0]);
         // ISO=1: 큰 도형의 고립 판정 과정을 출력
         if (Environment.GetEnvironmentVariable("ISO") != null) Recognizer.Trace = s => Console.WriteLine("  " + s);
+        // DOORTRACE=1: 문을 벽에 맞추는 과정을 출력
+        if (Environment.GetEnvironmentVariable("DOORTRACE") != null) DoorFitter.Trace = s => Console.WriteLine("  " + s);
         var b = new DxfSceneBuilder(rules);
         b.Analyze(args[1], s => Console.WriteLine($"[{sw.ElapsedMilliseconds,6}ms] {s}"));
         var d = b.Drawing;

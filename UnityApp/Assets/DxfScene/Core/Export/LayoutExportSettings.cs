@@ -77,7 +77,7 @@ namespace DxfScene.Core.Export
         public LayoutColor FloorColor = new LayoutColor(0.71, 0.81, 0.48);
         public LayoutColor WallColor = new LayoutColor(0.91, 0.51, 0.10);
         public string MachineModel = "M/01/5AM_0";
-        public string DoorModel = "A/03/ACC600000";
+        public string DoorModel = "A/03/ACC600000";             // 문 모델 (원래 크기는 모델 목록, 없으면 1.05 × 0.05 × 2.1. 폭·높이만 늘리고 두께는 그대로)
         public double MachineModelSize = 2.8;                  // MACHINE 모델 원래 크기 (Qx/Qy = 크기 / 이 값)
         public string BoxModel = "A/02/Frame_Box_0";
         public double[] BoxModelSize = { 1, 1, 1 };             // BOX 모델 원래 크기 X, Y(평면), Z(높이) (Q = 크기 / 이 값)
@@ -154,7 +154,8 @@ namespace DxfScene.Core.Export
             var m = Models.FirstOrDefault(x => x.Name == name);
             if (m != null) return new[] { m.X, m.Y, m.Z };
             return t == LayoutType.Machine ? new[] { MachineModelSize, MachineModelSize, 1.0 } : t == LayoutType.Rack ? new[] { 1.73, 1.11, 1.68 } :
-                   t == LayoutType.Pillar ? new[] { 0.5, 0.5, 5.0 } : t == LayoutType.Tree ? new[] { 5.5, 5.5, 9.3 } : (double[])BoxModelSize.Clone();
+                   t == LayoutType.Pillar ? new[] { 0.5, 0.5, 5.0 } : t == LayoutType.Tree ? new[] { 5.5, 5.5, 9.3 } :
+                   t == LayoutType.Door ? new[] { 1.05, 0.05, 2.1 } : (double[])BoxModelSize.Clone();
         }
 
         public LayoutExportSettings Clone()

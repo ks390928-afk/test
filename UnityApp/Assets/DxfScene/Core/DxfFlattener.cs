@@ -438,8 +438,26 @@ namespace DxfScene.Core
                 case Line l:
                     r.Add(XY(l.StartPoint)); r.Add(XY(l.EndPoint));
                     return r;
-                case Circle c: // Arc 포함 (원 전체로 근사)
-                    r.Add(new Vec2(c.Center.X - c.Radius, c.Center.Y - c.Radius)); r.Add(new Vec2(c.Center.X + c.Radius, c.Center.Y + c.Radius));
+                case Arc a: // 호: 실제로 그려진 부분만 (양 끝점 + 지나가는 0·90·180·270°). 원 전체로 잡으면 여닫이 문 블록이 2배로 커짐
+                    {
+                        double a0 = a.StartAngle, sw = a.EndAngle - a0;
+                        while (sw <= 0) sw += Math.PI * 2;
+                        double mx = a.Normal.Z < 0 ? -1 : 1; // 뒤집힌 OCS = X 반전
+                        Vec2 At(double t) => new Vec2(mx * (a.Center.X + a.Radius * Math.Cos(t)), a.Center.Y + a.Radius * Math.Sin(t));
+                        r.Add(At(a0)); r.Add(At(a0 + sw));
+                        for (int k = 0; k < 4; k++)
+                        {
+                            double d = (k * Math.PI / 2 - a0) % (Math.PI * 2);
+                            if (d < 0) d += Math.PI * 2;
+                            if (d <= sw) r.Add(At(k * Math.PI / 2));
+                        }
+                        return r;
+                    }
+                case Circle c:
+                    {
+                        double cx = c.Normal.Z < 0 ? -c.Center.X : c.Center.X;
+                        r.Add(new Vec2(cx - c.Radius, c.Center.Y - c.Radius)); r.Add(new Vec2(cx + c.Radius, c.Center.Y + c.Radius));
+                    }
                     return r;
                 case CadWipeoutBase _:   // 이미지/와이프아웃: 경계값이 부정확
                 case PdfUnderlay _:

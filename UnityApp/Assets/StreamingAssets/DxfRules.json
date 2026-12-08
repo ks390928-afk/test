@@ -47,7 +47,7 @@
   "layoutExport": {
     "floorHeight": 8, "wallHeight": 3, "wallThickness": 0.1,
     "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
-    "machineModel": "M/01/5AM_0", "machineModelSize": 2.8, "doorModel": "A/03/ACC600000",
+    "machineModel": "M/01/5AM_0", "machineModelSize": 2.8, "doorModel": "A/03/ACC600000",  // 문 모델 원래 크기는 models (폭 1.05 × 두께 0.05, 높이 2.1)
     "boxModel": "A/02/Frame_Box_0", "boxModelSize": [ 1, 1, 1 ],  // X, Y(평면), Z(높이)
     "rackModel": "W/07/s_truck_0",   // 랙·키팅 (RACK, Type 22) 모델. 원래 크기는 models (1.73 × 1.11, 높이 1.68). 평면만 늘리고 높이는 그대로
     "pillarModel": "A/02/Pillar_6_0", "treeModel": "A/02/Tree1_0",  // 기둥·나무 (Type 22) 모델. 원래 크기는 models
@@ -67,7 +67,8 @@
     "models": [ { "name": "A/02/Tree1_0", "size": [ 5.5, 5.5, 9.3 ] },
                 { "name": "A/02/Pillar_6_0", "size": [ 0.5, 0.5, 5 ] },
                 { "name": "A/05/WINCAR_01_0", "size": [ 2.0, 5.0, 2.19 ] },
-                { "name": "W/07/s_truck_0", "size": [ 1.73, 1.11, 1.68 ] } ],
+                { "name": "W/07/s_truck_0", "size": [ 1.73, 1.11, 1.68 ] },
+                { "name": "A/03/ACC600000", "size": [ 1.05, 0.05, 2.1 ] } ],
     "nodeModels": { "Vehicle": "A/05/WINCAR_01_0" },
     "modelLooks": { "A/05/WINCAR_01_0": "vehicle" }  // 모델 → 3D 면 그림 (트리 줄에서 이 모델을 고르면 그 그림). BOX·MACHINE·WORKER 기본 모델은 지정 불필요
   },

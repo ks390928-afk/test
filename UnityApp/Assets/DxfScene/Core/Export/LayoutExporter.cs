@@ -452,17 +452,24 @@ namespace DxfScene.Core.Export
                 }
             }
 
-            // ---- DOOR: 문 중심 위치에 문 모델 ----
+            // ---- DOOR: 문 모델 (A/03/ACC600000 = 폭 1.05 × 두께 0.05 × 높이 2.1) ----
+            //  위치 = 문 중심, Rz = 문 방향 (벽 사이·벽 안의 문은 인식 때 벽에 맞춤), 폭·높이 = 도면 (Qx = 폭 / 모델 폭, Qz = 높이 / 모델 높이), 두께는 모델 그대로 (Qy = 1)
             foreach (var o in objs.Where(o => T(o) == LayoutType.Door))
             {
-                var b = BoundsOf(o);
-                if (!b.Valid) continue;
+                var r = OrientedOf(o);
+                if (r.Width <= 0 || r.Depth <= 0) continue;
                 int no = FloorNo(o);
-                var p = (o.Poly == null ? o.Rect.Center : b.Center) - FloorCenter(no);
+                string name = ModelName(o, LayoutType.Door);
+                var ms = s.ModelSize(name, LayoutType.Door);
+                double w = r.Width, rot = r.Rotation;
+                if (r.Depth > w) { w = r.Depth; rot += Math.PI / 2; } // 로컬 X = 문 폭 (긴 변)
+                double h = o.Height > 0 ? o.Height : ms[2];
+                var p = r.Center - FloorCenter(no);
                 Add(new LayoutElement
                 {
-                    Type = 22, Id = NextId(22), Group = 3, Name = ModelName(o, LayoutType.Door), Floor = no,
-                    Px = p.X, Py = p.Y, Qx = 1, Qy = 1, Qz = 1,
+                    Type = 22, Id = NextId(22), Group = 3, Name = name, Floor = no,
+                    Px = p.X, Py = p.Y, Qx = w / ms[0], Qy = 1, Qz = h / ms[2],
+                    Mx = w, My = ms[1], Mz = h, Rz = Degrees(rot),
                 });
             }
 
@@ -527,7 +534,7 @@ namespace DxfScene.Core.Export
         /// <summary>라디안 → 도 (-90 ~ 90 으로 정규화, 상자는 180도 대칭)</summary>
         static double Degrees(double rad)
         {
-            double d = -rad * 180 / Math.PI; // Type 22 Rz 는 도면 각도 (반시계) 의 반대 방향
+            double d = Math.Round(-rad * 180 / Math.PI, 6); // Type 22 Rz 는 도면 각도 (반시계) 의 반대 방향. 계산 오차 (-89.9999999 등) 정리
             d %= 180;
             if (d > 90) d -= 180;
             if (d <= -90) d += 180;
