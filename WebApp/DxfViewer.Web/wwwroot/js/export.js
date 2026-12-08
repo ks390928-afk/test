@@ -13,7 +13,7 @@ const UsesModel = t => t === 'MACHINE' || t === 'RACK' || t === 'BOX' || t === '
 const ScalarKeys = ['floorHeight', 'wallHeight', 'wallThickness', 'floorColor', 'wallColor', 'machineModel', 'machineModelSize',
   'doorModel', 'boxModel', 'boxModelSize', 'rackModel', 'workerModel', 'pillarModel', 'treeModel', 'useDisplayColor', 'oneLineElements', 'optimizeWalls', 'wallMergeDistance',
   'splitFloor', 'noFloorType', 'overallPerFloor', 'hideContained', 'containRatio', 'roadWidth'];
-const LabelWidth = 300;   // 출력 탭: 이름 칸 폭 (들여쓰기만큼 줄여 종류·모델 열을 맞춤)
+const LabelWidth = 200;   // 출력 탭: 이름 칸 폭 (들여쓰기만큼 줄여 종류·모델 열을 맞춤)
 const Indent = 16;
 
 const num = v => String(Math.round(v * 1000) / 1000);

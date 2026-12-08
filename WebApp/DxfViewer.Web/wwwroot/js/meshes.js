@@ -135,6 +135,7 @@ class MeshBuilder {
 
   /** 물체 하나 추가. look = 면 그림 이름 (없으면 단색) */
   add(o, look) {
+    if (o.fr) { if (look) this.boxLook(o.fr, o.b, o.h, look); else this.box(o.fr, o.b, o.h); return; }   // 작업자: 설비 쪽을 보도록 돌린 사각형
     switch (o.k) {
       case Kind.Prism: if (o.p) { if (look) this.prismLook(pts(o.p), o.b, o.h, look); else this.prism(pts(o.p), o.b, o.h); } break;
       case Kind.Box: if (look) this.boxLook(o.r, o.b, o.h, look); else this.box(o.r, o.b, o.h); break;
@@ -301,4 +302,91 @@ export function buildHighlight(objects, ids, material) {
     }
   }
   return mb.count ? new THREE.Mesh(mb.toGeometry(), material) : null;
+}
+
+// ---------------- 작업자 방향 (WorkerFacing.cs 와 같음) ----------------
+export const FacingRange = 1.0;   // m: 이 거리 안 (외곽선끼리) 에 MACHINE 이 있으면 가장 가까운 MACHINE 쪽을 봄
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function closest(a, b, p) {
+  const ab = sub(b, a), l2 = dot(ab, ab);
+  const t = l2 < 1e-18 ? 0 : Math.max(0, Math.min(1, dot(sub(p, a), ab) / l2));
+  return [a[0] + ab[0] * t, a[1] + ab[1] * t];
+}
+function segSeg(a, b, c, d) {
+  if (cross(sub(b, a), sub(c, a)) * cross(sub(b, a), sub(d, a)) < 0 && cross(sub(d, c), sub(a, c)) * cross(sub(d, c), sub(b, c)) < 0) return 0;
+  return Math.min(dist(closest(a, b, c), c), dist(closest(a, b, d), d), dist(closest(c, d, a), a), dist(closest(c, d, b), b));
+}
+function inside(poly, p) {
+  let r = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) r = !r;
+  }
+  return r;
+}
+function polyDist(a, b) {
+  if (inside(b, a[0]) || inside(a, b[0])) return 0;
+  let d = Infinity;
+  for (let i = 0; i < a.length; i++)
+    for (let j = 0; j < b.length; j++) d = Math.min(d, segSeg(a[i], a[(i + 1) % a.length], b[j], b[(j + 1) % b.length]));
+  return d;
+}
+function bbox(p) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of p) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  return [x0, y0, x1, y1];
+}
+
+/** 작업자 번호 → 바라볼 방향 (도면 반시계 라디안). 1 m 안에 MACHINE 이 없는 작업자는 넣지 않음 */
+export function workerFacing(objects, workerIds, machineIds) {
+  const res = new Map();
+  const ms = machineIds.map(i => { const p = outline(objects[i]); return { i, p, b: bbox(p) }; }).filter(m => m.p.length >= 3);
+  if (!ms.length) return res;
+  for (const wi of workerIds) {
+    const w = objects[wi], wp = outline(w);
+    if (wp.length < 3) continue;
+    const b = bbox(wp), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+    let best = Infinity, target = c;
+    for (const m of ms) {
+      if (m.i === wi || objects[m.i].f !== w.f) continue;
+      if (m.b[0] > b[2] + FacingRange || m.b[2] < b[0] - FacingRange || m.b[1] > b[3] + FacingRange || m.b[3] < b[1] - FacingRange) continue;
+      const d = polyDist(wp, m.p);
+      if (d > FacingRange || d >= best) continue;
+      best = d;
+      let bd = Infinity;
+      for (let k = 0; k < m.p.length; k++) {
+        const q = closest(m.p[k], m.p[(k + 1) % m.p.length], c), dd = dist(q, c);
+        if (dd < bd) { bd = dd; target = q; }
+      }
+    }
+    const v = sub(target, c);
+    if (best <= FacingRange && Math.hypot(v[0], v[1]) > 1e-6) res.set(wi, Math.atan2(v[1], v[0]));
+  }
+  return res;
+}
+
+/** 작업자가 angle 쪽을 보도록 돌린 사각형 [cx, cy, w, d, rot] (크기 그대로, 긴 변 = 로컬 X, 정면 = 로컬 -Y) */
+export function facingRect(o, angle) {
+  let cx, cy, w, d;
+  if (o.k === Kind.Box || !o.p) [cx, cy, w, d] = o.r;
+  else {   // 다각형: 최소 면적 외접 사각형
+    const p = pts(o.p);
+    let best = null;
+    for (let i = 0; i < p.length; i++) {
+      const e = sub(p[(i + 1) % p.length], p[i]), l = Math.hypot(e[0], e[1]);
+      if (l < 1e-9) continue;
+      const u = [e[0] / l, e[1] / l], n = [-u[1], u[0]];
+      const su = p.map(q => dot(q, u)), sn = p.map(q => dot(q, n));
+      const a0 = Math.min(...su), a1 = Math.max(...su), b0 = Math.min(...sn), b1 = Math.max(...sn);
+      const area = (a1 - a0) * (b1 - b0);
+      if (!best || area < best.area) best = { area, w: a1 - a0, d: b1 - b0, cx: u[0] * (a0 + a1) / 2 + n[0] * (b0 + b1) / 2, cy: u[1] * (a0 + a1) / 2 + n[1] * (b0 + b1) / 2 };
+    }
+    if (!best) return null;
+    ({ cx, cy, w, d } = best);
+  }
+  return [cx, cy, Math.max(w, d), Math.min(w, d), angle + Math.PI / 2];
 }

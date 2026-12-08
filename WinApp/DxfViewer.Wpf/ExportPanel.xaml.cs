@@ -45,7 +45,7 @@ namespace DxfViewer.Wpf
     /// </summary>
     public partial class ExportPanel : UserControl
     {
-        const double LabelWidth = 300, Indent = 19; // 출력 탭: 들여쓰기만큼 이름 칸을 줄여 종류·모델 열을 맞춤
+        const double LabelWidth = 200, Indent = 19; // 출력 탭: 들여쓰기만큼 이름 칸을 줄여 종류·모델 열을 맞춤
         IExportHost _host;
         LayoutExportSettings _settings;
         const string Inherit = "(위 줄)";  // 아래 줄 종류 칸: 위 줄의 종류를 따름
@@ -332,6 +332,13 @@ namespace DxfViewer.Wpf
             if (_assign.Count == 0) ComputeAssign();
             var a = leafPath != null && _assign.TryGetValue(leafPath, out var x) ? x : (CatType(o.Cat), null);
             return SurfaceLook.For(a.Type, o.Cat.Look, a.Model, _lookSettings ?? _settings);
+        }
+
+        /// <summary>물체의 출력 종류 (줄별 종류 반영). leafPath = 물체가 든 가장 깊은 줄</summary>
+        public LayoutType TypeOf(SceneObject o, string leafPath)
+        {
+            if (_assign.Count == 0) ComputeAssign();
+            return leafPath != null && _assign.TryGetValue(leafPath, out var x) ? x.Type : CatType(o.Cat);
         }
 
         /// <summary>카테고리의 종류 (출력 탭의 콤보가 있으면 그 값)</summary>

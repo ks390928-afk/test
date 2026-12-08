@@ -372,7 +372,7 @@ namespace DxfViewer.Wpf
             _selModel = null; _menuSel = null; _treeSel = null;
             SceneRoot.Children.Clear();
             _parts.Clear(); _labels.Clear(); _hiddenFloors.Clear(); _hiddenCats.Clear();
-            _partData.Clear(); _pick.Clear(); _hiddenObjs.Clear(); _undo.Clear(); _objLook.Clear();
+            _partData.Clear(); _pick.Clear(); _hiddenObjs.Clear(); _undo.Clear(); _objLook.Clear(); _facing.Clear();
             _treeNodes.Clear(); _catObjs.Clear(); CategoryTree.Items.Clear();
         }
 
@@ -556,7 +556,7 @@ namespace DxfViewer.Wpf
             if (ExportPane == null || ViewFooter == null || TreeHelp == null) return; // 화면 준비 전
             bool output = IsOutputTab;
             if (!output && ExportPane.ModelsShown) { ExportPane.ModelsShown = false; ModelHeader.Visibility = Visibility.Collapsed; } // 표시 탭으로 바꾸면 모델 칸 닫음
-            LeftColumn.Width = new GridLength(output ? (ExportPane.ModelsShown ? 720 : 545) : 400);
+            LeftColumn.Width = new GridLength(output && ExportPane.ModelsShown ? 576 : 400); // 출력 탭도 표시 탭과 같은 폭. 모델 칸을 열었을 때만 넓힘
             ViewFooter.Visibility = output ? Visibility.Collapsed : Visibility.Visible;
             ExportPane.Visibility = output ? Visibility.Visible : Visibility.Collapsed;
             ColumnHeader.Visibility = output ? Visibility.Visible : Visibility.Collapsed;
@@ -616,12 +616,30 @@ namespace DxfViewer.Wpf
         /// <summary>물체의 면 그림: 트리 줄별 종류 + 지정 모델 (작업자 모델 → 작업자 그림 등)</summary>
         string LookOf(SceneObject o) => _rules != null && _rules.LookTextures ? ExportPane.LookOf(o, LeafPath(o)) : null;
 
-        /// <summary>출력 종류·모델이 바뀜 → 면 그림이 달라진 물체가 든 카테고리의 메시만 (층, 그림) 별로 다시 나눠 만듦</summary>
+        // 작업자 → 바라볼 방향 (1 m 안의 MACHINE 쪽. 출력과 같은 WorkerFacing)
+        Dictionary<SceneObject, double> _facing = new Dictionary<SceneObject, double>();
+
+        /// <summary>작업자 방향을 다시 계산하고, 방향이 바뀐 작업자의 카테고리를 cats 에 넣음</summary>
+        void UpdateFacing(HashSet<string> cats)
+        {
+            var objs = _model.Objects.Where(o => o.Cat != null && o.Kind != ObjKind.Label).ToList();
+            var types = objs.ToDictionary(o => o, o => ExportPane.TypeOf(o, LeafPath(o)));
+            var nf = WorkerFacing.Compute(objs.Where(o => types[o] == LayoutType.Worker), objs.Where(o => types[o] == LayoutType.Machine));
+            foreach (var o in nf.Keys.Concat(_facing.Keys).Distinct())
+            {
+                bool a = _facing.TryGetValue(o, out double x), b = nf.TryGetValue(o, out double y);
+                if (a != b || (a && Math.Abs(x - y) > 1e-9)) cats.Add(o.Cat.Id);
+            }
+            _facing = nf;
+        }
+
+        /// <summary>출력 종류·모델이 바뀜 → 면 그림·작업자 방향이 달라진 물체가 든 카테고리의 메시만 (층, 그림) 별로 다시 나눠 만듦</summary>
         public void TypesChanged()
         {
             if (_model == null) return;
             ExportPane.RefreshAssign();
             var cats = new HashSet<string>();
+            UpdateFacing(cats);
             foreach (var o in _model.Objects)
             {
                 if (o.Cat == null || o.Cat.Id == "Label") continue;
@@ -641,7 +659,7 @@ namespace DxfViewer.Wpf
             }
             foreach (var g in _model.Objects.Where(o => o.Cat != null && cats.Contains(o.Cat.Id))
                                             .GroupBy(o => (o.Floor, o.Cat.Id, _objLook.TryGetValue(o, out var l) ? l : null)))
-                AddPart(g.Key, WpfSceneBuilder.BuildPart(g.First().Cat, g.ToList(), _hiddenObjs, g.Key.Item3));
+                AddPart(g.Key, WpfSceneBuilder.BuildPart(g.First().Cat, g.ToList(), _hiddenObjs, g.Key.Item3, _facing));
             ApplyVisibility();
         }
 
@@ -909,7 +927,7 @@ namespace DxfViewer.Wpf
             foreach (var key in changed.Where(o => o.Cat != null).Select(o => (o.Floor, o.Cat.Id, _objLook.TryGetValue(o, out var l) ? l : null)).Distinct().ToList())
             {
                 if (!_partData.TryGetValue(key, out var old)) continue;
-                var np = WpfSceneBuilder.BuildPart(old.Cat, old.All, _hiddenObjs, key.Item3);
+                var np = WpfSceneBuilder.BuildPart(old.Cat, old.All, _hiddenObjs, key.Item3, _facing);
                 if (old.Mesh != null) _pick.Remove(old.Mesh);
                 if (np.Mesh != null) _pick[np.Mesh] = np;
                 _partData[key] = np;

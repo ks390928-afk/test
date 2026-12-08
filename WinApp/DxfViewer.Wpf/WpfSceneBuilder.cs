@@ -206,7 +206,9 @@ namespace DxfViewer.Wpf
         }
 
         /// <summary>물체 목록 → 메시 (hidden 에 든 물체는 뺌). look = 면 그림 이름 (null = 단색)</summary>
-        public static ScenePart BuildPart(Category cat, List<SceneObject> all, ICollection<SceneObject> hidden, string look)
+        /// <param name="facing">작업자 → 바라볼 방향 (WorkerFacing). 있으면 그 쪽을 보도록 돌려서 그림</param>
+        public static ScenePart BuildPart(Category cat, List<SceneObject> all, ICollection<SceneObject> hidden, string look,
+                                          IDictionary<SceneObject, double> facing = null)
         {
             // 면 그림이 있으면 그림 재질, 그림 파일이 없으면 단색
             var lookMat = LookMaterial(cat, look);
@@ -219,7 +221,12 @@ namespace DxfViewer.Wpf
             {
                 if (hidden != null && hidden.Contains(o)) continue;
                 int v = mb.VertexCount;
-                Add(mb, o, look);
+                if (facing != null && facing.TryGetValue(o, out double fa))
+                {
+                    var fr = WorkerFacing.Rect(o, fa);
+                    if (look != null) mb.BoxLook(fr, o.ViewBase, o.Height, look); else mb.Box(fr, o.ViewBase, o.Height);
+                }
+                else Add(mb, o, look);
                 if (mb.VertexCount > v) { starts.Add(v); objs.Add(o); }
             }
             var part = new ScenePart { Cat = cat, All = all, Look = wanted, Starts = starts.ToArray(), Objs = objs.ToArray() };

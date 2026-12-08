@@ -477,9 +477,12 @@ namespace DxfScene.Core.Export
             }
 
             // ---- WORKER: 작업자 모델을 사람 크기 그대로 (Q = 1). 위치 = 중심, Rz = 방향 (도), M = 표시 상자 크기 ----
+            //  1 m 안에 MACHINE 이 있으면 가장 가까운 MACHINE 쪽을 봄 (WorkerFacing, 표시와 같게 숨긴·제외한 MACHINE 도 봄)
+            var facing = WorkerFacing.Compute(objs.Where(o => T(o) == LayoutType.Worker),
+                                              model.Objects.Where(o => o.Cat != null && o.Kind != ObjKind.Label && T(o) == LayoutType.Machine));
             foreach (var o in objs.Where(o => T(o) == LayoutType.Worker))
             {
-                var r = OrientedOf(o);
+                var r = facing.TryGetValue(o, out double fa) ? WorkerFacing.Rect(o, fa) : OrientedOf(o);
                 if (r.Width <= 0 || r.Depth <= 0) continue;
                 int no = FloorNo(o);
                 var p = r.Center - FloorCenter(no);

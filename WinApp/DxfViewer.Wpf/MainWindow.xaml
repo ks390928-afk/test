@@ -100,7 +100,7 @@
                         </DockPanel>
                         <!-- 출력 탭: 열 제목 (트리 줄의 이름 칸·종류·모델 위치에 맞춤) -->
                         <StackPanel x:Name="ColumnHeader" Orientation="Horizontal" Margin="0,0,0,2" Visibility="Collapsed">
-                            <TextBlock Text="요소 (보이는 수/전체)" Width="343" Margin="19,0,0,0" Foreground="#555"/>
+                            <TextBlock Text="요소 (보이는 수/전체)" Width="243" Margin="19,0,0,0" Foreground="#555"/>
                             <TextBlock Text="종류" Width="106" Foreground="#555"/>
                             <!-- 모델 칸은 기본 숨김. 오른쪽 클릭 → 모델 지정… 으로 열고, 표시 탭으로 바꾸면 닫음 -->
                             <TextBlock x:Name="ModelHeader" Text="모델" Foreground="#555" Visibility="Collapsed"

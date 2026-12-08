@@ -1,6 +1,6 @@
 // 메인 화면: 파일 열기 → 층/안 확인 → 3D 생성 → 보기 (WPF 판 MainWindow 와 같은 흐름)
 import { Viewer } from './viewer.js';
-import { Kind, buildPart, makeMaterial, lookFor } from './meshes.js';
+import { Kind, buildPart, makeMaterial, lookFor, workerFacing, facingRect } from './meshes.js';
 import { ExportPanel } from './export.js';
 import { showMenu, hideMenu } from './menu.js';
 
@@ -313,6 +313,7 @@ function showScene(sc) {
   initContainment();  // 겹친 요소 숨기기 (설정대로. 메시를 만들기 전에 숨김 목록에 넣음)
   S.materials = new Map();
   S.objects.forEach((o, i) => { if (drawable(o)) { o.lk = lookOf(i); addToPart(i); } });
+  updateFacing(new Set());
   for (const p of S.parts.values()) rebuildPart(p);
   buildViewToggles();
   if (outputTab) exportPanel.showColumns(true);
@@ -348,9 +349,30 @@ function materialOf(catId, look) {
   return m;
 }
 
-/** 출력 종류·모델이 바뀜 → 면 그림이 달라진 물체가 든 요소의 메시만 다시 나눠 만듦 */
+/**
+ * 작업자 방향 (1 m 안의 MACHINE 쪽. 출력과 같은 WorkerFacing) 을 다시 계산해 o.fr (돌린 사각형) 에 넣고,
+ * 방향이 바뀐 작업자의 요소를 cats 에 넣음
+ */
+function updateFacing(cats) {
+  const workers = [], machines = [];
+  S.objects.forEach((o, i) => {
+    if (!drawable(o)) return;
+    const t = exportPanel.objAssign(i).type;
+    if (t === 'WORKER') workers.push(i); else if (t === 'MACHINE') machines.push(i);
+  });
+  const nf = workerFacing(S.objects, workers, machines);
+  S.objects.forEach((o, i) => {
+    const a = nf.get(i);
+    const fr = a === undefined ? null : facingRect(o, a);
+    const same = (!fr && !o.fr) || (fr && o.fr && fr.every((v, k) => Math.abs(v - o.fr[k]) < 1e-9));
+    if (!same) { o.fr = fr; if (o.cat) cats.add(o.cat.id); }
+  });
+}
+
+/** 출력 종류·모델이 바뀜 → 면 그림·작업자 방향이 달라진 물체가 든 요소의 메시만 다시 나눠 만듦 */
 function refreshLooks() {
   const cats = new Set();
+  updateFacing(cats);
   S.objects.forEach((o, i) => {
     if (!drawable(o)) return;
     const lk = lookOf(i);
