@@ -31,7 +31,7 @@ namespace DxfScene.Core.Export
     {
         public string Project;
         public string LayoutEditorVersion = "WebDxf v0.00";
-        public int JsonVersion = 2;
+        public int JsonVersion = 102;
         public DateTime SaveDateTime;
         public List<LayoutElement> Elements = new List<LayoutElement>();
 
