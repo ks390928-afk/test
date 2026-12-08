@@ -385,11 +385,14 @@ namespace DxfScene.Core.Export
                         continue;
                     }
                     if ((w > d) != (ms[0] > ms[1])) { (w, d) = (d, w); rot += Math.PI / 2; } // 로컬 X 를 다른 변으로
+                    double gx = w / ms[0], gy = d / ms[1];
+                    // 차량 모델 (WINCAR) 도 높이를 작은 쪽 배율에 맞춤 (5AM_0 과 같이 Qz 0.5 ~ 2, Mz = 모델 높이 × Qz). 그 밖은 Qz 1, Mz 0
+                    double gz = name == VehicleModel ? Math.Max(MachineMinQz, Math.Min(Math.Min(gx, gy), MachineMaxQz)) : 1;
                     Add(new LayoutElement
                     {
                         Type = 22, Id = NextId(22), Name = name, Floor = no,
-                        Px = rp.X, Py = rp.Y, Qx = w / ms[0], Qy = d / ms[1], Qz = 1,
-                        Mx = w, My = d, Mz = 0, Rz = Degrees(rot),
+                        Px = rp.X, Py = rp.Y, Qx = gx, Qy = gy, Qz = gz,
+                        Mx = w, My = d, Mz = name == VehicleModel ? ms[2] * gz : 0, Rz = Degrees(rot),
                     });
                     continue;
                 }
@@ -546,7 +549,8 @@ namespace DxfScene.Core.Export
             return r;
         }
 
-        const double MachineMinQz = 0.5, MachineMaxQz = 2; // MACHINE 기본 모델 높이 배율의 최소·최대값
+        const double MachineMinQz = 0.5, MachineMaxQz = 2; // MACHINE 기본 모델·차량 모델 높이 배율의 최소·최대값
+        const string VehicleModel = "A/05/WINCAR_01_0";   // 차량 모델 (높이도 배율에 맞춤)
 
         /// <summary>
         /// MACHINE 기본 모델의 Rz: 긴 변의 도면 각도 (라디안, 반시계) → 가로로 긴 설비 = 180, 세로로 긴 설비 = -90.
