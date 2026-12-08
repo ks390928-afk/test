@@ -106,9 +106,10 @@ namespace DxfScene.Core.Export
                                            ICollection<SceneObject> exclude = null)
         {
             var assigned = NodeAssignments(model, s);
-            string ModelName(SceneObject o, LayoutType t)
+            string ModelName(SceneObject o, LayoutType t, double width = 0)
             {
                 var m = assigned.TryGetValue(o, out var a) ? a.Model : null;
+                if (t == LayoutType.Door) return s.DoorModelFor(width, string.IsNullOrWhiteSpace(m) ? null : m).Trim(); // 문은 폭별 모델 지정도 가능
                 return (string.IsNullOrWhiteSpace(m) ? s.DefaultModel(t) ?? "" : m).Trim();
             }
             var doc = new LayoutDocument { Project = projectName, SaveDateTime = savedAt };
@@ -452,18 +453,20 @@ namespace DxfScene.Core.Export
                 }
             }
 
-            // ---- DOOR: 문 모델 (A/03/ACC600000 = 폭 1.05 × 두께 0.05 × 높이 2.1) ----
-            //  위치 = 문 중심, Rz = 문 방향 (벽 사이·벽 안의 문은 인식 때 벽에 맞춤), 폭·높이 = 도면 (Qx = 폭 / 모델 폭, Qz = 높이 / 모델 높이), 두께는 모델 그대로 (Qy = 1)
+            // ---- DOOR: 문 모델 (폭별: 1.5 m 이하 ACC700000, 3 m 이하 ACC700100, 그 이상 ACC800300) ----
+            //  위치 = 문 중심, Rz = 문 방향 (벽 사이·벽 안의 문은 인식 때 벽에 맞춤), 폭 = 도면 (Qx = 폭 / 모델 폭), 두께는 모델 그대로 (Qy = 1)
+            //  높이: 도면 (블록 3D 높이·문자) 에 있으면 그 높이 (Qz = 높이 / 모델 높이), 없으면 (규칙의 기본 높이) 모델 그대로 (Qz = 1)
             foreach (var o in objs.Where(o => T(o) == LayoutType.Door))
             {
                 var r = OrientedOf(o);
                 if (r.Width <= 0 || r.Depth <= 0) continue;
                 int no = FloorNo(o);
-                string name = ModelName(o, LayoutType.Door);
-                var ms = s.ModelSize(name, LayoutType.Door);
                 double w = r.Width, rot = r.Rotation;
                 if (r.Depth > w) { w = r.Depth; rot += Math.PI / 2; } // 로컬 X = 문 폭 (긴 변)
-                double h = o.Height > 0 ? o.Height : ms[2];
+                string name = ModelName(o, LayoutType.Door, w);
+                var ms = s.ModelSize(name, LayoutType.Door);
+                bool drawnHeight = o.Height > 0 && (o.Cat == null || Math.Abs(o.Height - o.Cat.Height) > 1e-6);
+                double h = drawnHeight ? o.Height : ms[2];
                 var p = r.Center - FloorCenter(no);
                 Add(new LayoutElement
                 {

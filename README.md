@@ -173,7 +173,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   **기둥** 은 PILLAR 로 나가며 모델은 `A/02/Pillar_6_0` (원래 크기 0.5 × 0.5, 높이 5) 입니다. BOX 처럼 크기·높이에 맞춰 늘립니다 (Q = 크기 / 모델 크기).
   **수목** 은 TREE 로 나가며 모델은 나무 모델 `A/02/Tree1_0` (원래 크기 5.5 × 5.5, 높이 9.3) 이 기본입니다. 나무는 모양이 찌그러지지 않도록 가로·세로·높이를 같은 배율 (도면의 지름 / 5.5) 로 늘립니다 (예: 지름 5.5 m → 높이 9.3 m, 1.4 m → 2.4 m).
   **차량** 은 MACHINE 으로 나가며 모델은 차량 모델 `A/05/WINCAR_01_0` (원래 크기 폭 2.0 × 길이 5.0, 높이 2.19) 이 기본입니다. 가로·세로가 다른 모델이므로 모델의 긴 변을 도면 물체의 긴 변에 맞춰 회전합니다 (Rz). 앞뒤는 도면에서 알 수 없으므로 반대로 놓일 수 있습니다.
-- **출력 설정**: FLOOR 높이, WALL 높이·두께, FLOOR/WALL 색 (R,G,B 0~1), DOOR/MACHINE/BOX 모델명과 모델 원래 크기, FLOOR 형식 (93 + 94 / 91) 과 바닥 없는 층의 Type (92 / 91), WALL 겹침 정리 (합칠 간격).
+- **출력 설정**: FLOOR 높이, WALL 높이·두께, FLOOR/WALL 색 (R,G,B 0~1), DOOR/MACHINE/BOX 모델명과 모델 원래 크기 (DOOR 는 `1.5: 모델A, 3: 모델B, 모델C` 처럼 폭별로 지정 가능. 트리 줄의 모델 칸도 같은 형식), FLOOR 형식 (93 + 94 / 91) 과 바닥 없는 층의 Type (92 / 91), WALL 겹침 정리 (합칠 간격).
 - 설정은 `%AppData%\LayoutConverter\LayoutExportSettings.json` 에 저장되어 다음에도 사용됩니다 (종류·출력 제외는 규칙 파일 기본값과 다른 것만 저장. 예전 `%AppData%\DxfViewer` 의 파일은 처음 실행 때 복사). "기본값으로" 는 `DxfRules.json` 의 `layoutExport` 값으로 되돌립니다.
   모델 지정은 트리 경로 (`"EquipmentAuto > 형상: 닫힌 도형 > 1.0×1.0m"` 등) 로 저장되므로, 같은 레이어·블록·크기의 묶음이 있는 다른 도면에도 그대로 적용됩니다.
 - 파일 이름 기본값: `<도면명>_YYMMDDhhmmss_Layout.json`
@@ -196,7 +196,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 | PILLAR | 22 | Name = `A/02/Pillar_6_0`. BOX 와 같은 방법 (모델 크기 0.5, 0.5, 높이 5) 이지만 Cr/Cg/Cb = 0. BOX 와 같은 자리 (도면 순서) 에 섞여 나옴 |
 | TREE | 22 | Name = `A/02/Tree1_0`. BOX 와 같으나 Qx = Qy = Qz = 지름 / 5.5, Mz = 9.3 × Q (모양 그대로), Cr/Cg/Cb = 0. BOX 와 같은 자리에 섞여 나옴 |
 | CONVEYOR | 82 / 12 | 영역 → 중심선 경로. 층마다 첫 Type 12 앞에 Type 82 |
-| DOOR | 22 | Name = DOOR 모델 (`A/03/ACC600000`, 모델 크기 폭 1.05 × 두께 0.05, 높이 2.1), Group 3. P = 문 중심, Rz = 문 방향 (도), **Qx = 문 폭 / 1.05, Qy = 1 (두께는 모델 그대로), Qz = 문 높이 / 2.1**, M = (문 폭, 0.05, 문 높이). 벽 가까이의 문은 인식 때 벽에 맞춰 둡니다 (아래 "문 맞춤") |
+| DOOR | 22 | Name = 문 폭별 DOOR 모델: **폭 1.5 m 이하 `A/03/ACC700000` (1 × 0.03, 높이 2.1), 3 m 이하 `A/03/ACC700100` (2.1 × 0.03, 높이 2.1), 그보다 넓으면 `A/03/ACC800300` (6 × 0.02, 높이 3)**. Group 3. P = 문 중심, Rz = 문 방향 (도), **Qx = 문 폭 / 모델 폭, Qy = 1 (두께는 모델 그대로)**, Qz = 도면에 높이 (블록 3D 높이·문자) 가 있으면 높이 / 모델 높이, 없으면 1 (모델 높이 그대로). M = (문 폭, 모델 두께, 높이). 벽 가까이의 문은 인식 때 벽에 맞춰 둡니다 (아래 "문 맞춤") |
 | WORKER | 22 | Name = WORKER 모델 (기본 `D/worker015_0` = S-Prodis 의 `Worker\worker015_0`, 출력 설정에서 변경). 사람 크기 그대로: Q = 1, M = 표시 상자 크기, 위치 = 중심, Rz = 방향 (-180~180 도, 블록 회전) |
 
 - Type 22 의 Rz (도) 는 도면의 회전 각도 (반시계 +) 와 반대 방향 (시계 +) 으로 출력합니다.
@@ -215,7 +215,8 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 "layoutExport": {
   "floorHeight": 8, "wallHeight": 3, "wallThickness": 0.1,
   "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
-  "machineModel": "M/01/5AM_0", "machineModelSize": 2.8, "doorModel": "A/03/ACC600000",
+  "machineModel": "M/01/5AM_0", "machineModelSize": 2.8,
+  "doorModel": "1.5: A/03/ACC700000, 3: A/03/ACC700100, A/03/ACC800300",  // 문 모델: "폭(m 이하): 모델" 을 쉼표로, 마지막 = 그보다 넓은 문 (모델 이름 하나만 쓰면 모든 문)
   "boxModel": "A/02/Frame_Box_0", "boxModelSize": [ 1, 1, 1 ],   // X, Y(평면), Z(높이)
   "rackModel": "W/07/s_truck_0",               // 랙·키팅 모델 (원래 크기는 models: 1.73, 1.11, 1.68)
   "workerModel": "D/worker015_0",              // 작업자 모델 (Q = 1)
@@ -236,7 +237,10 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
               { "name": "A/02/Pillar_6_0", "size": [ 0.5, 0.5, 5 ] },
               { "name": "A/05/WINCAR_01_0", "size": [ 2.0, 5.0, 2.19 ] },
               { "name": "W/07/s_truck_0", "size": [ 1.73, 1.11, 1.68 ] },
-              { "name": "A/03/ACC600000", "size": [ 1.05, 0.05, 2.1 ] } ],
+              { "name": "A/03/ACC600000", "size": [ 1.05, 0.05, 2.1 ] },
+              { "name": "A/03/ACC700000", "size": [ 1, 0.03, 2.1 ] },
+              { "name": "A/03/ACC700100", "size": [ 2.1, 0.03, 2.1 ] },
+              { "name": "A/03/ACC800300", "size": [ 6, 0.02, 3 ] } ],
   "nodeModels": { "Vehicle": "A/05/WINCAR_01_0" },  // 트리 경로 → 모델 (예: "Equipment > 블록: PUMP"). 사용자 지정이 없는 경로에는 추가됨
   "nodeTypes": { },                            // 트리 경로 → 종류 (아래 줄만 다른 종류로. 보통은 출력 탭에서 지정)
   "modelLooks": { "A/05/WINCAR_01_0": "vehicle" }  // 모델 → 3D 면 그림 (트리 줄에서 이 모델을 고르면 그 그림)

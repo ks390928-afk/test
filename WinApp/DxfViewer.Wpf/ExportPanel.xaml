@@ -51,7 +51,7 @@
 
                     <TextBlock Grid.Row="2" Grid.Column="0" Text="WALL 두께 (m)" ToolTip="Type 43 Mx"/>
                     <TextBox Grid.Row="2" Grid.Column="1" x:Name="WallThicknessBox"/>
-                    <TextBlock Grid.Row="2" Grid.Column="3" Text="DOOR 모델" ToolTip="DOOR (Type 22) 의 Name"/>
+                    <TextBlock Grid.Row="2" Grid.Column="3" Text="DOOR 모델" ToolTip="DOOR (Type 22) 의 Name. 폭별: &quot;1.5: 모델A, 3: 모델B, 모델C&quot; = 폭 1.5 m 이하 A, 3 m 이하 B, 그보다 넓으면 C. 모델 이름 하나만 쓰면 모든 문"/>
                     <TextBox Grid.Row="2" Grid.Column="4" x:Name="DoorModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
 
                     <TextBlock Grid.Row="3" Grid.Column="0" Text="BOX 모델" ToolTip="BOX (Type 22) 의 Name"/>

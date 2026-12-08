@@ -46,6 +46,32 @@ function parseModels(text) {
   return { list };
 }
 
+/** 문 모델 지정 ("1.5: 모델A, 3: 모델B, 모델C" 또는 모델 이름 하나) → [{ max, name }] (폭 없는 것은 상한 없음) */
+function parseDoorModels(text) {
+  const r = [];
+  for (const part of (text || '').split(',')) {
+    const p = part.trim();
+    if (!p) continue;
+    const k = p.indexOf(':');
+    const w = k > 0 ? Number(p.slice(0, k).trim()) : NaN;
+    if (k > 0 && !isNaN(w)) { const name = p.slice(k + 1).trim(); if (name) r.push({ max: w, name }); }
+    else r.push({ max: Infinity, name: p });
+  }
+  return r;
+}
+
+/** 문 모델 지정의 오류 문구 (올바르면 null) */
+function doorModelError(text) {
+  for (const part of (text || '').split(',')) {
+    const p = part.trim(), k = p.indexOf(':');
+    if (k < 0) continue;
+    const w = Number(p.slice(0, k).trim());
+    if (!(w > 0)) return `DOOR 모델 '${p}' 의 폭은 0보다 큰 숫자 (m) 여야 합니다`;
+    if (!p.slice(k + 1).trim()) return `DOOR 모델 '${p}' 에 모델 이름이 없습니다`;
+  }
+  return parseDoorModels(text).length ? null : 'DOOR 모델을 입력하세요';
+}
+
 export class ExportPanel {
   /** host: { S, highlight, setStatus, exclusionChanged, isShown } */
   constructor(host) {
@@ -177,7 +203,9 @@ export class ExportPanel {
     if (!(s.wallThickness >= 0.001)) return fail('WALL 두께는 0.001 m 이상이어야 합니다');
     if (!(s.floorColor = parseColor($('exFloorColor').value))) return fail('FLOOR 색은 0~1 사이 숫자 3개 (R,G,B) 로 입력하세요');
     if (!(s.wallColor = parseColor($('exWallColor').value))) return fail('WALL 색은 0~1 사이 숫자 3개 (R,G,B) 로 입력하세요');
-    if (!(s.doorModel = $('exDoorModel').value.trim())) return fail('DOOR 모델을 입력하세요');
+    s.doorModel = $('exDoorModel').value.trim();
+    const doorErr = doorModelError(s.doorModel);
+    if (doorErr) return fail(doorErr);
     if (!(s.machineModel = $('exMachineModel').value.trim())) return fail('MACHINE 모델을 입력하세요');
     if (isNaN(s.machineModelSize = positive($('exMachineSize').value))) return fail('MACHINE 모델 크기는 0보다 큰 숫자여야 합니다');
     if (!(s.boxModel = $('exBoxModel').value.trim())) return fail('BOX 모델을 입력하세요');
@@ -298,7 +326,8 @@ export class ExportPanel {
 
   /** 모델 칸의 선택지: 종류별 기본 모델 + 모델 목록 */
   fillModelNames() {
-    const names = ['exBoxModel', 'exMachineModel', 'exRackModel', 'exDoorModel', 'exWorkerModel', 'exPillarModel', 'exTreeModel'].map(id => $(id).value.trim());
+    const names = ['exBoxModel', 'exMachineModel', 'exRackModel', 'exWorkerModel', 'exPillarModel', 'exTreeModel'].map(id => $(id).value.trim());
+    names.push(...parseDoorModels($('exDoorModel').value).map(x => x.name)); // 문은 폭별 모델 각각
     const m = parseModels($('exModelList').value);
     if (m.list) names.push(...m.list.map(x => x.name));
     const dl = $('modelNames');

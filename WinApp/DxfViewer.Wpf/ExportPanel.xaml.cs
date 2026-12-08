@@ -221,7 +221,8 @@ namespace DxfViewer.Wpf
             string text = combo.Text;
             combo.Items.Clear();
             var names = new List<string> { "" };
-            names.AddRange(new[] { BoxModelBox, MachineModelBox, RackModelBox, DoorModelBox, WorkerModelBox, PillarModelBox, TreeModelBox }.Select(b => b.Text.Trim()));
+            names.AddRange(new[] { BoxModelBox, MachineModelBox, RackModelBox, WorkerModelBox, PillarModelBox, TreeModelBox }.Select(b => b.Text.Trim()));
+            names.AddRange(LayoutExportSettings.ParseDoorModels(DoorModelBox.Text).Select(x => x.Name)); // 문은 폭별 모델 각각
             if (TryParseModels(ModelListBox.Text, out var list, out _)) names.AddRange(list.Select(x => x.Name));
             foreach (var nm in names.Where(x => x != null).Distinct()) combo.Items.Add(nm);
             combo.Text = text;
@@ -474,7 +475,7 @@ namespace DxfViewer.Wpf
             if (!TryColor(FloorColorBox.Text, out s.FloorColor)) { error = "FLOOR 색은 0~1 사이 숫자 3개 (R,G,B) 로 입력하세요"; return null; }
             if (!TryColor(WallColorBox.Text, out s.WallColor)) { error = "WALL 색은 0~1 사이 숫자 3개 (R,G,B) 로 입력하세요"; return null; }
             s.DoorModel = DoorModelBox.Text.Trim();
-            if (s.DoorModel.Length == 0) { error = "DOOR 모델을 입력하세요"; return null; }
+            if (!LayoutExportSettings.ValidDoorModels(s.DoorModel, out error)) return null;
             s.MachineModel = MachineModelBox.Text.Trim();
             if (s.MachineModel.Length == 0) { error = "MACHINE 모델을 입력하세요"; return null; }
             if (!TryPositive(MachineSizeBox.Text, out s.MachineModelSize)) { error = "MACHINE 모델 크기는 0보다 큰 숫자여야 합니다"; return null; }

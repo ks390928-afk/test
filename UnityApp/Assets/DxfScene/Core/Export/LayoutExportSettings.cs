@@ -77,7 +77,9 @@ namespace DxfScene.Core.Export
         public LayoutColor FloorColor = new LayoutColor(0.71, 0.81, 0.48);
         public LayoutColor WallColor = new LayoutColor(0.91, 0.51, 0.10);
         public string MachineModel = "M/01/5AM_0";
-        public string DoorModel = "A/03/ACC600000";             // 문 모델 (원래 크기는 모델 목록, 없으면 1.05 × 0.05 × 2.1. 폭·높이만 늘리고 두께는 그대로)
+        // 문 모델: "폭: 모델" 을 쉼표로 나열 → 문 폭이 그 폭 (m) 이하인 첫 모델, 폭 없이 쓴 모델 = 그보다 넓은 문. 모델 이름 하나만 쓰면 모든 문.
+        //  원래 크기는 모델 목록. 폭 (와 도면에 높이가 있으면 높이) 만 늘리고 두께는 그대로
+        public string DoorModel = "1.5: A/03/ACC700000, 3: A/03/ACC700100, A/03/ACC800300";
         public double MachineModelSize = 2.8;                  // MACHINE 모델 원래 크기 (Qx/Qy = 크기 / 이 값)
         public string BoxModel = "A/02/Frame_Box_0";
         public double[] BoxModelSize = { 1, 1, 1 };             // BOX 모델 원래 크기 X, Y(평면), Z(높이) (Q = 크기 / 이 값)
@@ -147,6 +149,51 @@ namespace DxfScene.Core.Export
         public string DefaultModel(LayoutType t) =>
             t == LayoutType.Machine ? MachineModel : t == LayoutType.Rack ? RackModel : t == LayoutType.Box ? BoxModel : t == LayoutType.Door ? DoorModel :
             t == LayoutType.Worker ? WorkerModel : t == LayoutType.Pillar ? PillarModel : t == LayoutType.Tree ? TreeModel : null;
+
+        /// <summary>문 모델 지정 ("1.5: 모델A, 3: 모델B, 모델C" 또는 모델 이름 하나) → (폭 상한 m, 모델). 폭 없는 것은 상한 없음</summary>
+        public static List<(double MaxWidth, string Name)> ParseDoorModels(string text)
+        {
+            var r = new List<(double MaxWidth, string Name)>();
+            foreach (var part in (text ?? "").Split(','))
+            {
+                var p = part.Trim();
+                if (p.Length == 0) continue;
+                int k = p.IndexOf(':');
+                if (k > 0 && double.TryParse(p.Substring(0, k).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double w))
+                {
+                    var n = p.Substring(k + 1).Trim();
+                    if (n.Length > 0) r.Add((w, n));
+                }
+                else r.Add((double.PositiveInfinity, p));
+            }
+            return r;
+        }
+
+        /// <summary>문 모델 지정이 올바른지 (모델 1개 이상, 폭은 0보다 큰 숫자)</summary>
+        public static bool ValidDoorModels(string text, out string error)
+        {
+            error = null;
+            foreach (var part in (text ?? "").Split(','))
+            {
+                var p = part.Trim();
+                int k = p.IndexOf(':');
+                if (k < 0) continue;
+                if (!double.TryParse(p.Substring(0, k).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double w) || !(w > 0))
+                { error = $"DOOR 모델 '{p}' 의 폭은 0보다 큰 숫자 (m) 여야 합니다"; return false; }
+                if (p.Substring(k + 1).Trim().Length == 0) { error = $"DOOR 모델 '{p}' 에 모델 이름이 없습니다"; return false; }
+            }
+            if (ParseDoorModels(text).Count == 0) { error = "DOOR 모델을 입력하세요"; return false; }
+            return true;
+        }
+
+        /// <summary>문 폭 (m) → 문 모델. spec 이 없으면 DoorModel</summary>
+        public string DoorModelFor(double width, string spec = null)
+        {
+            var l = ParseDoorModels(spec ?? DoorModel);
+            if (l.Count == 0) return "";
+            foreach (var (w, n) in l) if (width <= w + 0.001) return n; // mm 단위 오차 (3.0004 → 3 이하) 는 같은 폭으로
+            return l[l.Count - 1].Name;
+        }
 
         /// <summary>모델 이름 → 원래 크기 (X, Y, 높이). 목록에 없으면 종류의 기본 모델 크기</summary>
         public double[] ModelSize(string name, LayoutType t)
