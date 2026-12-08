@@ -124,6 +124,8 @@ export class ExportPanel {
     try { saved = JSON.parse(localStorage.getItem(StoreKey) || localStorage.getItem(OldStoreKey) || 'null'); } catch { /* 저장값 없음·깨짐 → 기본값 */ }
     if (saved && typeof saved === 'object') {
       for (const k of ScalarKeys) if (saved[k] !== undefined && typeof saved[k] === typeof d[k]) s[k] = saved[k];
+      // MACHINE 모델 크기: 예전 형식 (숫자 하나) 이나 잘못된 값이면 기본값
+      if (!Array.isArray(s.machineModelSize) || s.machineModelSize.length !== 3 || s.machineModelSize.some(v => !(v > 0))) s.machineModelSize = structuredClone(d.machineModelSize);
       if (saved.types) for (const [k, v] of Object.entries(saved.types)) if (k in s.types && d.selectableTypes.includes(v)) s.types[k] = v;
       if (Array.isArray(saved.models)) {
         s.models = saved.models.filter(m => m && m.name && Array.isArray(m.size) && m.size.length === 3);
@@ -172,7 +174,7 @@ export class ExportPanel {
     $('exWallColor').value = s.wallColor.map(num).join(', ');
     $('exDoorModel').value = s.doorModel;
     $('exMachineModel').value = s.machineModel;
-    $('exMachineSize').value = num(s.machineModelSize);
+    $('exMachineSize').value = s.machineModelSize.map(num).join(', ');
     $('exBoxModel').value = s.boxModel;
     $('exRackModel').value = s.rackModel;
     $('exBoxSize').value = s.boxModelSize.map(num).join(', ');
@@ -211,7 +213,9 @@ export class ExportPanel {
     const doorErr = doorModelError(s.doorModel);
     if (doorErr) return fail(doorErr);
     if (!(s.machineModel = $('exMachineModel').value.trim())) return fail('MACHINE 모델을 입력하세요');
-    if (isNaN(s.machineModelSize = positive($('exMachineSize').value))) return fail('MACHINE 모델 크기는 0보다 큰 숫자여야 합니다');
+    const ms = $('exMachineSize').value.split(/[,\s/]+/).filter(x => x).map(positive);
+    if (ms.length !== 3 || ms.some(x => isNaN(x))) return fail('MACHINE 모델 크기는 0보다 큰 숫자 3개 (X,Y,높이) 로 입력하세요');
+    s.machineModelSize = ms;
     if (!(s.boxModel = $('exBoxModel').value.trim())) return fail('BOX 모델을 입력하세요');
     if (!(s.rackModel = $('exRackModel').value.trim())) return fail('RACK 모델을 입력하세요');
     const bs = $('exBoxSize').value.split(/[,\s/]+/).filter(x => x).map(positive);

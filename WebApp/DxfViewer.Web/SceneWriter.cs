@@ -198,7 +198,7 @@ namespace DxfViewer.Web
             Arr(w, "floorColor", s.FloorColor.R, s.FloorColor.G, s.FloorColor.B);
             Arr(w, "wallColor", s.WallColor.R, s.WallColor.G, s.WallColor.B);
             w.WriteString("machineModel", s.MachineModel);
-            w.WriteNumber("machineModelSize", s.MachineModelSize);
+            Arr(w, "machineModelSize", s.MachineModelSize);
             w.WriteString("doorModel", s.DoorModel);
             w.WriteString("boxModel", s.BoxModel);
             w.WriteString("rackModel", s.RackModel);

@@ -356,7 +356,8 @@ namespace DxfScene.Core.Export
             }
 
             // ---- MACHINE·RACK: 외접 사각형 중심 / 크기 (평면만 늘리고 높이는 모델 그대로 Qz = 1) ----
-            //  가로·세로가 다른 모델 (차량·랙 등) 은 방향 있는 사각형으로: 모델의 긴 변을 물체의 긴 변에 맞춰 회전
+            //  가로·세로가 다른 모델 (설비 기본 모델 2.79 × 3.09·차량·랙 등) 은 방향 있는 사각형으로: 모델의 긴 변을 물체의 긴 변에 맞춰 회전
+            //  MACHINE 기본 모델은 예전 (정사각형, Rz 180) 과 같은 방향이 되도록 Rz 에 180 도를 더함
             foreach (var o in objs.Where(o => T(o) == LayoutType.Machine || T(o) == LayoutType.Rack))
             {
                 int no = FloorNo(o);
@@ -374,7 +375,7 @@ namespace DxfScene.Core.Export
                     {
                         Type = 22, Id = NextId(22), Name = name, Floor = no,
                         Px = rp.X, Py = rp.Y, Qx = w / ms[0], Qy = d / ms[1], Qz = 1,
-                        Mx = w, My = d, Mz = 0, Rz = Degrees(rot),
+                        Mx = w, My = d, Mz = 0, Rz = name == s.MachineModel.Trim() ? Fold180(Degrees(rot) + 180) : Degrees(rot),
                     });
                     continue;
                 }
@@ -526,6 +527,15 @@ namespace DxfScene.Core.Export
             var b = Bounds2.Of(o.Poly);
             if (b.Area <= r.Width * r.Depth * 1.05) return new OrientedRect { Center = b.Center, Width = b.Width, Depth = b.Height };
             return r;
+        }
+
+        /// <summary>도 → (-180 ~ 180]</summary>
+        static double Fold180(double d)
+        {
+            d %= 360;
+            if (d > 180) d -= 360;
+            if (d <= -180) d += 360;
+            return d == 0 ? 0 : d; // -0 → 0
         }
 
         /// <summary>라디안 → 도 (-180 ~ 180, 앞뒤가 있는 물체 = 작업자)</summary>

@@ -61,7 +61,7 @@
 
                     <TextBlock Grid.Row="4" Grid.Column="0" Text="BOX 모델 크기 (X,Y,높이)" ToolTip="모델 원래 크기 X, Y(평면), Z(높이) (m). Q = 물체 크기 / 모델 크기"/>
                     <TextBox Grid.Row="4" Grid.Column="1" x:Name="BoxSizeBox"/>
-                    <TextBlock Grid.Row="4" Grid.Column="3" Text="MACHINE 모델 크기" ToolTip="모델 원래 크기 (m). Qx/Qy = 물체 크기 / 모델 크기"/>
+                    <TextBlock Grid.Row="4" Grid.Column="3" Text="MACHINE 모델 크기 (X,Y,높이)" ToolTip="모델 원래 크기 X, Y(평면), Z(높이) (m). Qx/Qy = 물체 크기 / 모델 크기, Qz = 1. 가로·세로가 다르면 모델의 긴 변을 물체의 긴 변에 맞춰 회전"/>
                     <TextBox Grid.Row="4" Grid.Column="4" x:Name="MachineSizeBox"/>
 
                     <TextBlock Grid.Row="5" Grid.Column="0" Text="WORKER 모델" ToolTip="작업자 (Type 22) 의 Name. 사람 크기 그대로 (Q = 1), 위치·방향만 도면에서"/>

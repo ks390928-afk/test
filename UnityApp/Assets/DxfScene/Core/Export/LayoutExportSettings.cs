@@ -80,7 +80,7 @@ namespace DxfScene.Core.Export
         // 문 모델: "폭: 모델" 을 쉼표로 나열 → 문 폭이 그 폭 (m) 이하인 첫 모델, 폭 없이 쓴 모델 = 그보다 넓은 문. 모델 이름 하나만 쓰면 모든 문.
         //  원래 크기는 모델 목록. 폭 (와 도면에 높이가 있으면 높이) 만 늘리고 두께는 그대로
         public string DoorModel = "1.5: A/03/ACC700000, 3: A/03/ACC700100, A/03/ACC800300";
-        public double MachineModelSize = 2.8;                  // MACHINE 모델 원래 크기 (Qx/Qy = 크기 / 이 값)
+        public double[] MachineModelSize = { 2.79, 3.09, 3.3 }; // MACHINE 모델 원래 크기 X, Y(평면), Z(높이) (Qx/Qy = 크기 / 이 값, Qz = 1)
         public string BoxModel = "A/02/Frame_Box_0";
         public double[] BoxModelSize = { 1, 1, 1 };             // BOX 모델 원래 크기 X, Y(평면), Z(높이) (Q = 크기 / 이 값)
         public string RackModel = "W/07/s_truck_0";             // 랙 모델 (원래 크기는 모델 목록, 없으면 1.73 × 1.11 × 1.68)
@@ -201,7 +201,7 @@ namespace DxfScene.Core.Export
         {
             var m = Models.FirstOrDefault(x => x.Name == name);
             if (m != null) return new[] { m.X, m.Y, m.Z };
-            return t == LayoutType.Machine ? new[] { MachineModelSize, MachineModelSize, 1.0 } : t == LayoutType.Rack ? new[] { 1.73, 1.11, 1.68 } :
+            return t == LayoutType.Machine ? (double[])MachineModelSize.Clone() : t == LayoutType.Rack ? new[] { 1.73, 1.11, 1.68 } :
                    t == LayoutType.Pillar ? new[] { 0.5, 0.5, 5.0 } : t == LayoutType.Tree ? new[] { 5.5, 5.5, 9.3 } :
                    t == LayoutType.Door ? new[] { 1.05, 0.05, 2.1 } : (double[])BoxModelSize.Clone();
         }
@@ -217,6 +217,7 @@ namespace DxfScene.Core.Export
             s.NodeTypes = new Dictionary<string, LayoutType>(NodeTypes);
             s.ModelLooks = new Dictionary<string, string>(ModelLooks);
             s.BoxModelSize = (double[])BoxModelSize.Clone();
+            s.MachineModelSize = (double[])MachineModelSize.Clone();
             return s;
         }
 
@@ -239,7 +240,7 @@ namespace DxfScene.Core.Export
             WallColor = Color(d, "wallColor", WallColor);
             MachineModel = d.GetStr("machineModel", MachineModel);
             DoorModel = d.GetStr("doorModel", DoorModel);
-            MachineModelSize = d.GetNum("machineModelSize", MachineModelSize);
+            var mms = d.GetNumList("machineModelSize"); // 예전 형식 (숫자 하나 = 정사각형) 은 무시하고 기본값
             BoxModel = d.GetStr("boxModel", BoxModel);
             RackModel = d.GetStr("rackModel", RackModel);
             WorkerModel = d.GetStr("workerModel", WorkerModel);
@@ -259,6 +260,7 @@ namespace DxfScene.Core.Export
             OverallPerFloor = d.GetBool("overallPerFloor", OverallPerFloor);
             var bs = d.GetNumList("boxModelSize");
             if (bs.Count == 3 && bs.TrueForAll(v => v > 0)) BoxModelSize = bs.ToArray();
+            if (mms.Count == 3 && mms.TrueForAll(v => v > 0)) MachineModelSize = mms.ToArray();
             DefaultType = LayoutTypes.Parse(d.GetStr("defaultType", null), DefaultType);
             // "types": { "Slab": "FLOOR", ... }
             if (d.TryGetValue("types", out var to) && to is Dictionary<string, object> td)
@@ -350,7 +352,7 @@ namespace DxfScene.Core.Export
             Put(b != null && !b.FloorColor.Equals(FloorColor), "floorColor", C(FloorColor));
             Put(b != null && !b.WallColor.Equals(WallColor), "wallColor", C(WallColor));
             Put(b != null && b.MachineModel != MachineModel, "machineModel", LayoutJson.Quote(MachineModel));
-            Put(b != null && b.MachineModelSize != MachineModelSize, "machineModelSize", N(MachineModelSize));
+            Put(b != null && !b.MachineModelSize.SequenceEqual(MachineModelSize), "machineModelSize", $"[{N(MachineModelSize[0])}, {N(MachineModelSize[1])}, {N(MachineModelSize[2])}]");
             Put(b != null && b.DoorModel != DoorModel, "doorModel", LayoutJson.Quote(DoorModel));
             Put(b != null && b.BoxModel != BoxModel, "boxModel", LayoutJson.Quote(BoxModel));
             Put(b != null && b.RackModel != RackModel, "rackModel", LayoutJson.Quote(RackModel));

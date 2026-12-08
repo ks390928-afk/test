@@ -88,7 +88,7 @@ namespace DxfViewer.Wpf
             WallColorBox.Text = ColorText(s.WallColor);
             DoorModelBox.Text = s.DoorModel;
             MachineModelBox.Text = s.MachineModel;
-            MachineSizeBox.Text = Num(s.MachineModelSize);
+            MachineSizeBox.Text = string.Join(", ", s.MachineModelSize.Select(Num));
             BoxModelBox.Text = s.BoxModel;
             RackModelBox.Text = s.RackModel;
             WorkerModelBox.Text = s.WorkerModel;
@@ -485,7 +485,10 @@ namespace DxfViewer.Wpf
             if (!LayoutExportSettings.ValidDoorModels(s.DoorModel, out error)) return null;
             s.MachineModel = MachineModelBox.Text.Trim();
             if (s.MachineModel.Length == 0) { error = "MACHINE 모델을 입력하세요"; return null; }
-            if (!TryPositive(MachineSizeBox.Text, out s.MachineModelSize)) { error = "MACHINE 모델 크기는 0보다 큰 숫자여야 합니다"; return null; }
+            var msz = MachineSizeBox.Text.Split(new[] { ',', ' ', '/' }, StringSplitOptions.RemoveEmptyEntries);
+            var mv = new double[3];
+            if (msz.Length != 3 || !Enumerable.Range(0, 3).All(i => TryPositive(msz[i], out mv[i]))) { error = "MACHINE 모델 크기는 0보다 큰 숫자 3개 (X,Y,높이) 로 입력하세요"; return null; }
+            s.MachineModelSize = mv;
             s.BoxModel = BoxModelBox.Text.Trim();
             if (s.BoxModel.Length == 0) { error = "BOX 모델을 입력하세요"; return null; }
             s.RackModel = RackModelBox.Text.Trim();
