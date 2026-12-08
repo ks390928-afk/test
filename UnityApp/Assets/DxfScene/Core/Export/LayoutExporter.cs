@@ -373,9 +373,9 @@ namespace DxfScene.Core.Export
                     if (mt == LayoutType.Machine && name == s.MachineModel.Trim())
                     {
                         // 긴 변 = 로컬 X. Q 는 모델 크기를 설정 순서대로 나눔 (Qx = 긴 변 / X 2.8, Qy = 짧은 변 / Y 3.12)
-                        // 높이는 Qx·Qy 중 작은 배율에 맞춤 (Qz = 그 배율, 최대 2. Mz = 모델 높이 × Qz)
+                        // 높이는 Qx·Qy 중 작은 배율에 맞춤 (Qz = 그 배율, 0.5 ~ 2. Mz = 모델 높이 × Qz)
                         if (d > w) { (w, d) = (d, w); rot += Math.PI / 2; }
-                        double qx = w / ms[0], qy = d / ms[1], qz = Math.Min(Math.Min(qx, qy), MachineMaxQz);
+                        double qx = w / ms[0], qy = d / ms[1], qz = Math.Max(MachineMinQz, Math.Min(Math.Min(qx, qy), MachineMaxQz));
                         Add(new LayoutElement
                         {
                             Type = 22, Id = NextId(22), Name = name, Floor = no,
@@ -543,7 +543,7 @@ namespace DxfScene.Core.Export
             return r;
         }
 
-        const double MachineMaxQz = 2; // MACHINE 기본 모델 높이 배율의 최대값
+        const double MachineMinQz = 0.5, MachineMaxQz = 2; // MACHINE 기본 모델 높이 배율의 최소·최대값
 
         /// <summary>
         /// MACHINE 기본 모델의 Rz: 긴 변의 도면 각도 (라디안, 반시계) → 가로로 긴 설비 = 180, 세로로 긴 설비 = -90.
