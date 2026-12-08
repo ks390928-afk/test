@@ -90,6 +90,7 @@ namespace DxfViewer.Wpf
             MachineModelBox.Text = s.MachineModel;
             MachineSizeBox.Text = Num(s.MachineModelSize);
             BoxModelBox.Text = s.BoxModel;
+            RackModelBox.Text = s.RackModel;
             WorkerModelBox.Text = s.WorkerModel;
             PillarModelBox.Text = s.PillarModel;
             TreeModelBox.Text = s.TreeModel;
@@ -220,7 +221,7 @@ namespace DxfViewer.Wpf
             string text = combo.Text;
             combo.Items.Clear();
             var names = new List<string> { "" };
-            names.AddRange(new[] { BoxModelBox, MachineModelBox, DoorModelBox, WorkerModelBox, PillarModelBox, TreeModelBox }.Select(b => b.Text.Trim()));
+            names.AddRange(new[] { BoxModelBox, MachineModelBox, RackModelBox, DoorModelBox, WorkerModelBox, PillarModelBox, TreeModelBox }.Select(b => b.Text.Trim()));
             if (TryParseModels(ModelListBox.Text, out var list, out _)) names.AddRange(list.Select(x => x.Name));
             foreach (var nm in names.Where(x => x != null).Distinct()) combo.Items.Add(nm);
             combo.Text = text;
@@ -351,7 +352,7 @@ namespace DxfViewer.Wpf
         /// <summary>종류의 기본 모델 (출력 설정 칸의 값)</summary>
         string TypeModel(LayoutType type)
         {
-            var box = type == LayoutType.Machine ? MachineModelBox : type == LayoutType.Box ? BoxModelBox : type == LayoutType.Worker ? WorkerModelBox :
+            var box = type == LayoutType.Machine ? MachineModelBox : type == LayoutType.Rack ? RackModelBox : type == LayoutType.Box ? BoxModelBox : type == LayoutType.Worker ? WorkerModelBox :
                       type == LayoutType.Pillar ? PillarModelBox : type == LayoutType.Tree ? TreeModelBox : type == LayoutType.Door ? DoorModelBox : null;
             return box?.Text.Trim() ?? "";
         }
@@ -479,6 +480,8 @@ namespace DxfViewer.Wpf
             if (!TryPositive(MachineSizeBox.Text, out s.MachineModelSize)) { error = "MACHINE 모델 크기는 0보다 큰 숫자여야 합니다"; return null; }
             s.BoxModel = BoxModelBox.Text.Trim();
             if (s.BoxModel.Length == 0) { error = "BOX 모델을 입력하세요"; return null; }
+            s.RackModel = RackModelBox.Text.Trim();
+            if (s.RackModel.Length == 0) { error = "RACK 모델을 입력하세요"; return null; }
             s.WorkerModel = WorkerModelBox.Text.Trim();
             if (s.WorkerModel.Length == 0) { error = "WORKER 모델을 입력하세요"; return null; }
             s.PillarModel = PillarModelBox.Text.Trim();

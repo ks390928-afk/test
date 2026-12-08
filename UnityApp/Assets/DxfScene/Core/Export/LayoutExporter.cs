@@ -51,7 +51,7 @@ namespace DxfScene.Core.Export
             var floor = Get(93) + Get(94) + Get(92) > 0
                 ? $"FLOOR 전체(93) {Get(93)} / 바닥(94) {Get(94)}" + (Get(92) > 0 ? $" / 바닥 없는 층(92) {Get(92)}" : Get(91) > 0 ? $" / 바닥 없는 층(91) {Get(91)}" : "")
                 : $"FLOOR {Get(91)}";
-            return $"{floor} / WALL {Get(43)}" + (Get(42) > 0 ? $" / BORDER {Get(42)}" : "") + (Get(44) > 0 ? $" / ROAD {Get(44)}" : "") + $" / Type22 (MACHINE·BOX·PILLAR·TREE·DOOR·WORKER) {Get(22)} / CONVEYOR {Get(12)}";
+            return $"{floor} / WALL {Get(43)}" + (Get(42) > 0 ? $" / BORDER {Get(42)}" : "") + (Get(44) > 0 ? $" / ROAD {Get(44)}" : "") + $" / Type22 (MACHINE·RACK·BOX·PILLAR·TREE·DOOR·WORKER) {Get(22)} / CONVEYOR {Get(12)}";
         }
     }
 
@@ -354,13 +354,14 @@ namespace DxfScene.Core.Export
                 }
             }
 
-            // ---- MACHINE: 외접 사각형 중심 / 크기 ----
-            //  가로·세로가 다른 모델 (차량 등) 은 방향 있는 사각형으로: 모델의 긴 변을 물체의 긴 변에 맞춰 회전
-            foreach (var o in objs.Where(o => T(o) == LayoutType.Machine))
+            // ---- MACHINE·RACK: 외접 사각형 중심 / 크기 (평면만 늘리고 높이는 모델 그대로 Qz = 1) ----
+            //  가로·세로가 다른 모델 (차량·랙 등) 은 방향 있는 사각형으로: 모델의 긴 변을 물체의 긴 변에 맞춰 회전
+            foreach (var o in objs.Where(o => T(o) == LayoutType.Machine || T(o) == LayoutType.Rack))
             {
                 int no = FloorNo(o);
-                string name = ModelName(o, LayoutType.Machine);
-                var ms = s.ModelSize(name, LayoutType.Machine);
+                var mt = T(o);
+                string name = ModelName(o, mt);
+                var ms = s.ModelSize(name, mt);
                 if (Math.Abs(ms[0] - ms[1]) > 1e-9)
                 {
                     var r = OrientedOf(o);

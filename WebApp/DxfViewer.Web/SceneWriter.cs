@@ -201,6 +201,7 @@ namespace DxfViewer.Web
             w.WriteNumber("machineModelSize", s.MachineModelSize);
             w.WriteString("doorModel", s.DoorModel);
             w.WriteString("boxModel", s.BoxModel);
+            w.WriteString("rackModel", s.RackModel);
             Arr(w, "boxModelSize", s.BoxModelSize);
             w.WriteString("workerModel", s.WorkerModel);
             w.WriteString("pillarModel", s.PillarModel);

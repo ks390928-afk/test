@@ -166,7 +166,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   종류·모델 칸을 연 동안 그 행은 노란색, 3D 화면에서는 해당 요소·묶음이 노란색으로 점멸합니다.
   트리 줄 오른쪽 클릭 또는 3D 화면 물체의 Ctrl+클릭 "모델 지정…" 으로 출력 탭의 해당 줄 (모델 칸) 로 바로 갈 수 있습니다.
 - **모델 목록**: 모델 칸에서 고를 모델을 한 줄에 1개 "이름, X, Y, 높이" (모델 원래 크기 m) 로 적습니다. BOX 는 Q = 물체 크기 / 원래 크기 (X, Y, 높이), MACHINE 은 Qx·Qy 만 (Qz = 1). 목록에 없는 이름은 종류의 기본 모델 크기를 씁니다.
-  기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 벽 (벽·자동 추정 벽·창) → WALL, 경계선 → BORDER, 도로 → ROAD, 설비 관련 (설비·형상 추정 설비·랙·차량) → MACHINE, 기둥 → PILLAR, 수목 → TREE, 작업자 → WORKER, **그 밖 (벽이 아닌 물체) 은 BOX** 입니다. 주차장·구역·미분류 블록은 처음에 출력에서 제외되어 있습니다.
+  기본은 바닥 → FLOOR, 문 → DOOR, 컨베이어 → CONVEYOR, 벽 (벽·자동 추정 벽·창) → WALL, 경계선 → BORDER, 도로 → ROAD, 설비 관련 (설비·형상 추정 설비·차량) → MACHINE, 랙·키팅 → RACK, 기둥 → PILLAR, 수목 → TREE, 작업자 → WORKER, **그 밖 (벽이 아닌 물체) 은 BOX** 입니다. 주차장·구역·미분류 블록은 처음에 출력에서 제외되어 있습니다.
   **작업자** 는 블록 이름·레이어 이름에 `WORKER`·`작업자`·`OPERATOR`·`PERSON` 등이 들어간 것 (또는 문자 `작업자`). 도면의 그림 크기와 관계없이 사람 크기 상자 (0.64 × 0.62, 높이 1.88 m) 를 블록 기준점에 두고, 블록 회전을 방향으로 씁니다 (블록의 아래쪽 (-Y) = 정면).
   종류 칸에서 다른 요소·묶음도 WORKER 로 바꿀 수 있습니다.
   종류를 바꾸면 그 줄 (과 종류가 따라 바뀐 아래 줄) 의 모델도 새 종류의 것으로 바뀝니다 (규칙 파일에 그 종류용 지정이 있으면 그것, 예: 차량 = MACHINE 이면 `A/05/WINCAR_01_0`. 없으면 종류의 기본 모델).
@@ -191,7 +191,8 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 | BORDER | 42 | 경계선. 점은 WALL 과 같음 (P/Q·`Points`·`Oz`, 이어진 선은 하나로). Name = `BORDER`, Mx = 0.1, My = 0.02, Pz = 0.1 (높이 0.1 m 미만이므로), Ix = 0, `Ox`·`Oy` 키 없음, 색 = 3D 화면의 표시 색, Group 2. 겹침 정리 사용 시 WALL 과 같이 정리 (벽과는 섞지 않음) |
 | ROAD | 44 | 도로. 중심선의 점 (P/Q·`Points`·`Oz`, 이어진 선은 하나로. 겹침 정리 사용 시 WALL 과 같이 정리 후 연결). 띠·면으로 그린 도로는 방향 있는 외접 사각형의 긴 축 = 중심선, 짧은 변 = 폭. 선으로만 그린 도로는 폭 = `roadWidth` (기본 3 m), 1 m 보다 짧은 선 조각 (점선 등) 은 뺌. Name = `ROAD`, Pz = 0.1, Mx = 0.2, My = 0.02, Ix = 0, Iy = 1, **Ox = 도로 폭**, Oy = 0.1 (두께), Cr/Cg/Cb = 0.78, 0.78, 0, Wx/Wy/Wz = 0.16, 0.03, 0.03, Group 2 |
 | MACHINE | 22 | Name = `M/01/5AM_0`. 외접 사각형 중심 / 크기, Qx/Qy = 크기 / 2.8 (모델 크기), Rz = 180. 가로·세로가 다른 모델 (차량 `A/05/WINCAR_01_0` 등) 은 방향 있는 사각형: P = 중심, M = 크기, Q = M / 모델 크기, Rz = 모델의 긴 변이 물체의 긴 변을 향하는 회전 (도), Qz = 1 |
-| BOX | 22 | Name = `W/01/Box____00_0`. 방향 있는 상자: P = 중심, Pz = 띄움 높이, M = 크기·높이 (m), Q = M / 모델 크기 (X 1, Y 1, 높이 0.36), Rz = 회전 (도), Cr/Cg/Cb = 3D 화면의 표시 색. **높이가 0.1 m 미만 (바닥 면·얇은 선 등) 이면 높이는 그대로 두고 놓는 위치 Pz 에 0.1 m 를 더함** (PILLAR·TREE·WORKER·WALL·BORDER 도 같음. Z-fighting 방지) |
+| RACK | 22 | 랙·키팅. Name = `W/07/s_truck_0` (모델 크기 1.73 × 1.11, 높이 1.68). MACHINE 의 방향 있는 사각형과 같음: P = 중심, M = 평면 크기 (Mz 0), Qx/Qy = M / 모델 크기, Rz = 모델의 긴 변이 물체의 긴 변을 향하는 회전 (도), **Qz = 1 (높이는 모델 그대로)**. 3D 면 그림 = 랙 |
+| BOX | 22 | Name = `A/02/Frame_Box_0`. 방향 있는 상자: P = 중심, Pz = 띄움 높이, M = 크기·높이 (m), Q = M / 모델 크기 (X 1, Y 1, 높이 1), Rz = 회전 (도), Cr/Cg/Cb = 3D 화면의 표시 색. **높이가 0.1 m 미만 (바닥 면·얇은 선 등) 이면 높이는 그대로 두고 놓는 위치 Pz 에 0.1 m 를 더함** (PILLAR·TREE·WORKER·WALL·BORDER 도 같음. Z-fighting 방지) |
 | PILLAR | 22 | Name = `A/02/Pillar_6_0`. BOX 와 같은 방법 (모델 크기 0.5, 0.5, 높이 5). BOX 와 같은 자리 (도면 순서) 에 섞여 나옴 |
 | TREE | 22 | Name = `A/02/Tree1_0`. BOX 와 같으나 Qx = Qy = Qz = 지름 / 5.5, Mz = 9.3 × Q (모양 그대로). BOX 와 같은 자리에 섞여 나옴 |
 | CONVEYOR | 82 / 12 | 영역 → 중심선 경로. 층마다 첫 Type 12 앞에 Type 82 |
@@ -214,7 +215,8 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   "floorHeight": 8, "wallHeight": 3, "wallThickness": 0.1,
   "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
   "machineModel": "M/01/5AM_0", "machineModelSize": 2.8, "doorModel": "A/03/ACC600000",
-  "boxModel": "W/01/Box____00_0", "boxModelSize": [ 1, 1, 0.36 ],   // X, Y(평면), Z(높이)
+  "boxModel": "A/02/Frame_Box_0", "boxModelSize": [ 1, 1, 1 ],   // X, Y(평면), Z(높이)
+  "rackModel": "W/07/s_truck_0",               // 랙·키팅 모델 (원래 크기는 models: 1.73, 1.11, 1.68)
   "workerModel": "D/worker015_0",              // 작업자 모델 (Q = 1)
   "pillarModel": "A/02/Pillar_6_0", "treeModel": "A/02/Tree1_0",  // 기둥·나무 모델 (원래 크기는 models)
   "useDisplayColor": true,                     // FLOOR/WALL 색 = 3D 표시 색
@@ -223,7 +225,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   "defaultType": "BOX",                        // 지정 없는 카테고리
   "types": { "Slab": "FLOOR", "Door": "DOOR", "Conveyor": "CONVEYOR", "Label": "NONE",
              "Wall": "WALL", "WallAuto": "WALL", "Window": "WALL", "Boundary": "BORDER", "Road": "ROAD",
-             "Equipment": "MACHINE", "EquipmentAuto": "MACHINE", "Rack": "MACHINE", "Vehicle": "MACHINE",
+             "Equipment": "MACHINE", "EquipmentAuto": "MACHINE", "Rack": "RACK", "Vehicle": "MACHINE",
              "Worker": "WORKER", "Column": "PILLAR", "Tree": "TREE" },
   "disabled": [ "Parking", "Zone", "Unknown" ],  // 처음에 출력에서 제외
   "roadWidth": 3,                              // ROAD 의 Ox: 선으로만 그린 도로의 폭 (띠·면은 도면의 폭)
@@ -231,7 +233,8 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   "optimizeWalls": true, "wallMergeDistance": 0.6,      // WALL 겹침 정리
   "models": [ { "name": "A/02/Tree1_0", "size": [ 5.5, 5.5, 9.3 ] },    // 모델 목록 (이름 + 원래 크기). 사용자 목록에 없어도 추가됨
               { "name": "A/02/Pillar_6_0", "size": [ 0.5, 0.5, 5 ] },
-              { "name": "A/05/WINCAR_01_0", "size": [ 2.0, 5.0, 2.19 ] } ],
+              { "name": "A/05/WINCAR_01_0", "size": [ 2.0, 5.0, 2.19 ] },
+              { "name": "W/07/s_truck_0", "size": [ 1.73, 1.11, 1.68 ] } ],
   "nodeModels": { "Vehicle": "A/05/WINCAR_01_0" },  // 트리 경로 → 모델 (예: "Equipment > 블록: PUMP"). 사용자 지정이 없는 경로에는 추가됨
   "nodeTypes": { },                            // 트리 경로 → 종류 (아래 줄만 다른 종류로. 보통은 출력 탭에서 지정)
   "modelLooks": { "A/05/WINCAR_01_0": "vehicle" }  // 모델 → 3D 면 그림 (트리 줄에서 이 모델을 고르면 그 그림)
@@ -289,7 +292,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 | 출력 종류 | 그림 | 정면 | 옆면 | 뒷면 | 윗면 |
 |---|---|---|---|---|---|
 | MACHINE | `machine` (설비) | 큰 판 + 미닫이 문 (정사각 창) + 조작반 + 기둥 | 흰 외장 + 작은 창 + 서랍장 | 어두운 기계부 (주름 덮개) + 높은 판 (세로 창) | 열린 안쪽: 작업대·기둥·주축 |
-| MACHINE (랙·키팅) | `rack` | 기둥 + 주황 보 + 짐 4단 | 끝 틀 (기둥 + 사선 가새) | 정면과 같음 | 짐 윗면 |
+| RACK (랙·키팅) | `rack` | 기둥 + 주황 보 + 짐 4단 | 끝 틀 (기둥 + 사선 가새) | 정면과 같음 | 짐 윗면 |
 | MACHINE (차량·지게차·AGV) | `vehicle` | 마스트 + 포크 | 차체 + 창 + 바퀴 | 균형추 + 뒷등 | 지붕 (보호 틀) |
 | WORKER | `worker` | 사람 정면 | 사람 옆모습 (왼쪽·오른쪽이 다름) | 사람 뒷모습 | 안전모 + 어깨 |
 | BOX | `box` | 요소 색 + 어두운 모서리 (출력 색 Cr/Cg/Cb 와 같은 색) | 같음 | 같음 | 같음 |
