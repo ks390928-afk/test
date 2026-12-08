@@ -80,13 +80,13 @@ namespace DxfScene.Core.Export
         // 문 모델: "폭: 모델" 을 쉼표로 나열 → 문 폭이 그 폭 (m) 이하인 첫 모델, 폭 없이 쓴 모델 = 그보다 넓은 문. 모델 이름 하나만 쓰면 모든 문.
         //  원래 크기는 모델 목록. 폭 (와 도면에 높이가 있으면 높이) 만 늘리고 두께는 그대로
         public string DoorModel = "1.5: A/03/ACC700000, 3: A/03/ACC700100, A/03/ACC800300";
-        public double[] MachineModelSize = { 2.9, 3.21, 3.3 }; // MACHINE 모델 원래 크기 X, Y(평면), Z(높이) (Qx/Qy = 크기 / 이 값, Qz = 1)
+        public double[] MachineModelSize = { 2.8, 3.12, 3.3 }; // MACHINE 모델 원래 크기 X, Y(평면), Z(높이) (Qx/Qy = 크기 / 이 값, Qz = 1)
         public string BoxModel = "A/02/Frame_Box_0";
         public double[] BoxModelSize = { 1, 1, 1 };             // BOX 모델 원래 크기 X, Y(평면), Z(높이) (Q = 크기 / 이 값)
         public string RackModel = "W/07/s_truck_0";             // 랙 모델 (원래 크기는 모델 목록, 없으면 1.73 × 1.11 × 1.68)
         public string WorkerModel = "A/07/worker015_0";         // 작업자 모델 (Q = 1). 예전 이름 D/worker015_0 은 읽을 때 바꿈
         public const string OldWorkerModel = "D/worker015_0";
-        static readonly double[] OldMachineModelSize = { 2.79, 3.09, 3.3 }; // 예전 MACHINE 모델 크기 (저장값이면 새 기본값으로 바꿈)
+        static readonly double[][] OldMachineModelSizes = { new[] { 2.79, 3.09, 3.3 }, new[] { 2.9, 3.21, 3.3 } }; // 예전 MACHINE 모델 크기 (저장값이면 새 기본값으로 바꿈)
         public string PillarModel = "A/02/Pillar_6_0";          // 기둥 모델 (원래 크기는 모델 목록, 없으면 0.5 × 0.5 × 5)
         public string TreeModel = "A/02/Tree1_0";               // 나무 모델 (원래 크기는 모델 목록, 없으면 5.5 × 5.5 × 9.3)
         public bool OneLineElements = true;                     // JSON 에서 요소 1개를 1행으로 출력
@@ -261,7 +261,7 @@ namespace DxfScene.Core.Export
             OverallPerFloor = d.GetBool("overallPerFloor", OverallPerFloor);
             var bs = d.GetNumList("boxModelSize");
             if (bs.Count == 3 && bs.TrueForAll(v => v > 0)) BoxModelSize = bs.ToArray();
-            if (mms.Count == 3 && mms.TrueForAll(v => v > 0) && !mms.SequenceEqual(OldMachineModelSize)) MachineModelSize = mms.ToArray(); // 예전 기본값은 새 기본값으로
+            if (mms.Count == 3 && mms.TrueForAll(v => v > 0) && !OldMachineModelSizes.Any(o => mms.SequenceEqual(o))) MachineModelSize = mms.ToArray(); // 예전 기본값은 새 기본값으로
             DefaultType = LayoutTypes.Parse(d.GetStr("defaultType", null), DefaultType);
             // "types": { "Slab": "FLOOR", ... }
             if (d.TryGetValue("types", out var to) && to is Dictionary<string, object> td)
