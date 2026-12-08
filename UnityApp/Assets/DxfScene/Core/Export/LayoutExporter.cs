@@ -356,7 +356,7 @@ namespace DxfScene.Core.Export
             }
 
             // ---- MACHINE·RACK: 외접 사각형 중심 / 크기 (평면만 늘리고 높이는 모델 그대로 Qz = 1) ----
-            //  가로·세로가 다른 모델 (설비 기본 모델 2.79 × 3.09·차량·랙 등) 은 방향 있는 사각형으로: 모델의 긴 변을 물체의 긴 변에 맞춰 회전
+            //  가로·세로가 다른 모델 (설비 기본 모델 2.9 × 3.21·차량·랙 등) 은 방향 있는 사각형으로: 모델의 긴 변을 물체의 긴 변에 맞춰 회전
             //  MACHINE 기본 모델 (M/01/5AM_0) 만 따로: 모델의 긴 변 = 로컬 X 로 보고, 도면에서 가로로 긴 설비 = Rz 180, 세로로 긴 설비 = Rz -90
             foreach (var o in objs.Where(o => T(o) == LayoutType.Machine || T(o) == LayoutType.Rack))
             {
@@ -372,7 +372,7 @@ namespace DxfScene.Core.Export
                     var rp = r.Center - FloorCenter(no);
                     if (mt == LayoutType.Machine && name == s.MachineModel.Trim())
                     {
-                        // 긴 변 = 로컬 X. Q 도 모델의 긴 변 (3.09) 을 X, 짧은 변 (2.79) 을 Y 로 해서 계산
+                        // 긴 변 = 로컬 X. Q 도 모델의 긴 변 (3.21) 을 X, 짧은 변 (2.9) 을 Y 로 해서 계산
                         if (d > w) { (w, d) = (d, w); rot += Math.PI / 2; }
                         Add(new LayoutElement
                         {

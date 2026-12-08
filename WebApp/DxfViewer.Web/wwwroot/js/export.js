@@ -124,8 +124,9 @@ export class ExportPanel {
     try { saved = JSON.parse(localStorage.getItem(StoreKey) || localStorage.getItem(OldStoreKey) || 'null'); } catch { /* 저장값 없음·깨짐 → 기본값 */ }
     if (saved && typeof saved === 'object') {
       for (const k of ScalarKeys) if (saved[k] !== undefined && typeof saved[k] === typeof d[k]) s[k] = saved[k];
-      // MACHINE 모델 크기: 예전 형식 (숫자 하나) 이나 잘못된 값이면 기본값
-      if (!Array.isArray(s.machineModelSize) || s.machineModelSize.length !== 3 || s.machineModelSize.some(v => !(v > 0))) s.machineModelSize = structuredClone(d.machineModelSize);
+      // MACHINE 모델 크기: 예전 형식 (숫자 하나)·예전 기본값 (2.79, 3.09, 3.3)·잘못된 값이면 기본값
+      if (!Array.isArray(s.machineModelSize) || s.machineModelSize.length !== 3 || s.machineModelSize.some(v => !(v > 0))
+          || s.machineModelSize.join(',') === '2.79,3.09,3.3') s.machineModelSize = structuredClone(d.machineModelSize);
       if (saved.types) for (const [k, v] of Object.entries(saved.types)) if (k in s.types && d.selectableTypes.includes(v)) s.types[k] = v;
       if (Array.isArray(saved.models)) {
         s.models = saved.models.filter(m => m && m.name && Array.isArray(m.size) && m.size.length === 3);
