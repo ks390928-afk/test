@@ -518,20 +518,20 @@ namespace DxfScene.Core.Export
         /// <summary>라디안 → 도 (-180 ~ 180, 앞뒤가 있는 물체 = 작업자)</summary>
         static double Heading(double rad)
         {
-            double d = rad * 180 / Math.PI % 360;
+            double d = -rad * 180 / Math.PI % 360; // Type 22 Rz 는 도면 각도 (반시계) 의 반대 방향
             if (d > 180) d -= 360;
             if (d <= -180) d += 360;
-            return d;
+            return d == 0 ? 0 : d; // -0 → 0
         }
 
         /// <summary>라디안 → 도 (-90 ~ 90 으로 정규화, 상자는 180도 대칭)</summary>
         static double Degrees(double rad)
         {
-            double d = rad * 180 / Math.PI;
+            double d = -rad * 180 / Math.PI; // Type 22 Rz 는 도면 각도 (반시계) 의 반대 방향
             d %= 180;
             if (d > 90) d -= 180;
             if (d <= -90) d += 180;
-            return d;
+            return d == 0 ? 0 : d; // -0 → 0
         }
 
         /// <summary>
