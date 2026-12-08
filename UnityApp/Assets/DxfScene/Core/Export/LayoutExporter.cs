@@ -407,6 +407,8 @@ namespace DxfScene.Core.Export
             // ---- BOX·PILLAR·TREE: 벽이 아닌 물체. 모델을 방향 있는 사각형 + 높이로 늘림 (도면 순서대로 섞어서) ----
             //  Q = 실제 크기 / 모델 크기, M = 실제 크기 (m), Rz = 회전 (도). BOX = 상자 모델, PILLAR = 기둥 모델
             //  TREE 는 모델 모양을 지키도록 가로·세로·높이를 같은 배율로 (배율 = 도면의 지름 / 모델 지름, 높이 = 모델 높이 × 배율)
+            //  평면이 정사각형인 모델은 회전을 -45 ~ 45 도로 접음 (90 도 돌린 것 = 가로·세로를 바꾼 Rz 0).
+            //  층·안 확인 화면에서 회전한 도면도 회전한 결과를 각도 0 으로 보고, 곧은 물체는 Rz 0 (Mx = X 방향)
             foreach (var o in objs.Where(o => { var t = T(o); return t == LayoutType.Box || t == LayoutType.Pillar || t == LayoutType.Tree; }))
             {
                 var r = OrientedOf(o);
@@ -417,6 +419,7 @@ namespace DxfScene.Core.Export
                 double h = Math.Max(o.Height, 0.01); // 바닥 면 등 높이 0 은 최소 두께
                 string name = ModelName(o, type);
                 var ms = s.ModelSize(name, type);
+                if (Math.Abs(ms[0] - ms[1]) < 1e-9) r = FoldQuarter(r);
                 // 색: BOX 만 3D 화면의 표시 색. Type 22 의 다른 종류 (PILLAR·TREE 등) 는 0 (모델 자체 색)
                 var col = type == LayoutType.Box ? HexColor(o.Cat.Color) : new LayoutColor(0, 0, 0);
                 double qx = r.Width / ms[0], qy = r.Depth / ms[1], qz = h / ms[2];
@@ -554,6 +557,23 @@ namespace DxfScene.Core.Export
             double a = Math.Round(rot * 180 / Math.PI, 6); // 계산 오차 정리
             a = ((a + 135) % 180 + 180) % 180 - 135;     // 긴 변 각도를 [-135, 45) 로 (세로 = -90, 가로 = 0)
             return Fold180(180 - a);                     // Type 22 Rz 는 도면 각도의 반대 방향
+        }
+
+        /// <summary>방향 없는 사각형의 회전을 (-45, 45] 도로 접음. 90 도 단위로 돌린 만큼 가로·세로를 바꿈 (모양은 그대로)</summary>
+        static OrientedRect FoldQuarter(OrientedRect r)
+        {
+            double a = Math.Round(r.Rotation * 180 / Math.PI, 6); // 계산 오차 정리
+            int k = (int)Math.Round(a / 90);
+            a -= 90 * k;
+            if (a <= -45) { a += 90; k--; }
+            bool swap = (k % 2 + 2) % 2 == 1;
+            return new OrientedRect
+            {
+                Center = r.Center,
+                Width = swap ? r.Depth : r.Width,
+                Depth = swap ? r.Width : r.Depth,
+                Rotation = a * Math.PI / 180,
+            };
         }
 
         /// <summary>도 → (-180 ~ 180]</summary>
