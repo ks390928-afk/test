@@ -184,11 +184,15 @@ namespace DxfScene.Core
                 {
                     exclude.UnionWith(ring.Segs); // 벽·설비 추정에 쓰지 않음
                     string src = $"형상: 두 줄 고리 (폭 {ring.Gap * 0.001:0.#}m)";
-                    foreach (var piece in ring.Pieces)
+                    for (int pi = 0; pi < ring.Pieces.Count; pi++)
                     {
-                        var poly = PolygonUtil.Clean(piece.Select(S).ToList(), 0.005);
+                        var poly = PolygonUtil.Clean(ring.Pieces[pi].Select(S).ToList(), 0.005);
                         if (poly.Count < 3 || Math.Abs(PolygonUtil.SignedArea(poly)) < 0.01) continue;
-                        _model.Objects.Add(new SceneObject { Cat = road, Kind = ObjKind.Flat, Floor = floor, Poly = poly, Base = elev + road.Elevation, Text = "형상: 도로", Source = src });
+                        _model.Objects.Add(new SceneObject
+                        {
+                            Cat = road, Kind = ObjKind.Flat, Floor = floor, Poly = poly, Base = elev + road.Elevation, Text = "형상: 도로", Source = src,
+                            Path = ring.Centers[pi].Select(S).ToList(), PathWidth = ring.Gap * 0.001, // 출력: 조각 중심선을 이어 고리 하나로
+                        });
                     }
                 }
 

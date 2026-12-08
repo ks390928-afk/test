@@ -17,6 +17,7 @@ namespace DxfScene.Core
             public double Gap;                  // 도로 폭 (mm)
             public HashSet<int> Segs = new HashSet<int>(); // 사용한 선 번호
             public List<List<Vec2>> Pieces = new List<List<Vec2>>(); // 띠를 나눈 다각형 (mm)
+            public List<List<Vec2>> Centers = new List<List<Vec2>>(); // 조각마다 중심선 (mm). 이웃 조각과 끝점이 정확히 같음
         }
 
         /// <summary>
@@ -49,7 +50,7 @@ namespace DxfScene.Core
                 if (best == null) continue;
                 used.Add(oi); used.Add(bestI);
                 best.Segs.UnionWith(o.segs); best.Segs.UnionWith(loops[bestI].segs);
-                best.Pieces = Band(best.Outer, best.Inner);
+                best.Pieces = Band(best.Outer, best.Inner, best.Centers);
                 rings.Add(best);
             }
             return rings;
@@ -163,7 +164,7 @@ namespace DxfScene.Core
         // ------------------------------------------------------------
         // 두 고리 사이 띠 → 작은 다각형 여러 개 (안쪽 고리를 따라 약 100m 씩)
         // ------------------------------------------------------------
-        static List<List<Vec2>> Band(List<Vec2> outer, List<Vec2> inner)
+        static List<List<Vec2>> Band(List<Vec2> outer, List<Vec2> inner, List<List<Vec2>> centers)
         {
             const double Step = 5000, PieceLen = 100000; // mm
             // 안쪽 고리를 촘촘히 (꼭짓점은 유지)
@@ -186,6 +187,10 @@ namespace DxfScene.Core
                 for (int k = start; k <= end; k++) poly.Add(q[k % q.Count]);
                 for (int k = end; k >= start; k--) poly.Add(p[k % q.Count]);
                 res.Add(poly);
+                // 중심선 = 안쪽 점과 바깥 대응점의 중간 (다음 조각과 같은 점에서 이어짐)
+                var center = new List<Vec2>();
+                for (int k = start; k <= end; k++) center.Add((q[k % q.Count] + p[k % q.Count]) * 0.5);
+                centers.Add(center);
                 start = end;
             }
             return res;

@@ -308,6 +308,13 @@ namespace DxfScene.Core.Export
             var roadLines = new Dictionary<(int, double), List<(Vec2, Vec2)>>();
             foreach (var o in objs.Where(o => T(o) == LayoutType.Road))
             {
+                if (o.Path != null && o.Path.Count >= 2) // 중심선을 아는 도로 (두 줄 고리 조각): 그 선과 폭 그대로
+                {
+                    var pk = (FloorNo(o), Math.Round(o.PathWidth, 3));
+                    if (!roadLines.TryGetValue(pk, out var pl)) { roadGroups.Add(pk); roadLines[pk] = pl = new List<(Vec2, Vec2)>(); }
+                    for (int k = 0; k + 1 < o.Path.Count; k++) if ((o.Path[k + 1] - o.Path[k]).Length > 1e-6) pl.Add((o.Path[k], o.Path[k + 1]));
+                    continue;
+                }
                 var r = OrientedOf(o);
                 if (r.Width <= 0 && r.Depth <= 0) continue;
                 if (r.Depth > r.Width) r = new OrientedRect { Center = r.Center, Width = r.Depth, Depth = r.Width, Rotation = r.Rotation + Math.PI / 2 };

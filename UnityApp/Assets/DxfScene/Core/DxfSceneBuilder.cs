@@ -125,6 +125,7 @@ namespace DxfScene.Core
             {
                 var o = m.Objects[i];
                 if (o.Poly != null) for (int k = 0; k < o.Poly.Count; k++) o.Poly[k] = FloorAligner.Rotate(o.Poly[k], deg);
+                if (o.Path != null) for (int k = 0; k < o.Path.Count; k++) o.Path[k] = FloorAligner.Rotate(o.Path[k], deg);
                 o.Rect.Center = FloorAligner.Rotate(o.Rect.Center, deg);
                 o.Rect.Rotation += rad;
             }
@@ -136,6 +137,7 @@ namespace DxfScene.Core
             {
                 var o = m.Objects[i];
                 if (o.Poly != null) for (int k = 0; k < o.Poly.Count; k++) o.Poly[k] = o.Poly[k] + d;
+                if (o.Path != null) for (int k = 0; k < o.Path.Count; k++) o.Path[k] = o.Path[k] + d;
                 o.Rect.Center = o.Rect.Center + d;
             }
         }
