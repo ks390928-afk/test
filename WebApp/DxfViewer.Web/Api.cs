@@ -17,7 +17,6 @@ namespace DxfViewer.Web
     ///  GET  /api/files/{id}/status       진행 상태
     ///  GET  /api/files/{id}/regions      층·안 영역 + 개요도 좌표
     ///  GET  /api/files/{id}/overview.png 개요도
-    ///  POST /api/files/{id}/reanalyze    규칙 다시 읽고 재분석
     ///  POST /api/files/{id}/build        선택한 영역으로 3D 생성
     ///  GET  /api/files/{id}/scene        3D 생성 결과
     ///  POST /api/files/{id}/export       Layout JSON 만들기
@@ -42,14 +41,6 @@ namespace DxfViewer.Web
                 var s = store.Get(id);
                 if (s == null) return NotFound();
                 return Results.Json(new { state = s.State, message = s.Message, error = s.Error });
-            });
-
-            app.MapPost("/api/files/{id}/reanalyze", (string id) =>
-            {
-                var s = store.Get(id);
-                if (s == null) return NotFound();
-                store.StartAnalyze(s);
-                return Results.Json(new { ok = true });
             });
 
             app.MapGet("/api/files/{id}/regions", (string id) =>

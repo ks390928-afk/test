@@ -120,8 +120,6 @@ namespace DxfViewer.Wpf
             if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.FirstOrDefault(IsCadFile) is string f) StartLoad(f);
         }
 
-        void Reload_Click(object sender, RoutedEventArgs e) { if (_path != null) StartLoad(_path); }
-
         async void StartLoad(string path)
         {
             _path = path;
@@ -164,6 +162,7 @@ namespace DxfViewer.Wpf
             OpenButton.IsEnabled = mode != "busy";
             SetupPanel.Visibility = mode == "setup" ? Visibility.Visible : Visibility.Collapsed;
             ViewPanel.Visibility = mode == "view" ? Visibility.Visible : Visibility.Collapsed;
+            ZoomAllButton.Visibility = ViewPanel.Visibility;
             OverviewHost.Visibility = mode == "setup" ? Visibility.Visible : Visibility.Collapsed;
             HintText.Visibility = mode == "start" ? Visibility.Visible : Visibility.Collapsed;
             if (mode == "busy") { HintText.Text = "처리 중…"; HintText.Visibility = Visibility.Visible; }
@@ -556,24 +555,22 @@ namespace DxfViewer.Wpf
         {
             if (ExportPane == null || ViewFooter == null || TreeHelp == null) return; // 화면 준비 전
             bool output = IsOutputTab;
+            if (!output && ExportPane.ModelsShown) { ExportPane.ModelsShown = false; ModelHeader.Visibility = Visibility.Collapsed; } // 표시 탭으로 바꾸면 모델 칸 닫음
             LeftColumn.Width = new GridLength(output ? (ExportPane.ModelsShown ? 720 : 545) : 400);
             ViewFooter.Visibility = output ? Visibility.Collapsed : Visibility.Visible;
             ExportPane.Visibility = output ? Visibility.Visible : Visibility.Collapsed;
             ColumnHeader.Visibility = output ? Visibility.Visible : Visibility.Collapsed;
             TreeHelp.Text = output
-                ? "보이는 요소 중 취소선이 없는 것을 출력합니다. 체크 = 보이기·숨기기 (출력에도 반영) / 오른쪽 클릭: 출력에서 제외·다시 포함 (표시는 그대로). 모델 칸은 [모델 변경] 으로 열기 (비워 두면 위 줄의 지정 → 종류의 기본 모델)"
+                ? "보이는 요소 중 취소선이 없는 것을 출력합니다. 체크 = 보이기·숨기기 (출력에도 반영) / 오른쪽 클릭: 출력에서 제외·다시 포함 (표시는 그대로). 모델 칸은 오른쪽 클릭 → 모델 지정… 으로 열기 (비워 두면 위 줄의 지정 → 종류의 기본 모델. 표시 탭으로 바꾸면 닫힘)"
                 : "▶ 를 펼치면 출처 (레이어·블록·형상·문자) 와 크기별로 묶어 보이기·숨기기. 이름 클릭: 3D 에서 하늘색 표시 (다시 클릭·Esc: 해제) / 오른쪽 클릭: 이것만 표시·출력에서 제외. 취소선 = 출력에서 제외";
             if (_model != null) ExportPane.ShowColumns(output);
             if (output) ExportPane.UpdateSummary();
         }
 
-        void ModelToggle_Click(object sender, RoutedEventArgs e) => ShowModels(ModelToggle.IsChecked == true);
-
         /// <summary>모델 칸 보이기·숨기기 (기본 숨김. 저장하지 않음)</summary>
         void ShowModels(bool on)
         {
-            ModelToggle.IsChecked = on;
-            ModelToggle.Content = on ? "모델 닫기" : "모델 변경";
+            ModelHeader.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             ExportPane.ModelsShown = on;
             UpdateTabUi();
         }

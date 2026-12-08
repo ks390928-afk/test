@@ -172,7 +172,7 @@ namespace DxfViewer.Wpf
 
         bool _modelsShown;
 
-        /// <summary>모델 칸을 보일지 (기본 숨김. [모델 변경] 버튼·"모델 지정…" 메뉴로 열기)</summary>
+        /// <summary>모델 칸을 보일지 (기본 숨김. 오른쪽 클릭 "모델 지정…" 으로 열고, 표시 탭으로 바꾸면 닫음)</summary>
         public bool ModelsShown
         {
             get => _modelsShown;

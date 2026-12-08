@@ -77,6 +77,7 @@ async function waitFor(states, token) {
 function showMode(mode) {
   $('setupPanel').hidden = mode !== 'setup';
   $('viewPanel').hidden = mode !== 'view';
+  $('zoomAllButton').hidden = mode !== 'view';
   $('overview').hidden = mode !== 'setup';
   $('hint').hidden = mode !== 'start';
   $('busy').hidden = mode !== 'busy';
@@ -135,13 +136,6 @@ async function afterAnalyze(token) {
   else showMode('setup');
 }
 
-$('reloadButton').addEventListener('click', async () => {
-  if (!S.id) return;
-  const token = ++S.token;
-  setError(''); clearScene(); showMode('busy');
-  try { await post(`/api/files/${S.id}/reanalyze`); await afterAnalyze(token); }
-  catch (ex) { if (token === S.token) { setError(ex.message); showMode('start'); } }
-});
 
 // ---------------- 층/안 확인 ----------------
 function buildSetupUi() {
@@ -821,8 +815,9 @@ function setTab(output) {
   $('viewFooter').hidden = output;
   $('outputFooter').hidden = !output;
   $('columnHeader').hidden = !output;
+  if (!output && modelsShown) showModels(false); // 표시 탭으로 바꾸면 모델 칸 닫음
   $('treeHelp').textContent = output
-    ? '보이는 요소 중 취소선이 없는 것을 출력합니다. 체크 = 보이기·숨기기 (출력에도 반영) / 오른쪽 클릭: 출력에서 제외·다시 포함 (표시는 그대로). 모델 칸은 [모델 변경] 으로 열기 (비워 두면 위 줄의 지정 → 종류의 기본 모델)'
+    ? '보이는 요소 중 취소선이 없는 것을 출력합니다. 체크 = 보이기·숨기기 (출력에도 반영) / 오른쪽 클릭: 출력에서 제외·다시 포함 (표시는 그대로). 모델 칸은 오른쪽 클릭 → 모델 지정… 으로 열기 (비워 두면 위 줄의 지정 → 종류의 기본 모델. 표시 탭으로 바꾸면 닫힘)'
     : '▶ 를 펼치면 출처 (레이어·블록·형상·문자) 와 크기별로 묶어 보이기·숨기기. 이름 클릭: 3D 에서 하늘색 표시 (다시 클릭·Esc: 해제) / 오른쪽 클릭: 이것만 표시·출력에서 제외. 취소선 = 출력에서 제외';
   if (S.objects.length) exportPanel.showColumns(output);
   if (output) exportPanel.updateSummary();
@@ -837,10 +832,9 @@ function showModels(on) {
   modelsShown = on;
   $('categoryTree').classList.toggle('models', on);
   $('side').classList.toggle('models', on);
-  $('modelToggle').textContent = on ? '모델 닫기' : '모델 변경';
+  $('modelHeader').hidden = !on;
   viewer.resize?.();
 }
-$('modelToggle').addEventListener('click', () => showModels(!modelsShown));
 
 /** 출력 탭으로 바꾸고 이 줄의 모델 칸으로 이동 */
 function goToModel(n) {

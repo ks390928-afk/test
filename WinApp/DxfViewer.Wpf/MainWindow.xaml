@@ -14,7 +14,13 @@
         <!-- 왼쪽 패널 -->
         <DockPanel Grid.Column="0" Background="#F4F5F7">
             <StackPanel DockPanel.Dock="Top" Margin="10">
-                <TextBlock Text="Layout Converter" FontSize="20" FontWeight="Bold"/>
+                <DockPanel>
+                    <!-- 정보·라이선스: 제목 옆의 작은 링크 -->
+                    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" ToolTip="버전·라이선스·제3자 고지">
+                        <Hyperlink Click="About_Click">정보</Hyperlink>
+                    </TextBlock>
+                    <TextBlock Text="Layout Converter" FontSize="20" FontWeight="Bold"/>
+                </DockPanel>
                 <TextBlock Text="도면 → Layout JSON (DXF·DWG 읽기 지원)" Foreground="#666"/>
                 <Button x:Name="OpenButton" Content="파일 열기…" Click="Open_Click" Height="34" Margin="0,8,0,0"/>
                 <TextBlock x:Name="FileText" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="#444"/>
@@ -59,9 +65,6 @@
                     <TextBlock TextWrapping="Wrap" Foreground="#555" Margin="0,6" FontSize="11"
                                Text="왼쪽 드래그: 회전 / 왼쪽+오른쪽 드래그 (또는 가운데 드래그): 이동 / 휠: 확대·축소 (Shift+휠: 5배) / 더블클릭: 주시점&#x0a;Ctrl+클릭: 숨기기 메뉴 (대상은 하늘색으로 표시, 빈 곳 = 선택 해제) / Shift+드래그: 범위 선택 (완전히 들어간 물체) / Ctrl+Z: 되돌리기"/>
                     <Button Content="층·안 다시 선택" Click="Reselect_Click"/>
-                    <Button Content="규칙 다시 읽고 재분석" Click="Reload_Click"/>
-                    <Button Content="전체 보기" Click="ZoomAll_Click"/>
-                    <Button Content="정보·라이선스" Click="About_Click"/>
                 </StackPanel>
                 <!-- 출력 탭 아래쪽: 출력 설정 + 내보내기 -->
                 <local:ExportPanel x:Name="ExportPane" DockPanel.Dock="Bottom" Visibility="Collapsed"/>
@@ -99,9 +102,9 @@
                         <StackPanel x:Name="ColumnHeader" Orientation="Horizontal" Margin="0,0,0,2" Visibility="Collapsed">
                             <TextBlock Text="요소 (보이는 수/전체)" Width="343" Margin="19,0,0,0" Foreground="#555"/>
                             <TextBlock Text="종류" Width="106" Foreground="#555"/>
-                            <!-- 모델 칸은 기본 숨김. 이 버튼으로 열고 닫음 -->
-                            <ToggleButton x:Name="ModelToggle" Content="모델 변경" Click="ModelToggle_Click" Padding="6,0" HorizontalAlignment="Left"
-                                          ToolTip="모델 칸 보이기·숨기기 (기본은 숨김. 종류를 바꾸면 모델도 그 종류의 기본 모델로 바뀜)"/>
+                            <!-- 모델 칸은 기본 숨김. 오른쪽 클릭 → 모델 지정… 으로 열고, 표시 탭으로 바꾸면 닫음 -->
+                            <TextBlock x:Name="ModelHeader" Text="모델" Foreground="#555" Visibility="Collapsed"
+                                       ToolTip="종류를 바꾸면 모델도 그 종류의 기본 모델로 바뀜"/>
                         </StackPanel>
                     </StackPanel>
                     <TreeView x:Name="CategoryTree" BorderThickness="0" Background="Transparent"/>
@@ -126,6 +129,10 @@
                     </Grid>
                 </Viewbox>
             </Grid>
+            <!-- 3D 화면 안의 버튼 (3D 보기일 때만) -->
+            <Button x:Name="ZoomAllButton" Content="전체 보기" Click="ZoomAll_Click" Visibility="Collapsed"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,0" Padding="10,4"
+                    Background="#F2FFFFFF" BorderBrush="#99A3AE" ToolTip="모든 물체가 보이도록 (보는 방향은 그대로)"/>
             <TextBlock x:Name="HintText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="18" Foreground="#666"
                        Text="도면 파일 (DXF·DWG) 을 열거나 여기로 끌어다 놓으세요"/>
         </Grid>
