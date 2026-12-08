@@ -372,12 +372,12 @@ namespace DxfScene.Core.Export
                     var rp = r.Center - FloorCenter(no);
                     if (mt == LayoutType.Machine && name == s.MachineModel.Trim())
                     {
-                        // 긴 변 = 로컬 X. Q 도 모델의 긴 변 (3.12) 을 X, 짧은 변 (2.8) 을 Y 로 해서 계산
+                        // 긴 변 = 로컬 X. Q 는 모델 크기를 설정 순서대로 나눔 (Qx = 긴 변 / X 2.8, Qy = 짧은 변 / Y 3.12)
                         if (d > w) { (w, d) = (d, w); rot += Math.PI / 2; }
                         Add(new LayoutElement
                         {
                             Type = 22, Id = NextId(22), Name = name, Floor = no,
-                            Px = rp.X, Py = rp.Y, Qx = w / Math.Max(ms[0], ms[1]), Qy = d / Math.Min(ms[0], ms[1]), Qz = 1,
+                            Px = rp.X, Py = rp.Y, Qx = w / ms[0], Qy = d / ms[1], Qz = 1,
                             Mx = w, My = d, Mz = 0, Rz = MachineRz(rot),
                         });
                         continue;
