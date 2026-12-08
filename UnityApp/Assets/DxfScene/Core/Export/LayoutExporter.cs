@@ -357,7 +357,7 @@ namespace DxfScene.Core.Export
 
             // ---- MACHINE·RACK: 외접 사각형 중심 / 크기 (평면만 늘리고 높이는 모델 그대로 Qz = 1) ----
             //  가로·세로가 다른 모델 (설비 기본 모델 2.79 × 3.09·차량·랙 등) 은 방향 있는 사각형으로: 모델의 긴 변을 물체의 긴 변에 맞춰 회전
-            //  MACHINE 기본 모델은 예전 (정사각형, Rz 180) 과 같은 방향이 되도록 Rz 에 180 도를 더함
+            //  MACHINE 기본 모델 (M/01/5AM_0) 만 따로: 모델의 긴 변 = 로컬 X 로 보고, 도면에서 가로로 긴 설비 = Rz 180, 세로로 긴 설비 = Rz -90
             foreach (var o in objs.Where(o => T(o) == LayoutType.Machine || T(o) == LayoutType.Rack))
             {
                 int no = FloorNo(o);
@@ -369,13 +369,25 @@ namespace DxfScene.Core.Export
                     var r = OrientedOf(o);
                     if (r.Width <= 0 || r.Depth <= 0) continue;
                     double w = r.Width, d = r.Depth, rot = r.Rotation;
-                    if ((w > d) != (ms[0] > ms[1])) { (w, d) = (d, w); rot += Math.PI / 2; } // 로컬 X 를 다른 변으로
                     var rp = r.Center - FloorCenter(no);
+                    if (mt == LayoutType.Machine && name == s.MachineModel.Trim())
+                    {
+                        // 긴 변 = 로컬 X. Q 도 모델의 긴 변 (3.09) 을 X, 짧은 변 (2.79) 을 Y 로 해서 계산
+                        if (d > w) { (w, d) = (d, w); rot += Math.PI / 2; }
+                        Add(new LayoutElement
+                        {
+                            Type = 22, Id = NextId(22), Name = name, Floor = no,
+                            Px = rp.X, Py = rp.Y, Qx = w / Math.Max(ms[0], ms[1]), Qy = d / Math.Min(ms[0], ms[1]), Qz = 1,
+                            Mx = w, My = d, Mz = 0, Rz = MachineRz(rot),
+                        });
+                        continue;
+                    }
+                    if ((w > d) != (ms[0] > ms[1])) { (w, d) = (d, w); rot += Math.PI / 2; } // 로컬 X 를 다른 변으로
                     Add(new LayoutElement
                     {
                         Type = 22, Id = NextId(22), Name = name, Floor = no,
                         Px = rp.X, Py = rp.Y, Qx = w / ms[0], Qy = d / ms[1], Qz = 1,
-                        Mx = w, My = d, Mz = 0, Rz = name == s.MachineModel.Trim() ? Fold180(Degrees(rot) + 180) : Degrees(rot),
+                        Mx = w, My = d, Mz = 0, Rz = Degrees(rot),
                     });
                     continue;
                 }
@@ -527,6 +539,17 @@ namespace DxfScene.Core.Export
             var b = Bounds2.Of(o.Poly);
             if (b.Area <= r.Width * r.Depth * 1.05) return new OrientedRect { Center = b.Center, Width = b.Width, Depth = b.Height };
             return r;
+        }
+
+        /// <summary>
+        /// MACHINE 기본 모델의 Rz: 긴 변의 도면 각도 (라디안, 반시계) → 가로로 긴 설비 = 180, 세로로 긴 설비 = -90.
+        /// 비스듬한 설비는 가로·세로 중 가까운 쪽 기준으로 각도만큼 돌림 (45 도에서 바뀜)
+        /// </summary>
+        static double MachineRz(double rot)
+        {
+            double a = Math.Round(rot * 180 / Math.PI, 6); // 계산 오차 정리
+            a = ((a + 135) % 180 + 180) % 180 - 135;     // 긴 변 각도를 [-135, 45) 로 (세로 = -90, 가로 = 0)
+            return Fold180(180 - a);                     // Type 22 Rz 는 도면 각도의 반대 방향
         }
 
         /// <summary>도 → (-180 ~ 180]</summary>

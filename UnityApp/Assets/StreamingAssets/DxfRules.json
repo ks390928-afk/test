@@ -47,7 +47,7 @@
   "layoutExport": {
     "floorHeight": 8, "wallHeight": 3, "wallThickness": 0.1,
     "floorColor": [ 0.71, 0.81, 0.48 ], "wallColor": [ 0.91, 0.51, 0.10 ],
-    "machineModel": "M/01/5AM_0", "machineModelSize": [ 2.79, 3.09, 3.3 ],  // X, Y(평면), Z(높이). 가로·세로가 다르면 모델의 긴 변을 물체의 긴 변에 맞춤
+    "machineModel": "M/01/5AM_0", "machineModelSize": [ 2.79, 3.09, 3.3 ],  // X, Y(평면), Z(높이). 가로·세로가 다르면 모델의 긴 변을 물체의 긴 변에 맞춤 (기본 모델: 가로로 긴 설비 Rz 180, 세로로 긴 설비 Rz -90)
     "doorModel": "1.5: A/03/ACC700000, 3: A/03/ACC700100, A/03/ACC800300",  // 문 모델: "폭(m 이하): 모델" 을 쉼표로, 마지막 = 그보다 넓은 문. 원래 크기는 models
     "boxModel": "A/02/Frame_Box_0", "boxModelSize": [ 1, 1, 1 ],  // X, Y(평면), Z(높이)
     "rackModel": "W/07/s_truck_0",   // 랙·키팅 (RACK, Type 22) 모델. 원래 크기는 models (1.73 × 1.11, 높이 1.68). 평면만 늘리고 높이는 그대로
