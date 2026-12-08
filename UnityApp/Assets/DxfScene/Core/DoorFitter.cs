@@ -6,7 +6,7 @@ namespace DxfScene.Core
 {
     /// <summary>
     /// 문을 가까운 벽에 맞춘다 (같은 층, 장면 좌표 m).
-    ///  - 0.5 m 안에 벽이 있으면 그 벽 안의 문으로 본다: 방향 = 벽 방향, 위치 = 벽 중심선 위
+    ///  - 0.5 m 안에 벽이 있으면 그 벽 안의 문으로 본다: 방향 = 벽 방향 그대로, 위치 = 문 중심선을 벽 중심선에 맞춤
     ///  - 벽 사이 (벽 끝과 벽 끝 사이의 빈 곳) 에 있으면: 폭 = 벽 사이 거리, 위치 = 그 사이의 가운데
     ///  - 벽 사이가 아니면 (벽 안): 폭·높이 = 도면 그대로
     ///  두께는 어느 쪽이든 그대로.
@@ -134,7 +134,7 @@ namespace DxfScene.Core
                 var u = new Vec2(Math.Cos(bestLine.Angle), Math.Sin(bestLine.Angle));
                 var v = new Vec2(-u.Y, u.X);
                 double off = bestLine.Offset - Vec2.Dot(O, v);
-                Place(o, O + u * ((bestL + bestR) * 0.5) + v * off, bestR - bestL, dr.Depth, Snap(bestLine.Angle, dr.Rotation));
+                Place(o, O + u * ((bestL + bestR) * 0.5) + v * off, bestR - bestL, dr.Depth, bestLine.Angle);
                 return 1;
             }
 
@@ -145,18 +145,11 @@ namespace DxfScene.Core
             var w = lines.Where(l => l.Extent >= lf * 0.5).OrderByDescending(l => Math.Round(l.Along / 0.05)).ThenBy(l => l.Dist).FirstOrDefault();
             if (w == null) return 0;
             var wv = new Vec2(-Math.Sin(w.Angle), Math.Cos(w.Angle));
-            Place(o, O + wv * (w.Offset - Vec2.Dot(O, wv)), w.Extent, dr.Depth, Snap(w.Angle, dr.Rotation));
+            Place(o, O + wv * (w.Offset - Vec2.Dot(O, wv)), w.Extent, dr.Depth, w.Angle);
             return 2;
         }
 
-        /// <summary>벽 방향이 문 자신의 축 (0·90·180·270° 돌린 것) 과 2° 안이면 문의 축으로 (추정 벽의 작은 기울기를 문에 옮기지 않음)</summary>
-        static double Snap(double wall, double door)
-        {
-            double d = Mod(wall - door, Math.PI / 2);
-            if (d > Math.PI / 4) d -= Math.PI / 2;
-            return Math.Abs(d) < 2 * Math.PI / 180 ? wall - d : wall;
-        }
-
+        /// <summary>문을 벽 방향·중심선에 놓음 (두께는 그대로)</summary>
         static void Place(SceneObject o, Vec2 c, double width, double thick, double angle)
         {
             o.Kind = ObjKind.Box;

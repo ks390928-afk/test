@@ -37,8 +37,13 @@ namespace DxfScene.Core
             var done = new HashSet<long>();
             foreach (var kv in buckets)
             {
-                double ang = (kv.Key + 0.5) * BucketDeg * Math.PI / 180;
-                var dir = new Vec2(Math.Cos(ang), Math.Sin(ang));
+                // 기준 방향 = 버킷 안 선들의 실제 방향 (길이 가중 평균). 버킷 중심 각 (x.5°) 을 쓰면 벽이 0.5° 기울고
+                // 같은 직선 위의 먼 선끼리도 간격이 생겨 가짜 벽이 됨
+                double c0 = (kv.Key + 0.5) * BucketDeg * Math.PI / 180;
+                var cdir = new Vec2(Math.Cos(c0), Math.Sin(c0));
+                var sum = new Vec2(0, 0);
+                foreach (int id in kv.Value) sum = sum + Aligned(segs[id], cdir);
+                var dir = sum.Length > 1e-9 ? sum * (1 / sum.Length) : cdir;
                 var nrm = new Vec2(-dir.Y, dir.X);
 
                 // 2) 법선 방향 거리(D)와 진행 방향 구간(T0~T1)
@@ -74,11 +79,18 @@ namespace DxfScene.Core
                         if (t1 - t0 < minOverlap) continue;
                         long key = Math.Min(si.Id, sj.Id) * 10000000L + Math.Max(si.Id, sj.Id);
                         if (!done.Add(key)) continue;
-                        double dm = (si.D + sj.D) * 0.5, tm = (t0 + t1) * 0.5;
+                        // 벽 방향 = 두 선의 실제 방향 (길이 가중 평균) → 두께·중심선을 그 방향으로 다시 잼
+                        var pd = Aligned(segs[si.Id], dir) + Aligned(segs[sj.Id], dir);
+                        var wd = pd.Length > 1e-9 ? pd * (1 / pd.Length) : dir;
+                        var wn = new Vec2(-wd.Y, wd.X);
+                        var a = Measure(segs[si.Id], wd, wn); var b = Measure(segs[sj.Id], wd, wn);
+                        double wt0 = Math.Max(a.T0, b.T0), wt1 = Math.Min(a.T1, b.T1), wgap = Math.Abs(b.D - a.D);
+                        if (wt1 - wt0 < minOverlap || wgap < minT - 1 || wgap > maxT + 1) continue;
+                        double dm = (a.D + b.D) * 0.5, tm = (wt0 + wt1) * 0.5;
                         result.Add(new OrientedRect
                         {
-                            Center = dir * tm + nrm * dm,
-                            Width = t1 - t0, Depth = gap, Rotation = ang,
+                            Center = wd * tm + wn * dm,
+                            Width = wt1 - wt0, Depth = wgap, Rotation = Math.Atan2(wd.Y, wd.X),
                         });
                         pairs?.Add((si.Id, sj.Id));
                     }
@@ -132,6 +144,20 @@ namespace DxfScene.Core
                 if (len - cur >= minRest) { rest.Add((a + u * cur, b)); restSeg?.Add(i); }
             }
             return (walls, rest);
+        }
+
+        /// <summary>선분 방향 × 길이 (ref 와 같은 쪽을 보게 뒤집음)</summary>
+        static Vec2 Aligned(Seg g, Vec2 refDir)
+        {
+            var v = g.B - g.A;
+            return Vec2.Dot(v, refDir) < 0 ? v * -1 : v;
+        }
+
+        /// <summary>선분의 법선 방향 거리 (가운데) 와 진행 방향 구간</summary>
+        static S Measure(Seg g, Vec2 dir, Vec2 nrm)
+        {
+            double ta = Vec2.Dot(g.A, dir), tb = Vec2.Dot(g.B, dir);
+            return new S { D = (Vec2.Dot(g.A, nrm) + Vec2.Dot(g.B, nrm)) * 0.5, T0 = Math.Min(ta, tb), T1 = Math.Max(ta, tb) };
         }
 
         static double Overlap(S a, S b) => Math.Min(a.T1, b.T1) - Math.Max(a.T0, b.T0);

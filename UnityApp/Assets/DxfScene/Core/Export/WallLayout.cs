@@ -185,6 +185,7 @@ namespace DxfScene.Core.Export
         /// <summary>
         /// 벽 선분의 겹침 정리.
         ///  1) 같은 방향이고 법선 거리 mergeDist 이내에서 구간이 겹치는 선 (벽 양쪽 선, 외곽선의 마주보는 변, 같은 선 중복) → 중심선 1개
+        ///     (위치는 양쪽 선의 중간. 구간 길이의 25% 에 못 미치는 짧은 옆 조각은 위치 계산에서 뺌)
         ///  2) 벽 끝의 마감선 (벽 두께만큼의 짧은 직교선) 제거
         ///  3) L/T 접합부의 끝점을 상대 벽 중심선에 맞춤 (연장 / 잘라냄)
         /// group 은 색 등 묶음 번호. 합쳐진 선은 가장 긴 쪽의 group 을 갖는다.
@@ -272,15 +273,24 @@ namespace DxfScene.Core.Export
                         var ld = new Vec2(Math.Cos(lth), Math.Sin(lth));
                         if (Vec2.Dot(ld, dir) < 0) ld = ld * -1;
                         var ln = new Vec2(-ld.Y, ld.X);
-                        double lo = double.MaxValue, hi = double.MinValue, b0 = double.MaxValue, b1 = double.MinValue;
+                        double b0 = double.MaxValue, b1 = double.MinValue;
+                        var pos = new List<(double d, double l)>();
                         for (int k = s0; k < e; k++)
                         {
                             var sg = src[mem[k].i];
-                            double dd = (Vec2.Dot(sg.a, ln) + Vec2.Dot(sg.b, ln)) * 0.5;
-                            lo = Math.Min(lo, dd); hi = Math.Max(hi, dd);
+                            pos.Add(((Vec2.Dot(sg.a, ln) + Vec2.Dot(sg.b, ln)) * 0.5, Dist(sg.a, sg.b)));
                             double ta = Vec2.Dot(sg.a, ld), tb = Vec2.Dot(sg.b, ld);
                             b0 = Math.Min(b0, Math.Min(ta, tb)); b1 = Math.Max(b1, Math.Max(ta, tb));
                         }
+                        // 중심선 위치 = 선들의 최소/최대 중간. 단, 같은 위치 (±0.02 m) 의 선 길이 합이 구간의 25% 미만인 선은 빼고
+                        // (긴 벽 옆의 짧은 조각 때문에 긴 벽 전체가 옆으로 밀리지 않도록 → 문 중심선이 벽 중심선과 맞음)
+                        double lo = double.MaxValue, hi = double.MinValue, minCover = (b1 - b0) * 0.25;
+                        foreach (var (d, _) in pos)
+                        {
+                            if (pos.Where(q => Math.Abs(q.d - d) <= 0.02).Sum(q => q.l) < minCover) continue;
+                            lo = Math.Min(lo, d); hi = Math.Max(hi, d);
+                        }
+                        if (lo > hi) { lo = pos.Min(q => q.d); hi = pos.Max(q => q.d); }
                         double dm = (lo + hi) * 0.5;
                         int grp = byGroup.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key).First().Key;
                         merged.Add((ld * b0 + ln * dm, ld * b1 + ln * dm, grp));
