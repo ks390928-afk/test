@@ -401,7 +401,8 @@ namespace DxfScene.Core.Export
                 double h = Math.Max(o.Height, 0.01); // 바닥 면 등 높이 0 은 최소 두께
                 string name = ModelName(o, type);
                 var ms = s.ModelSize(name, type);
-                var col = HexColor(o.Cat.Color); // 3D 화면의 표시 색
+                // 색: BOX 만 3D 화면의 표시 색. Type 22 의 다른 종류 (PILLAR·TREE 등) 는 0 (모델 자체 색)
+                var col = type == LayoutType.Box ? HexColor(o.Cat.Color) : new LayoutColor(0, 0, 0);
                 double qx = r.Width / ms[0], qy = r.Depth / ms[1], qz = h / ms[2];
                 if (type == LayoutType.Tree)
                 {
