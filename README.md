@@ -198,7 +198,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 | TREE | 22 | Name = `A/02/Tree1_0`. BOX 와 같으나 Qx = Qy = Qz = 지름 / 5.5, Mz = 9.3 × Q (모양 그대로), Cr/Cg/Cb = 0. BOX 와 같은 자리에 섞여 나옴 |
 | CONVEYOR | 82 / 12 | 영역 → 중심선 경로. 층마다 첫 Type 12 앞에 Type 82 |
 | DOOR | 22 | Name = 문 폭별 DOOR 모델: **폭 1.5 m 이하 `A/03/ACC700000` (1 × 0.03, 높이 2.1), 3 m 이하 `A/03/ACC700100` (2.1 × 0.03, 높이 2.1), 그보다 넓으면 `A/03/ACC800300` (6 × 0.02, 높이 3)**. Group 3. P = 문 중심, Rz = 문 방향 (도), **Qx = 문 폭 / 모델 폭, Qy = 1 (두께는 모델 그대로)**, Qz = 도면에 높이 (블록 3D 높이·문자) 가 있으면 높이 / 모델 높이, 없으면 1 (모델 높이 그대로). M = (문 폭, 모델 두께, 높이). 벽 가까이의 문은 인식 때 벽에 맞춰 둡니다 (아래 "문 맞춤") |
-| WORKER | 22 | Name = WORKER 모델 (기본 `D/worker015_0` = S-Prodis 의 `Worker\worker015_0`, 출력 설정에서 변경). 사람 크기 그대로: Q = 1, M = 표시 상자 크기, 위치 = 중심, Rz = 방향 (-180~180 도, 블록 회전). **1 m 안 (외곽선끼리) 에 MACHINE 이 있으면 가장 가까운 MACHINE 쪽을 봄** (작업자 중심에서 가장 가까운 MACHINE 외곽선 위의 점 쪽. 정면 = 로컬 -Y, Rz 0 = 도면 아래쪽을 봄. 3D 표시도 같음. 숨긴·출력 제외한 MACHINE 도 봄) |
+| WORKER | 22 | Name = WORKER 모델 (기본 `A/07/worker015_0` = S-Prodis 의 `Accessory\07\worker015_0`, 출력 설정에서 변경. 예전 이름 `D/worker015_0` 은 설정을 읽을 때 바꿈). 사람 크기 그대로: Q = 1, M = 표시 상자 크기, 위치 = 중심, Rz = 방향 (-180~180 도, 블록 회전). **1 m 안 (외곽선끼리) 에 MACHINE 이 있으면 가장 가까운 MACHINE 쪽을 봄** (작업자 중심에서 가장 가까운 MACHINE 외곽선 위의 점 쪽. 3D 표시의 정면 = 로컬 -Y. S-Prodis 모델은 Rz 0 에서 도면 위쪽 (+Y) 을 보므로 Rz 는 180도 더함. 3D 표시도 같은 쪽을 봄. 숨긴·출력 제외한 MACHINE 도 봄) |
 
 - Type 22 의 Rz (도) 는 도면의 회전 각도 (반시계 +) 와 반대 방향 (시계 +) 으로 출력합니다.
 - 좌표는 m. 93 + 94 형식이면 모든 층·요소가 전체 범위 (93) 중심을 (0,0) 으로 한 공통 좌표라 1F·2F 의 위치 관계가 그대로 나옵니다 (층 맞춤은 층·안 확인 화면: 자동 또는 회전 지정 + 위치 보정). 91 형식이면 각 FLOOR 중심 기준. 숫자는 소수 3자리. "JSON 의 요소 1개를 1행으로 출력" (기본 ON) 이면 `e` 배열의 요소를 1행씩 씁니다.
@@ -220,7 +220,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
   "doorModel": "1.5: A/03/ACC700000, 3: A/03/ACC700100, A/03/ACC800300",  // 문 모델: "폭(m 이하): 모델" 을 쉼표로, 마지막 = 그보다 넓은 문 (모델 이름 하나만 쓰면 모든 문)
   "boxModel": "A/02/Frame_Box_0", "boxModelSize": [ 1, 1, 1 ],   // X, Y(평면), Z(높이)
   "rackModel": "W/07/s_truck_0",               // 랙·키팅 모델 (원래 크기는 models: 1.73, 1.11, 1.68)
-  "workerModel": "D/worker015_0",              // 작업자 모델 (Q = 1)
+  "workerModel": "A/07/worker015_0",              // 작업자 모델 (Q = 1)
   "pillarModel": "A/02/Pillar_6_0", "treeModel": "A/02/Tree1_0",  // 기둥·나무 모델 (원래 크기는 models)
   "useDisplayColor": true,                     // FLOOR/WALL 색 = 3D 표시 색
   "splitFloor": true,                          // FLOOR = 93 (전체 범위) + 94 (바닥 부분). false 면 층마다 91

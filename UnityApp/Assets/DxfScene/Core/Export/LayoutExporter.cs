@@ -476,7 +476,7 @@ namespace DxfScene.Core.Export
                 });
             }
 
-            // ---- WORKER: 작업자 모델을 사람 크기 그대로 (Q = 1). 위치 = 중심, Rz = 방향 (도), M = 표시 상자 크기 ----
+            // ---- WORKER: 작업자 모델을 사람 크기 그대로 (Q = 1). 위치 = 중심, Rz = 방향 (도, 모델 정면 = +Y 라서 표시 방향 + 180), M = 표시 상자 크기 ----
             //  1 m 안에 MACHINE 이 있으면 가장 가까운 MACHINE 쪽을 봄 (WorkerFacing, 표시와 같게 숨긴·제외한 MACHINE 도 봄)
             var facing = WorkerFacing.Compute(objs.Where(o => T(o) == LayoutType.Worker),
                                               model.Objects.Where(o => o.Cat != null && o.Kind != ObjKind.Label && T(o) == LayoutType.Machine));
@@ -490,7 +490,7 @@ namespace DxfScene.Core.Export
                 {
                     Type = 22, Id = NextId(22), Name = ModelName(o, LayoutType.Worker), Floor = no,
                     Px = p.X, Py = p.Y, Pz = Math.Max(0, o.Cat.Elevation) + ThinLift(Math.Max(o.Height, 0.01)), Qx = 1, Qy = 1, Qz = 1,
-                    Mx = r.Width, My = r.Depth, Mz = Math.Max(o.Height, 0.01), Rz = Heading(r.Rotation),
+                    Mx = r.Width, My = r.Depth, Mz = Math.Max(o.Height, 0.01), Rz = Heading(r.Rotation + Math.PI), // 모델의 정면 (Rz 0) = 도면 위쪽 (+Y), 표시의 정면 = 로컬 -Y → 180도
                 });
             }
 

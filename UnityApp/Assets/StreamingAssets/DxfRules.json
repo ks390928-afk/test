@@ -52,7 +52,7 @@
     "boxModel": "A/02/Frame_Box_0", "boxModelSize": [ 1, 1, 1 ],  // X, Y(평면), Z(높이)
     "rackModel": "W/07/s_truck_0",   // 랙·키팅 (RACK, Type 22) 모델. 원래 크기는 models (1.73 × 1.11, 높이 1.68). 평면만 늘리고 높이는 그대로
     "pillarModel": "A/02/Pillar_6_0", "treeModel": "A/02/Tree1_0",  // 기둥·나무 (Type 22) 모델. 원래 크기는 models
-    "workerModel": "D/worker015_0",  // 작업자 (Type 22) 모델. 사람 크기 그대로 (Q = 1), 위치·방향만 도면에서
+    "workerModel": "A/07/worker015_0",  // 작업자 (Type 22) 모델. 사람 크기 그대로 (Q = 1), 위치·방향만 도면에서
     "useDisplayColor": true,  // FLOOR/WALL 색 = 3D 표시 색 (false 면 floorColor / wallColor)
     "splitFloor": true,       // FLOOR = 93 (전체 범위) + 94 (바닥 부분), 바닥 없는 층은 92. false 면 층마다 91
     "noFloorType": 92,        // 바닥이 하나도 없는 층의 Type (92 또는 91)

@@ -131,6 +131,10 @@ export class ExportPanel {
         for (const m of d.models) if (!s.models.some(x => x.name === m.name)) s.models.push(structuredClone(m));
       }
       if (saved.nodeModels && typeof saved.nodeModels === 'object') Object.assign(s.nodeModels, saved.nodeModels);
+      // 예전 작업자 모델 이름 (D/worker015_0) → A/07/worker015_0
+      const oldWorker = 'D/worker015_0', newWorker = 'A/07/worker015_0';
+      if (s.workerModel === oldWorker) s.workerModel = newWorker;
+      for (const [k, v] of Object.entries(s.nodeModels)) if (v === oldWorker) s.nodeModels[k] = newWorker;
       if (saved.nodeTypes && typeof saved.nodeTypes === 'object')
         for (const [k, v] of Object.entries(saved.nodeTypes)) if (d.selectableTypes.includes(v)) s.nodeTypes[k] = v;
       // 출력 제외 (version 2 부터)

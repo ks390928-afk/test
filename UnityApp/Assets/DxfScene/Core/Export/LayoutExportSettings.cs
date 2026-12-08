@@ -84,7 +84,8 @@ namespace DxfScene.Core.Export
         public string BoxModel = "A/02/Frame_Box_0";
         public double[] BoxModelSize = { 1, 1, 1 };             // BOX 모델 원래 크기 X, Y(평면), Z(높이) (Q = 크기 / 이 값)
         public string RackModel = "W/07/s_truck_0";             // 랙 모델 (원래 크기는 모델 목록, 없으면 1.73 × 1.11 × 1.68)
-        public string WorkerModel = "D/worker015_0";            // 작업자 모델 (Q = 1)
+        public string WorkerModel = "A/07/worker015_0";         // 작업자 모델 (Q = 1). 예전 이름 D/worker015_0 은 읽을 때 바꿈
+        public const string OldWorkerModel = "D/worker015_0";
         public string PillarModel = "A/02/Pillar_6_0";          // 기둥 모델 (원래 크기는 모델 목록, 없으면 0.5 × 0.5 × 5)
         public string TreeModel = "A/02/Tree1_0";               // 나무 모델 (원래 크기는 모델 목록, 없으면 5.5 × 5.5 × 9.3)
         public bool OneLineElements = true;                     // JSON 에서 요소 1개를 1행으로 출력
@@ -242,6 +243,7 @@ namespace DxfScene.Core.Export
             BoxModel = d.GetStr("boxModel", BoxModel);
             RackModel = d.GetStr("rackModel", RackModel);
             WorkerModel = d.GetStr("workerModel", WorkerModel);
+            if (WorkerModel == OldWorkerModel) WorkerModel = "A/07/worker015_0"; // 예전 작업자 모델 이름
             PillarModel = d.GetStr("pillarModel", PillarModel);
             TreeModel = d.GetStr("treeModel", TreeModel);
             UseDisplayColor = d.GetBool("useDisplayColor", UseDisplayColor);
@@ -289,7 +291,7 @@ namespace DxfScene.Core.Export
             if (d.TryGetValue("nodeModels", out var no) && no is Dictionary<string, object> nd)
             {
                 NodeModels.Clear();
-                foreach (var kv in nd) if (kv.Value is string m && m.Trim().Length > 0) NodeModels[kv.Key] = m.Trim();
+                foreach (var kv in nd) if (kv.Value is string m && m.Trim().Length > 0) NodeModels[kv.Key] = m.Trim() == OldWorkerModel ? "A/07/worker015_0" : m.Trim();
             }
             // "nodeTypes": { "Equipment > 레이어: EQ > 0.3×0.3m": "WORKER", ... } → 트리 줄별 종류
             if (d.TryGetValue("nodeTypes", out var nto) && nto is Dictionary<string, object> ntd)
