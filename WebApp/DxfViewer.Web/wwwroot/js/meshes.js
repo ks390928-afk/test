@@ -15,17 +15,17 @@ const DefaultUV = tileUV(Tile.Side, 0.5, 0.5); // 그림 규칙이 없는 형태
 const lookTint = look => look === 'worker' ? 0.1 : look === 'box' ? 1 : 0.35;
 
 /**
- * 출력 종류에 맞춘 면 그림 (SurfaceLook.ForType 과 같음): MACHINE = 설비 (랙·차량은 제 그림), RACK = 랙,
+ * 출력 종류에 맞춘 면 그림 (SurfaceLook.ForType 과 같음): MACHINE = 설비 (랙·차량은 제 그림), RACK = 랙, TRUCK = 차량,
  * WORKER = 작업자, BOX = 상자, 나머지 = 단색. catLook = 규칙 파일의 요소 "look"
  */
 export function lookForType(type, catLook) {
   if (type === 'MACHINE') return catLook === 'rack' || catLook === 'vehicle' ? catLook : 'machine';
-  return type === 'RACK' ? 'rack' : type === 'WORKER' ? 'worker' : type === 'BOX' ? 'box' : null;
+  return type === 'RACK' ? 'rack' : type === 'TRUCK' ? 'vehicle' : type === 'WORKER' ? 'worker' : type === 'BOX' ? 'box' : null;
 }
 
 /** 물체 하나의 그림 (SurfaceLook.For 와 같음): 지정 모델에 그림이 있으면 그 그림, 아니면 종류의 그림. MACHINE·BOX·WORKER 만 */
 export function lookFor(type, catLook, modelLook) {
-  if (type !== 'MACHINE' && type !== 'RACK' && type !== 'BOX' && type !== 'WORKER') return null;
+  if (type !== 'MACHINE' && type !== 'RACK' && type !== 'TRUCK' && type !== 'BOX' && type !== 'WORKER') return null;
   return modelLook || lookForType(type, catLook);
 }
 

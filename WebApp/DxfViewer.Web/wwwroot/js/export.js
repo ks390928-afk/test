@@ -9,9 +9,9 @@ const $ = id => document.getElementById(id);
 const Sep = ' > ';
 const StoreKey = 'layoutconverter.layoutExport';
 const OldStoreKey = 'dxfviewer.layoutExport';   // 이름 바꾸기 전 저장값 (있으면 읽음)
-const UsesModel = t => t === 'MACHINE' || t === 'RACK' || t === 'BOX' || t === 'DOOR' || t === 'WORKER' || t === 'PILLAR' || t === 'TREE';
+const UsesModel = t => t === 'MACHINE' || t === 'RACK' || t === 'TRUCK' || t === 'BOX' || t === 'DOOR' || t === 'WORKER' || t === 'PILLAR' || t === 'TREE';
 const ScalarKeys = ['floorHeight', 'wallHeight', 'wallThickness', 'floorColor', 'wallColor', 'machineModel', 'machineModelSize',
-  'doorModel', 'boxModel', 'boxModelSize', 'rackModel', 'workerModel', 'pillarModel', 'treeModel', 'useDisplayColor', 'oneLineElements', 'optimizeWalls', 'wallMergeDistance',
+  'doorModel', 'boxModel', 'boxModelSize', 'rackModel', 'truckModel', 'workerModel', 'pillarModel', 'treeModel', 'useDisplayColor', 'oneLineElements', 'optimizeWalls', 'wallMergeDistance',
   'splitFloor', 'noFloorType', 'overallPerFloor', 'hideContained', 'containRatio', 'roadWidth'];
 const LabelWidth = 200;   // 출력 탭: 이름 칸 폭 (들여쓰기만큼 줄여 종류·모델 열을 맞춤)
 const Indent = 16;
@@ -89,7 +89,7 @@ export class ExportPanel {
     $('exDisplayColor').addEventListener('change', () => this.updateColorInputs());
     $('exSplitFloor').addEventListener('change', () => this.updateColorInputs());
     for (const id of ['exFloorColor', 'exWallColor']) $(id).addEventListener('input', () => this.updateColorInputs());
-    for (const id of ['exBoxModel', 'exMachineModel', 'exRackModel', 'exDoorModel', 'exWorkerModel', 'exPillarModel', 'exTreeModel', 'exModelList'])
+    for (const id of ['exBoxModel', 'exMachineModel', 'exRackModel', 'exTruckModel', 'exDoorModel', 'exWorkerModel', 'exPillarModel', 'exTreeModel', 'exModelList'])
       $(id).addEventListener('change', () => { this.updateModelRows(); this.host.typesChanged?.(); });
   }
 
@@ -178,6 +178,7 @@ export class ExportPanel {
     $('exMachineSize').value = s.machineModelSize.map(num).join(', ');
     $('exBoxModel').value = s.boxModel;
     $('exRackModel').value = s.rackModel;
+    $('exTruckModel').value = s.truckModel;
     $('exBoxSize').value = s.boxModelSize.map(num).join(', ');
     $('exWorkerModel').value = s.workerModel;
     $('exPillarModel').value = s.pillarModel;
@@ -219,6 +220,7 @@ export class ExportPanel {
     s.machineModelSize = ms;
     if (!(s.boxModel = $('exBoxModel').value.trim())) return fail('BOX 모델을 입력하세요');
     if (!(s.rackModel = $('exRackModel').value.trim())) return fail('RACK 모델을 입력하세요');
+    if (!(s.truckModel = $('exTruckModel').value.trim())) return fail('TRUCK 모델을 입력하세요');
     const bs = $('exBoxSize').value.split(/[,\s/]+/).filter(x => x).map(positive);
     if (bs.length !== 3 || bs.some(x => isNaN(x))) return fail('BOX 모델 크기는 0보다 큰 숫자 3개 (X,Y,Z) 로 입력하세요');
     s.boxModelSize = bs;
@@ -335,7 +337,7 @@ export class ExportPanel {
 
   /** 모델 칸의 선택지: 종류별 기본 모델 + 모델 목록 */
   fillModelNames() {
-    const names = ['exBoxModel', 'exMachineModel', 'exRackModel', 'exWorkerModel', 'exPillarModel', 'exTreeModel'].map(id => $(id).value.trim());
+    const names = ['exBoxModel', 'exMachineModel', 'exRackModel', 'exTruckModel', 'exWorkerModel', 'exPillarModel', 'exTreeModel'].map(id => $(id).value.trim());
     names.push(...parseDoorModels($('exDoorModel').value).map(x => x.name)); // 문은 폭별 모델 각각
     const m = parseModels($('exModelList').value);
     if (m.list) names.push(...m.list.map(x => x.name));
@@ -413,6 +415,7 @@ export class ExportPanel {
     if (model === $('exWorkerModel').value.trim()) return 'worker';
     if (model === $('exMachineModel').value.trim()) return 'machine';
     if (model === $('exRackModel').value.trim()) return 'rack';
+    if (model === $('exTruckModel').value.trim()) return 'vehicle';
     if (model === $('exBoxModel').value.trim()) return 'box';
     return this.S.exportDefaults.modelLooks?.[model] ?? null;
   }
@@ -426,7 +429,7 @@ export class ExportPanel {
 
   /** 종류의 기본 모델 (출력 설정 칸의 값) */
   typeModel(type) {
-    const id = { MACHINE: 'exMachineModel', RACK: 'exRackModel', BOX: 'exBoxModel', WORKER: 'exWorkerModel', PILLAR: 'exPillarModel', TREE: 'exTreeModel', DOOR: 'exDoorModel' }[type];
+    const id = { MACHINE: 'exMachineModel', RACK: 'exRackModel', TRUCK: 'exTruckModel', BOX: 'exBoxModel', WORKER: 'exWorkerModel', PILLAR: 'exPillarModel', TREE: 'exTreeModel', DOOR: 'exDoorModel' }[type];
     return id ? $(id).value.trim() : '';
   }
 

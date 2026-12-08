@@ -29,6 +29,7 @@ namespace DxfScene.Core
             {
                 case LayoutType.Machine: return catLook == "rack" || catLook == "vehicle" ? catLook : "machine";
                 case LayoutType.Rack: return "rack";
+                case LayoutType.Truck: return "vehicle";
                 case LayoutType.Worker: return "worker";
                 case LayoutType.Box: return "box";
                 default: return null;
@@ -41,7 +42,7 @@ namespace DxfScene.Core
         /// </summary>
         public static string For(LayoutType type, string catLook, string assignedModel, LayoutExportSettings s)
         {
-            if (type != LayoutType.Machine && type != LayoutType.Rack && type != LayoutType.Box && type != LayoutType.Worker) return null;
+            if (type != LayoutType.Machine && type != LayoutType.Rack && type != LayoutType.Truck && type != LayoutType.Box && type != LayoutType.Worker) return null;
             return ForModel(assignedModel, s) ?? ForType(type, catLook);
         }
 
@@ -53,6 +54,7 @@ namespace DxfScene.Core
             if (model == s.WorkerModel) return "worker";
             if (model == s.MachineModel) return "machine";
             if (model == s.RackModel) return "rack";
+            if (model == s.TruckModel) return "vehicle";
             if (model == s.BoxModel) return "box";
             return s.ModelLooks.TryGetValue(model, out var l) ? l : null;
         }

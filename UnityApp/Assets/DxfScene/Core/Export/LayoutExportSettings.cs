@@ -25,17 +25,18 @@ namespace DxfScene.Core.Export
         Tree,      // Type 22 (나무 모델 A/02/Tree1_0, 모양 그대로 같은 배율로 늘림)
         Border,    // Type 42 (경계선: WALL 처럼 점 목록, 두께 0.1 / 높이 0.02, Ox·Oy 없음)
         Road,      // Type 44 (도로: 중심선 점 목록, Ox = 도로 폭, Oy = 두께 0.1)
+        Truck,     // Type 22 (차량 모델 A/05/WINCAR_01_0: 모델의 긴 변을 물체의 긴 변에 맞춤, 높이는 작은 쪽 배율 Qz 0.5 ~ 2)
     }
 
     public static class LayoutTypes
     {
         /// <summary>설정 화면에서 고를 수 있는 종류 (None 제외)</summary>
         public static readonly LayoutType[] Selectable = { LayoutType.Floor, LayoutType.Wall, LayoutType.Border, LayoutType.Road, LayoutType.Box, LayoutType.Door, LayoutType.Conveyor,
-                                                            LayoutType.Machine, LayoutType.Rack, LayoutType.Pillar, LayoutType.Tree, LayoutType.Worker };
+                                                            LayoutType.Machine, LayoutType.Rack, LayoutType.Truck, LayoutType.Pillar, LayoutType.Tree, LayoutType.Worker };
 
         /// <summary>모델 (Type 22 의 Name) 을 쓰는 종류</summary>
         public static bool UsesModel(LayoutType t) =>
-            t == LayoutType.Machine || t == LayoutType.Rack || t == LayoutType.Box || t == LayoutType.Door || t == LayoutType.Worker || t == LayoutType.Pillar || t == LayoutType.Tree;
+            t == LayoutType.Machine || t == LayoutType.Rack || t == LayoutType.Truck || t == LayoutType.Box || t == LayoutType.Door || t == LayoutType.Worker || t == LayoutType.Pillar || t == LayoutType.Tree;
 
         public static string ToName(LayoutType t) => t.ToString().ToUpperInvariant();
 
@@ -84,6 +85,7 @@ namespace DxfScene.Core.Export
         public string BoxModel = "A/02/Frame_Box_0";
         public double[] BoxModelSize = { 1, 1, 1 };             // BOX 모델 원래 크기 X, Y(평면), Z(높이) (Q = 크기 / 이 값)
         public string RackModel = "W/07/s_truck_0";             // 랙 모델 (원래 크기는 모델 목록, 없으면 1.73 × 1.11 × 1.68)
+        public string TruckModel = "A/05/WINCAR_01_0";          // 차량 모델 (원래 크기는 모델 목록, 없으면 2.0 × 5.0 × 2.19)
         public string WorkerModel = "A/07/worker015_0";         // 작업자 모델 (Q = 1). 예전 이름 D/worker015_0 은 읽을 때 바꿈
         public const string OldWorkerModel = "D/worker015_0";
         static readonly double[][] OldMachineModelSizes = { new[] { 2.79, 3.09, 3.3 }, new[] { 2.9, 3.21, 3.3 } }; // 예전 MACHINE 모델 크기 (저장값이면 새 기본값으로 바꿈)
@@ -149,7 +151,7 @@ namespace DxfScene.Core.Export
 
         /// <summary>종류의 기본 모델 이름</summary>
         public string DefaultModel(LayoutType t) =>
-            t == LayoutType.Machine ? MachineModel : t == LayoutType.Rack ? RackModel : t == LayoutType.Box ? BoxModel : t == LayoutType.Door ? DoorModel :
+            t == LayoutType.Machine ? MachineModel : t == LayoutType.Rack ? RackModel : t == LayoutType.Truck ? TruckModel : t == LayoutType.Box ? BoxModel : t == LayoutType.Door ? DoorModel :
             t == LayoutType.Worker ? WorkerModel : t == LayoutType.Pillar ? PillarModel : t == LayoutType.Tree ? TreeModel : null;
 
         /// <summary>문 모델 지정 ("1.5: 모델A, 3: 모델B, 모델C" 또는 모델 이름 하나) → (폭 상한 m, 모델). 폭 없는 것은 상한 없음</summary>
@@ -202,7 +204,7 @@ namespace DxfScene.Core.Export
         {
             var m = Models.FirstOrDefault(x => x.Name == name);
             if (m != null) return new[] { m.X, m.Y, m.Z };
-            return t == LayoutType.Machine ? (double[])MachineModelSize.Clone() : t == LayoutType.Rack ? new[] { 1.73, 1.11, 1.68 } :
+            return t == LayoutType.Machine ? (double[])MachineModelSize.Clone() : t == LayoutType.Rack ? new[] { 1.73, 1.11, 1.68 } : t == LayoutType.Truck ? new[] { 2.0, 5.0, 2.19 } :
                    t == LayoutType.Pillar ? new[] { 0.5, 0.5, 5.0 } : t == LayoutType.Tree ? new[] { 5.5, 5.5, 9.3 } :
                    t == LayoutType.Door ? new[] { 1.05, 0.05, 2.1 } : (double[])BoxModelSize.Clone();
         }
@@ -244,6 +246,7 @@ namespace DxfScene.Core.Export
             var mms = d.GetNumList("machineModelSize"); // 예전 형식 (숫자 하나 = 정사각형) 은 무시하고 기본값
             BoxModel = d.GetStr("boxModel", BoxModel);
             RackModel = d.GetStr("rackModel", RackModel);
+            TruckModel = d.GetStr("truckModel", TruckModel);
             WorkerModel = d.GetStr("workerModel", WorkerModel);
             if (WorkerModel == OldWorkerModel) WorkerModel = "A/07/worker015_0"; // 예전 작업자 모델 이름
             PillarModel = d.GetStr("pillarModel", PillarModel);
@@ -357,6 +360,7 @@ namespace DxfScene.Core.Export
             Put(b != null && b.DoorModel != DoorModel, "doorModel", LayoutJson.Quote(DoorModel));
             Put(b != null && b.BoxModel != BoxModel, "boxModel", LayoutJson.Quote(BoxModel));
             Put(b != null && b.RackModel != RackModel, "rackModel", LayoutJson.Quote(RackModel));
+            Put(b != null && b.TruckModel != TruckModel, "truckModel", LayoutJson.Quote(TruckModel));
             Put(b != null && b.WorkerModel != WorkerModel, "workerModel", LayoutJson.Quote(WorkerModel));
             Put(b != null && b.PillarModel != PillarModel, "pillarModel", LayoutJson.Quote(PillarModel));
             Put(b != null && b.TreeModel != TreeModel, "treeModel", LayoutJson.Quote(TreeModel));

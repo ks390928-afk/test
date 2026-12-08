@@ -74,6 +74,8 @@
                     <TextBox Grid.Row="6" Grid.Column="4" x:Name="RoadWidthBox"/>
                     <TextBlock Grid.Row="7" Grid.Column="0" Text="RACK 모델" ToolTip="랙·키팅 (Type 22) 의 Name. 원래 크기는 모델 목록 (기본 1.73, 1.11, 1.68). 평면만 늘리고 높이는 모델 그대로"/>
                     <TextBox Grid.Row="7" Grid.Column="1" x:Name="RackModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
+                    <TextBlock Grid.Row="7" Grid.Column="3" Text="TRUCK 모델" ToolTip="차량 (Type 22) 의 Name. 원래 크기는 모델 목록 (기본 2.0, 5.0, 2.19). 모델의 긴 변을 물체의 긴 변에 맞추고 높이는 작은 쪽 배율 (Qz 0.5 ~ 2)"/>
+                    <TextBox Grid.Row="7" Grid.Column="4" x:Name="TruckModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
 
                     <CheckBox Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="5" x:Name="DisplayColorCheck" Margin="0,6,0,0"
                               Content="FLOOR / WALL 색에 3D 화면의 표시 색 사용 (해제하면 위의 FLOOR 색 / WALL 색)"

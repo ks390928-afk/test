@@ -51,7 +51,7 @@ namespace DxfScene.Core.Export
             var floor = Get(93) + Get(94) + Get(92) > 0
                 ? $"FLOOR 전체(93) {Get(93)} / 바닥(94) {Get(94)}" + (Get(92) > 0 ? $" / 바닥 없는 층(92) {Get(92)}" : Get(91) > 0 ? $" / 바닥 없는 층(91) {Get(91)}" : "")
                 : $"FLOOR {Get(91)}";
-            return $"{floor} / WALL {Get(43)}" + (Get(42) > 0 ? $" / BORDER {Get(42)}" : "") + (Get(44) > 0 ? $" / ROAD {Get(44)}" : "") + $" / Type22 (MACHINE·RACK·BOX·PILLAR·TREE·DOOR·WORKER) {Get(22)} / CONVEYOR {Get(12)}";
+            return $"{floor} / WALL {Get(43)}" + (Get(42) > 0 ? $" / BORDER {Get(42)}" : "") + (Get(44) > 0 ? $" / ROAD {Get(44)}" : "") + $" / Type22 (MACHINE·RACK·TRUCK·BOX·PILLAR·TREE·DOOR·WORKER) {Get(22)} / CONVEYOR {Get(12)}";
         }
     }
 
@@ -355,10 +355,10 @@ namespace DxfScene.Core.Export
                 }
             }
 
-            // ---- MACHINE·RACK: 외접 사각형 중심 / 크기 (평면만 늘리고 높이는 모델 그대로 Qz = 1) ----
+            // ---- MACHINE·RACK·TRUCK: 외접 사각형 중심 / 크기 (평면만 늘리고 높이는 모델 그대로 Qz = 1) ----
             //  가로·세로가 다른 모델 (설비 기본 모델 2.8 × 3.12·차량·랙 등) 은 방향 있는 사각형으로: 모델의 긴 변을 물체의 긴 변에 맞춰 회전
             //  MACHINE 기본 모델 (M/01/5AM_0) 만 따로: 모델의 긴 변 = 로컬 X 로 보고, 도면에서 가로로 긴 설비 = Rz 180, 세로로 긴 설비 = Rz -90
-            foreach (var o in objs.Where(o => T(o) == LayoutType.Machine || T(o) == LayoutType.Rack))
+            foreach (var o in objs.Where(o => T(o) == LayoutType.Machine || T(o) == LayoutType.Rack || T(o) == LayoutType.Truck))
             {
                 int no = FloorNo(o);
                 var mt = T(o);
@@ -386,13 +386,14 @@ namespace DxfScene.Core.Export
                     }
                     if ((w > d) != (ms[0] > ms[1])) { (w, d) = (d, w); rot += Math.PI / 2; } // 로컬 X 를 다른 변으로
                     double gx = w / ms[0], gy = d / ms[1];
-                    // 차량 모델 (WINCAR) 도 높이를 작은 쪽 배율에 맞춤 (5AM_0 과 같이 Qz 0.5 ~ 2, Mz = 모델 높이 × Qz). 그 밖은 Qz 1, Mz 0
-                    double gz = name == VehicleModel ? Math.Max(MachineMinQz, Math.Min(Math.Min(gx, gy), MachineMaxQz)) : 1;
+                    // TRUCK·차량 모델 (WINCAR) 은 높이를 작은 쪽 배율에 맞춤 (5AM_0 과 같이 Qz 0.5 ~ 2, Mz = 모델 높이 × Qz). 그 밖은 Qz 1, Mz 0
+                    bool scaleH = mt == LayoutType.Truck || name == VehicleModel;
+                    double gz = scaleH ? Math.Max(MachineMinQz, Math.Min(Math.Min(gx, gy), MachineMaxQz)) : 1;
                     Add(new LayoutElement
                     {
                         Type = 22, Id = NextId(22), Name = name, Floor = no,
                         Px = rp.X, Py = rp.Y, Qx = gx, Qy = gy, Qz = gz,
-                        Mx = w, My = d, Mz = name == VehicleModel ? ms[2] * gz : 0, Rz = Degrees(rot),
+                        Mx = w, My = d, Mz = scaleH ? ms[2] * gz : 0, Rz = Degrees(rot),
                     });
                     continue;
                 }
