@@ -989,7 +989,10 @@ namespace DxfViewer.Wpf
         // 3D 화면에서 고르기 (Ctrl+클릭 / Shift+드래그). 메뉴가 열려 있는 동안 대상을 하늘색으로 표시
         // ------------------------------------------------------------
 
-        /// <summary>화면 위치의 물체 (반투명 요소보다 불투명 요소 우선). 없으면 null</summary>
+        /// <summary>
+        /// 화면 위치의 가장 가까운 물체. 반투명한 바닥 면 (구역 등) 만 건너뜀 (그 아래 물체를 고르도록).
+        /// 반투명한 상자 (창·문·크레인 등) 는 뒤에 불투명한 바닥이 있어도 고름. 없으면 null
+        /// </summary>
         SceneObject PickAt(Point p)
         {
             var vp3 = Viewport.Viewport;
@@ -1003,7 +1006,7 @@ namespace DxfViewer.Wpf
             }, new PointHitTestParameters(q));
             if (hits.Count == 0) return null;
             hits.Sort((a, b) => a.d.CompareTo(b.d));
-            foreach (var h in hits) if (h.o.Cat.Alpha >= 0.99) return h.o;
+            foreach (var h in hits) if (!(h.o.Kind == ObjKind.Flat && h.o.Cat.Alpha < 0.99)) return h.o;
             return hits[0].o;
         }
 

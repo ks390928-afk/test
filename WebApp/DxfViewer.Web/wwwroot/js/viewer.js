@@ -35,6 +35,7 @@ export class Viewer {
     this.selGroup = new THREE.Group(); this.scene.add(this.selGroup);   // 선택 표시 (메뉴 대상)
     this.labels = [];             // { el, pos: Vector3 }
     this.onMenuClick = null; this.onBoxSelect = null;
+    this.skipPick = null; // (id) => 고르기에서 건너뛸 물체인지
     this.hlMaterial = new THREE.MeshLambertMaterial({ color: 0xFFEB3B, emissive: 0xFFA000, side: THREE.DoubleSide });
     this.selMaterial = new THREE.MeshBasicMaterial({ color: 0x00B8FF, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
     this.selEdgeMaterial = new THREE.LineBasicMaterial({ color: 0x0077FF, depthTest: false, transparent: true });
@@ -250,11 +251,18 @@ export class Viewer {
     return hits.find(x => !x.object.material.transparent) || hits[0];
   }
 
-  /** 화면 위치의 물체 번호 (-1 = 없음) */
+  /**
+   * 화면 위치의 물체 번호 (-1 = 없음): 가장 가까운 물체. skipPick(id) 가 true 인 물체 (반투명한 바닥 면 = 구역 등) 는
+   * 건너뜀 (그 아래 물체를 고르도록). 반투명한 상자 (창·문·크레인 등) 는 뒤에 불투명한 바닥이 있어도 고름
+   */
   pick(p) {
-    const hit = this.raycast(p);
-    if (!hit || !hit.object.userData.part) return -1;
-    return findObject(hit.object.userData.part, hit.face.a);
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(new THREE.Vector2(p.x / w * 2 - 1, -(p.y / h) * 2 + 1), this.camera);
+    const ids = rc.intersectObjects(this.root.children, false)
+      .filter(x => x.object.userData.part).map(x => findObject(x.object.userData.part, x.face.a)).filter(id => id >= 0);
+    if (ids.length === 0) return -1;
+    return ids.find(id => !this.skipPick?.(id)) ?? ids[0];
   }
 
   /** 물체의 바닥·윗면 꼭짓점이 모두 화면 사각형 안에 있는지 */

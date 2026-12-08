@@ -30,6 +30,8 @@ const viewer = new Viewer($('viewport'), $('labels'), $('selectBox'));
 let treeSel = null;   // 트리에서 고른 줄 (null = 없음) → 그 물체를 3D 에서 하늘색으로
 let menuSel = null;   // 메뉴가 열려 있는 동안의 대상 id (null = 메뉴 없음)
 viewer.onMenuClick = onViewMenuClick;
+// Ctrl+클릭으로 고를 때 반투명한 바닥 면 (구역 등) 은 건너뜀
+viewer.skipPick = id => { const o = S.objects[id]; return !!o && o.k === Kind.Flat && !!o.cat && o.cat.alpha < 0.99; };
 viewer.onBoxSelect = onBoxSelected;
 
 // ---------------- 공통 ----------------
