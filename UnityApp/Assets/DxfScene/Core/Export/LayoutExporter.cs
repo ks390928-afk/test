@@ -65,7 +65,8 @@ namespace DxfScene.Core.Export
     {
         public const double ThinWallMax = 0.6; // 이 두께 이하의 벽 도형은 중심선 1개로 출력 (m)
         public const double BorderThickness = 0.1, BorderHeight = 0.02; // BORDER (Type 42) 의 Mx / My
-        public const double RoadHeight = 0.02, RoadThickness = 0.1;     // ROAD (Type 44) 의 My / Oy (Mx 는 BORDER 와 같은 0.1)
+        public const double RoadHeight = 0.02, RoadThickness = 0.1;     // ROAD (Type 44) 의 My / Oy
+        public const double RoadMx = 0.2;                                 // ROAD (Type 44) 의 Mx
         public const double RoadMinLength = 1.0;                        // 이보다 짧은 선 모양 도로 조각 (점선 등) 은 출력 안 함 (m)
         public const double ThinHeight = 0.1; // 높이가 이것보다 낮은 요소 (바닥 면 등) 는 놓는 높이 Pz 를 이만큼 올림 (Z-fighting 방지)
 
@@ -344,7 +345,7 @@ namespace DxfScene.Core.Export
                     {
                         Type = 44, Id = NextId(44), Group = 2, Name = "ROAD", Floor = key.no,
                         Px = rel[0].X, Py = rel[0].Y, Pz = ThinLift(RoadHeight), Qx = rel[1].X, Qy = rel[1].Y,
-                        Mx = BorderThickness, My = RoadHeight, Mz = 0,
+                        Mx = RoadMx, My = RoadHeight, Mz = 0,
                         Cr = 0.78, Cg = 0.78, Cb = 0,
                         Ix = 0, Iy = 1, Ox = key.width, Oy = RoadThickness,
                         Wx = 0.16, Wy = 0.03, Wz = 0.03,
