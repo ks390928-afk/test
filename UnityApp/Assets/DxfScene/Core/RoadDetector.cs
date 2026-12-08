@@ -50,7 +50,7 @@ namespace DxfScene.Core
                 if (best == null) continue;
                 used.Add(oi); used.Add(bestI);
                 best.Segs.UnionWith(o.segs); best.Segs.UnionWith(loops[bestI].segs);
-                best.Pieces = Band(best.Outer, best.Inner, best.Centers);
+                best.Pieces = Band(best.Outer, best.Inner, best.Gap, best.Centers);
                 rings.Add(best);
             }
             return rings;
@@ -164,16 +164,30 @@ namespace DxfScene.Core
         // ------------------------------------------------------------
         // 두 고리 사이 띠 → 작은 다각형 여러 개 (안쪽 고리를 따라 약 100m 씩)
         // ------------------------------------------------------------
-        static List<List<Vec2>> Band(List<Vec2> outer, List<Vec2> inner, List<List<Vec2>> centers)
+        static List<List<Vec2>> Band(List<Vec2> outer, List<Vec2> inner, double gap, List<List<Vec2>> centers)
         {
             const double Step = 5000, PieceLen = 100000; // mm
-            // 안쪽 고리를 촘촘히 (꼭짓점은 유지)
+            // 안쪽 고리를 바깥쪽 (띠 쪽) 으로 미는 단위 법선: 반시계 고리면 진행 방향의 오른쪽
+            double sign = PolygonUtil.SignedArea(inner) >= 0 ? 1 : -1;
+            Vec2 Normal(Vec2 a, Vec2 b) { var d = b - a; double l = d.Length; return l < 1e-9 ? new Vec2(0, 0) : new Vec2(d.Y, -d.X) * (sign / l); }
+            // 안쪽 고리를 촘촘히 (꼭짓점은 유지). 중심선 점 = 안쪽 선을 도로 폭의 절반만큼 바깥으로 민 선 위의 점
+            //  (꼭짓점은 양쪽 변의 법선을 합친 방향으로 밀어, 꺾이는 각도가 안쪽 선과 같게 = 도면의 원호 분할 각도 그대로)
             var q = new List<Vec2>();
-            for (int i = 0; i < inner.Count; i++)
+            var cq = new List<Vec2>();
+            int m = inner.Count;
+            for (int i = 0; i < m; i++)
             {
-                var a = inner[i]; var b = inner[(i + 1) % inner.Count];
+                var a = inner[i]; var b = inner[(i + 1) % m];
+                var n0 = Normal(inner[(i - 1 + m) % m], a); var n1 = Normal(a, b);
+                double dot = n0.X * n1.X + n0.Y * n1.Y;
+                var miter = dot > -0.9 ? (n0 + n1) * (1 / (1 + dot)) : n1; // 꼭짓점: 두 법선의 합 방향, 길이 = 1/cos(반각)
                 int n = Math.Max(1, (int)Math.Ceiling((b - a).Length / Step));
-                for (int k = 0; k < n; k++) q.Add(a + (b - a) * ((double)k / n));
+                for (int k = 0; k < n; k++)
+                {
+                    var x = a + (b - a) * ((double)k / n);
+                    q.Add(x);
+                    cq.Add(x + (k == 0 ? miter : n1) * (gap * 0.5));
+                }
             }
             var p = q.Select(x => Dist(outer, x).q).ToList(); // 바깥 고리 위 대응점
             var res = new List<List<Vec2>>();
@@ -187,9 +201,9 @@ namespace DxfScene.Core
                 for (int k = start; k <= end; k++) poly.Add(q[k % q.Count]);
                 for (int k = end; k >= start; k--) poly.Add(p[k % q.Count]);
                 res.Add(poly);
-                // 중심선 = 안쪽 점과 바깥 대응점의 중간 (다음 조각과 같은 점에서 이어짐)
+                // 중심선 (다음 조각과 같은 점에서 이어짐)
                 var center = new List<Vec2>();
-                for (int k = start; k <= end; k++) center.Add((q[k % q.Count] + p[k % q.Count]) * 0.5);
+                for (int k = start; k <= end; k++) center.Add(cq[k % q.Count]);
                 centers.Add(center);
                 start = end;
             }
