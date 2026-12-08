@@ -60,6 +60,8 @@ class Program
             foreach (var kv in b.CandidatesByFloor()) sel[kv.Key] = kv.Value[0];
             if (sel.Count == 0 && b.Regions.Count > 0) sel[1] = b.Regions[0];
         }
+        // ROT=<도> 이면 모든 층을 그만큼 회전 (층·안 확인 화면의 회전과 같음)
+        if (int.TryParse(Environment.GetEnvironmentVariable("ROT"), out int rotDeg)) foreach (var r in sel.Values) r.Rotation = rotDeg;
         var model = b.Build(sel, s => Console.WriteLine($"[{sw.ElapsedMilliseconds,6}ms] {s}"));
         foreach (var l in model.Log) Console.WriteLine("  " + l);
         foreach (var kv in model.CountByCategory().OrderByDescending(k => k.Value)) Console.WriteLine($"  {kv.Key,-18} {kv.Value}");
