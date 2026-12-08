@@ -92,7 +92,14 @@ export class Viewer {
     }
   }
 
-  /** 범위 (장면 m) 전체가 보이게 */
+  /** 처음 보기: 도면 아래쪽 (−Y) 에서 정면으로, 좌우 기울기 없이 pitch 도 위에서 전체를 봄 */
+  frontView(b, top, pitch = 45) {
+    const a = THREE.MathUtils.degToRad(pitch);
+    this.camera.position.copy(this.target).add(new THREE.Vector3(0, -Math.cos(a), Math.sin(a)));
+    this.zoomAll(b, top);
+  }
+
+  /** 범위 (장면 m) 전체가 보이게 (지금 보는 방향 그대로) */
   zoomAll(b, top) {
     if (!b) return;
     const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, cz = top / 2;

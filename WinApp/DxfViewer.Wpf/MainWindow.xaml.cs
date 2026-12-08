@@ -393,7 +393,7 @@ namespace DxfViewer.Wpf
             TypesChanged(); // 트리 줄별 종류·모델에 따른 면 그림 (처음에는 카테고리 종류로 만듦)
             InitContainment(); // 겹친 요소 숨기기 (설정대로)
             if (OutputTab.IsChecked == true) ExportPane.ShowColumns(true);
-            ZoomAll();
+            FrontView();
         }
 
         void AddPart((int floor, string cat, string look) key, ScenePart part)
@@ -516,13 +516,29 @@ namespace DxfViewer.Wpf
             UpdateHiddenInfo();
         }
 
-        void ZoomAll()
+        /// <summary>처음 보기의 내려다보는 각도 (도)</summary>
+        const double FrontPitch = 45;
+
+        /// <summary>처음 보기: 도면 아래쪽 (−Y) 에서 정면으로, 좌우 기울기 없이 45도 위에서 전체를 봄</summary>
+        void FrontView()
+        {
+            if (Viewport.Camera is ProjectionCamera cam)
+            {
+                double a = FrontPitch * Math.PI / 180;
+                cam.LookDirection = new Vector3D(0, Math.Cos(a), -Math.Sin(a));
+                cam.UpDirection = new Vector3D(0, 0, 1);
+            }
+            ZoomAll(0);
+        }
+
+        /// <summary>전체 보기: 지금 보는 방향 그대로 전체가 들어오게</summary>
+        void ZoomAll(double animMs = 300)
         {
             var b = _model?.Bounds ?? Bounds2.Empty;
             if (!b.Valid) { Viewport.ZoomExtents(); return; }
             double top = _model.Floors.Count > 0 ? _model.Floors.Max(f => f.Elevation) + _rules.StoryHeight : 5;
             var rect = new Rect3D(b.MinX, b.MinY, 0, b.Width, b.Height, top);
-            Viewport.ZoomExtents(rect, 300);
+            Viewport.ZoomExtents(rect, animMs);
             Viewport.Camera.NearPlaneDistance = 0.1;
             Viewport.Camera.FarPlaneDistance = Math.Max(5000, Math.Max(b.Width, b.Height) * 20);
         }

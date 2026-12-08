@@ -321,7 +321,7 @@ function showScene(sc) {
   buildViewToggles();
   if (outputTab) exportPanel.showColumns(true);
   applyVisibility();
-  zoomAll();
+  viewer.frontView(S.bounds, sceneTop()); // 처음 보기 = 정면 45도
 }
 
 const drawable = o => o.cat && o.k !== Kind.Label && o.cat.id !== 'Label';
@@ -394,9 +394,13 @@ function applyVisibility() {
   updateSelection();
 }
 
+/** 장면 맨 위 높이 (맨 위층 + 층 높이) */
+function sceneTop() {
+  return S.floors.length ? Math.max(...S.floors.map(f => f.elevation)) + S.storyHeight : 5;
+}
+
 function zoomAll() {
-  const top = S.floors.length ? Math.max(...S.floors.map(f => f.elevation)) + S.storyHeight : 5;
-  viewer.zoomAll(S.bounds, top);
+  viewer.zoomAll(S.bounds, sceneTop());
 }
 
 function buildViewToggles() {
