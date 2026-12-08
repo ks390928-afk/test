@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -65,14 +66,37 @@ namespace DxfViewer.Web
                 });
             });
 
-            app.MapGet("/api/files/{id}/overview.png", (string id) =>
+            app.MapGet("/api/files/{id}/overview.png", (string id, HttpRequest req) =>
             {
                 var s = store.Get(id);
                 if (s?.Overview == null) return NotFound();
+                // ?x0=&y0=&x1=&y1=&w=&h= 이면 그 범위 (도면 좌표 mm) 만 확대해서 그림
+                var q = req.Query;
+                if (q.ContainsKey("x0") && s.Builder != null)
+                {
+                    double Q(string k) => double.TryParse(q[k], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
+                    int w = Math.Clamp((int)Q("w"), 16, 4096), h = Math.Clamp((int)Q("h"), 16, 4096);
+                    var view = new Bounds2 { MinX = Q("x0"), MinY = Q("y0"), MaxX = Q("x1"), MaxY = Q("y1") };
+                    if (!(view.Width > 0 && view.Height > 0)) return Error("범위가 잘못되었습니다");
+                    return Results.File(OverviewImage.RenderView(s.Builder, view, w, h), "image/png");
+                }
                 return Results.File(s.Overview.Png, "image/png");
             });
 
-            // 본문: { regions: [{ index, include, floor (층 번호 또는 null), offsetX, offsetY, rotation (0/90/180/270 또는 null = 자동) }], chosen: { "층": 영역 번호 } }
+            // 점 맞춤: 클릭한 점 (도면 좌표 mm) 을 r (mm) 안의 가장 가까운 선 끝점에 붙임
+            app.MapGet("/api/files/{id}/snap", (string id, HttpRequest req) =>
+            {
+                var s = store.Get(id);
+                if (s?.Builder == null) return NotFound();
+                double Q(string k) => double.TryParse(req.Query[k], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
+                var p = new Vec2(Q("x"), Q("y"));
+                var hit = OverviewRaster.Snap(s.Builder.Drawing, p, Math.Max(0, Q("r")));
+                var r = hit ?? p;
+                return Results.Json(new { x = r.X, y = r.Y, snapped = hit.HasValue });
+            });
+
+            // 본문: { regions: [{ index, include, floor (층 번호 또는 null), offsetX, offsetY, rotation (0/90/180/270 또는 null = 자동),
+            //                     pins: [{ x, y, ref, rx, ry }] (점 맞춤: 이 영역의 점 x,y ↔ 영역 ref 의 같은 점 rx,ry, 도면 좌표 mm) }], chosen: { "층": 영역 번호 } }
             app.MapPost("/api/files/{id}/build", async (string id, HttpRequest req) =>
             {
                 var s = store.Get(id);
@@ -90,6 +114,10 @@ namespace DxfViewer.Web
                         r.Offset = new Vec2(Num(e, "offsetX"), Num(e, "offsetY"));
                         r.Rotation = e.TryGetProperty("rotation", out var ro) && ro.ValueKind == JsonValueKind.Number
                             ? ((int)Math.Round(ro.GetDouble() / 90) * 90 % 360 + 360) % 360 : (int?)null;
+                        r.Pins.Clear();
+                        if (e.TryGetProperty("pins", out var pe) && pe.ValueKind == JsonValueKind.Array)
+                            foreach (var p in pe.EnumerateArray())
+                                r.Pins.Add(new AlignPin { Here = new Vec2(Num(p, "x"), Num(p, "y")), RefIndex = (int)Num(p, "ref"), There = new Vec2(Num(p, "rx"), Num(p, "ry")) });
                     }
                 var sel = new Dictionary<int, Region>();
                 if (root.TryGetProperty("chosen", out var ch))

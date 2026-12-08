@@ -128,7 +128,11 @@
     <div id="viewport"></div>
     <div id="labels"></div>
     <div id="selectBox" hidden></div>
-    <div id="overview" hidden><canvas id="overviewCanvas"></canvas></div>
+    <div id="overview" hidden>
+      <canvas id="overviewCanvas"></canvas>
+      <div id="ovHint" hidden></div>
+      <button id="ovFitButton" class="btn" title="도면 전체가 보이도록">전체 보기</button>
+    </div>
     <!-- 3D 화면 안의 버튼 (3D 보기일 때만) -->
     <button id="zoomAllButton" class="btn" title="모든 물체가 보이도록 (보는 방향은 그대로)" hidden>전체 보기</button>
     <div id="hint">도면 파일 (DXF·DWG) 을 열거나 여기로 끌어다 놓으세요</div>

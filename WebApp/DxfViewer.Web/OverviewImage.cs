@@ -26,24 +26,14 @@ namespace DxfViewer.Web
             bb = bb.Expand(Math.Max(bb.Width, bb.Height) * 0.02);
             double scale = MaxSide / Math.Max(bb.Width, bb.Height);
             int w = Math.Max(16, (int)(bb.Width * scale)), h = Math.Max(16, (int)(bb.Height * scale));
-            var px = new byte[w * h]; // 회색조 (255 = 흰색)
-            for (int i = 0; i < px.Length; i++) px[i] = 255;
-            foreach (var m in b.Drawing.Marks)
-            {
-                if (!m.IsSegment) continue;
-                double x0 = (m.A.X - bb.MinX) * scale, y0 = (bb.MaxY - m.A.Y) * scale;
-                double x1 = (m.B.X - bb.MinX) * scale, y1 = (bb.MaxY - m.B.Y) * scale;
-                int n = (int)Math.Min(4000, Math.Ceiling(Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0))));
-                for (int i = 0; i <= n; i++)
-                {
-                    double t = n == 0 ? 0 : (double)i / n;
-                    int x = (int)(x0 + (x1 - x0) * t), y = (int)(y0 + (y1 - y0) * t);
-                    if (x < 0 || y < 0 || x >= w || y >= h) continue;
-                    px[y * w + x] = 64;
-                }
-            }
+            var view = new Bounds2 { MinX = bb.MinX, MaxX = bb.MinX + w / scale, MinY = bb.MaxY - h / scale, MaxY = bb.MaxY };
+            var px = OverviewRaster.Render(b.Drawing, view, w, h);
             return new OverviewImage { Png = EncodeGray(px, w, h), Width = w, Height = h, MinX = bb.MinX, MaxY = bb.MaxY, Scale = scale };
         }
+
+        /// <summary>확대한 범위 (도면 좌표 mm) 만 w × h PNG 로 (점 맞춤 화면에서 확대할 때)</summary>
+        public static byte[] RenderView(DxfSceneBuilder b, Bounds2 view, int w, int h)
+            => EncodeGray(OverviewRaster.Render(b.Drawing, view, w, h), w, h);
 
         // ---- 간단한 PNG 인코더 (8비트 회색조) ----
         static byte[] EncodeGray(byte[] px, int w, int h)

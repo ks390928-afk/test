@@ -104,6 +104,8 @@ namespace DxfViewer.Web
                         w.WriteNumber("rotation", f.Rotation);                       // 층 맞춤 회전 (도)
                         w.WriteBoolean("autoAligned", f.Region?.AutoAligned ?? false); // 자동 맞춤으로 정했는지
                         w.WriteNumber("alignScore", Math.Round(f.Region?.AlignScore ?? 0, 3));
+                        w.WriteString("alignedBy", (f.Region?.AlignedBy ?? AlignKind.None).ToString()); // Base / LowerLeft / Frame / Auto / Pins
+                        w.WriteNumber("alignRef", f.Region?.AlignRef ?? 0);                         // 점 맞춤의 기준 영역
                         w.WriteEndObject();
                     }
                     w.WriteEndArray();

@@ -48,7 +48,7 @@ namespace DxfScene.Core
             // 4) 연결요소
             var label = new int[nx * ny];
             for (int i = 0; i < label.Length; i++) label[i] = -1;
-            var comps = new List<(Bounds2 b, int count)>();
+            var comps = new List<(Bounds2 b, int count, bool frame)>();
             var q = new Queue<int>();
             for (int s = 0; s < dil.Length; s++)
             {
@@ -69,7 +69,7 @@ namespace DxfScene.Core
                     if (cx > 0) Visit(c - 1); if (cx < nx - 1) Visit(c + 1);
                     if (cy > 0) Visit(c - nx); if (cy < ny - 1) Visit(c + nx);
                 }
-                comps.Add((b, cnt));
+                comps.Add((b, cnt, false));
 
                 void Visit(int k)
                 {
@@ -79,14 +79,14 @@ namespace DxfScene.Core
 
             // 5) 도면 테두리(긴 선으로 된 사각형) 안의 요소는 한 영역으로 묶는다
             var frames = FindFrames(longSegs, longSide * 0.005);
-            foreach (var f in frames) comps.Add((f, 0));
+            foreach (var f in frames) comps.Add((f, 0, true));
             // 다른 요소 안에 완전히 들어간 요소는 병합
             var list = comps.Where(c => c.b.Valid).OrderByDescending(c => c.b.Area).ToList();
-            var merged = new List<(Bounds2 b, int count)>();
+            var merged = new List<(Bounds2 b, int count, bool frame)>();
             foreach (var c in list)
             {
                 int host = merged.FindIndex(m => m.b.Expand(cell).Contains(c.b));
-                if (host >= 0) merged[host] = (merged[host].b, merged[host].count + c.count);
+                if (host >= 0) merged[host] = (merged[host].b, merged[host].count + c.count, merged[host].frame);
                 else merged.Add(c);
             }
 
@@ -97,7 +97,7 @@ namespace DxfScene.Core
             {
                 if (m.b.Area < maxArea * rules.RegionMinAreaRatio) continue;
                 if (m.count < maxCount * 0.02 && m.count > 0) continue;
-                regions.Add(new Region { Bounds = m.b, MarkCount = m.count });
+                regions.Add(new Region { Bounds = m.b, MarkCount = m.count, HasFrame = m.frame });
             }
             // 위→아래, 왼쪽→오른쪽 순으로 번호
             regions = regions.OrderByDescending(r => Math.Round(r.Bounds.MaxY / (longSide * 0.05)))

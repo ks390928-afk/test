@@ -62,8 +62,16 @@ class Program
         }
         // ROT=<도> 이면 모든 층을 그만큼 회전 (층·안 확인 화면의 회전과 같음)
         if (int.TryParse(Environment.GetEnvironmentVariable("ROT"), out int rotDeg)) foreach (var r in sel.Values) r.Rotation = rotDeg;
+        // PINS="2:x,y>1:x,y;2:x,y>1:x,y" 이면 점 맞춤 (영역 2 의 점 x,y ↔ 영역 1 의 점, 도면 좌표 mm)
+        foreach (var pin in (Environment.GetEnvironmentVariable("PINS") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var lr = pin.Split('>'); var h = lr[0].Split(':'); var t = lr[1].Split(':');
+            var hp = h[1].Split(',').Select(double.Parse).ToArray(); var tp = t[1].Split(',').Select(double.Parse).ToArray();
+            b.Regions.First(x => x.Index == int.Parse(h[0])).Pins.Add(new AlignPin { Here = new Vec2(hp[0], hp[1]), RefIndex = int.Parse(t[0]), There = new Vec2(tp[0], tp[1]) });
+        }
         var model = b.Build(sel, s => Console.WriteLine($"[{sw.ElapsedMilliseconds,6}ms] {s}"));
         foreach (var l in model.Log) Console.WriteLine("  " + l);
+        foreach (var f in model.Floors) Console.WriteLine($"  floor {f.Floor}: #{f.Region?.Index} rot {f.Rotation} offset ({f.Offset.X:F3}, {f.Offset.Y:F3}) {f.Region?.AlignedBy}");
         foreach (var kv in model.CountByCategory().OrderByDescending(k => k.Value)) Console.WriteLine($"  {kv.Key,-18} {kv.Value}");
         Console.WriteLine($"total {sw.ElapsedMilliseconds}ms");
 

@@ -3,6 +3,7 @@ import { Viewer } from './viewer.js';
 import { Kind, buildPart, makeMaterial, lookFor, workerFacing, facingRect } from './meshes.js';
 import { ExportPanel } from './export.js';
 import { showMenu, hideMenu } from './menu.js';
+import { Overview } from './overview.js';
 
 const $ = id => document.getElementById(id);
 const MaxUndo = 30;
@@ -33,6 +34,9 @@ viewer.onMenuClick = onViewMenuClick;
 // Ctrl+클릭으로 고를 때 반투명한 바닥 면 (구역 등) 은 건너뜀
 viewer.skipPick = id => { const o = S.objects[id]; return !!o && o.k === Kind.Flat && !!o.cat && o.cat.alpha < 0.99; };
 viewer.onBoxSelect = onBoxSelected;
+const overview = new Overview($('overview'), $('overviewCanvas'));
+overview.drawExtra = drawFrames;
+overview.onPick = onOverviewPick;
 
 // ---------------- 공통 ----------------
 function setStatus(s) { $('statusText').textContent = s || ''; $('busyText').textContent = s || '처리 중…'; }
@@ -79,6 +83,8 @@ function showMode(mode) {
   $('viewPanel').hidden = mode !== 'view';
   $('zoomAllButton').hidden = mode !== 'view';
   $('overview').hidden = mode !== 'setup';
+  if (mode !== 'setup') endPick();
+  else overview.redraw();
   $('hint').hidden = mode !== 'start';
   $('busy').hidden = mode !== 'busy';
 }
@@ -130,7 +136,7 @@ async function afterAnalyze(token) {
   await waitFor(['ready'], token);
   S.info = await api(`/api/files/${S.id}/regions`);
   buildSetupUi();
-  await drawOverview();
+  await overview.load(S.id, S.info.overview);
   const rs = S.info.regions;
   if (rs.length === 1 && rs[0].floor != null) await doBuild();
   else showMode('setup');
@@ -148,14 +154,18 @@ function buildSetupUi() {
     if (r.altLabel) det += `  안: “${short(r.altLabel)}”`;
     box.innerHTML = `<label><input type="checkbox" class="inc"> <b>#${r.index}</b></label><span class="det"></span>
       <div class="row">층 <input type="text" class="fl"> &nbsp;위치 보정 X <input type="text" class="ox" value="0"> Y <input type="text" class="oy" value="0"> m</div>
-      <div class="row">회전 <select class="rot"><option value="auto">자동</option><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select><span class="note"></span></div>`;
+      <div class="row">회전 <select class="rot"><option value="auto">자동</option><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select><span class="note"></span></div>
+      <div class="row"><button class="btn pinbtn" title="이 영역의 점 (건물 모서리 등) 과 아래층 영역의 같은 점을 차례로 클릭해 위치를 맞춤. 2쌍을 고르면 회전도 맞춤">점 맞춤</button><span class="pininfo"></span><a href="#" class="pinclear" hidden>지우기</a></div>`;
     box.querySelector('.det').textContent = det;
     const inc = box.querySelector('.inc'), fl = box.querySelector('.fl');
     inc.checked = r.include;
     fl.value = r.floor != null ? floorName(r.floor) : '';
-    const row = { r, inc, fl, ox: box.querySelector('.ox'), oy: box.querySelector('.oy'), rot: box.querySelector('.rot'), note: box.querySelector('.note') };
+    const row = { r, inc, fl, ox: box.querySelector('.ox'), oy: box.querySelector('.oy'), rot: box.querySelector('.rot'), note: box.querySelector('.note'),
+                  pins: [], pinBtn: box.querySelector('.pinbtn'), pinInfo: box.querySelector('.pininfo'), pinClear: box.querySelector('.pinclear') };
+    row.pinBtn.addEventListener('click', () => S.pick?.row === row ? endPick() : startPick(row));
+    row.pinClear.addEventListener('click', e => { e.preventDefault(); row.pins = []; if (S.pick?.row === row) endPick(); updatePinUi(row); overview.redraw(); });
     S.setup.rows.set(r.index, row);
-    inc.addEventListener('change', () => { box.querySelectorAll('.row input, .row select').forEach(i => i.disabled = !inc.checked); refreshChoices(); });
+    inc.addEventListener('change', () => { box.querySelectorAll('.row input, .row select, .row button').forEach(i => i.disabled = !inc.checked); refreshChoices(); });
     fl.addEventListener('input', refreshChoices);
     list.appendChild(box);
   }
@@ -190,7 +200,7 @@ function refreshChoices() {
       const l = document.createElement('label');
       const rb = document.createElement('input');
       rb.type = 'radio'; rb.name = 'alt' + fl; rb.checked = chosen.get(fl) === i;
-      rb.addEventListener('change', () => { chosen.set(fl, i); drawFrames(); });
+      rb.addEventListener('change', () => { chosen.set(fl, i); overview.redraw(); });
       l.append(rb, ' ' + (r.altLabel ? `#${i} “${short(r.altLabel)}”` : `#${i}`));
       g.appendChild(l);
     }
@@ -199,43 +209,137 @@ function refreshChoices() {
   const need = rows.filter(x => x.inc.checked && x.eff == null);
   $('setupWarning').textContent = need.length ? `층이 입력되지 않은 영역이 있습니다: ${need.map(x => '#' + x.r.index).join(', ')}` : '';
   $('buildButton').disabled = need.length > 0 || chosen.size === 0;
-  drawFrames();
+  overview.redraw();
 }
 
-// 개요도 (도면 축소 그림 + 영역 번호)
-let overviewImg = null;
-async function drawOverview() {
-  const ov = S.info.overview;
-  const cv = $('overviewCanvas');
-  cv.width = ov.width; cv.height = ov.height;
-  overviewImg = new Image();
-  overviewImg.src = `/api/files/${S.id}/overview.png?t=${Date.now()}`;
-  await overviewImg.decode().catch(() => {});
-  drawFrames();
-}
-
-function drawFrames() {
-  const ov = S.info?.overview;
-  if (!ov || !S.setup) return;
-  const cv = $('overviewCanvas'), g = cv.getContext('2d');
-  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
-  if (overviewImg?.complete) g.drawImage(overviewImg, 0, 0);
+// 개요도 (도면 축소 그림 + 영역 번호 + 점 맞춤의 점). 확대·이동은 overview.js
+function drawFrames(g, toPx) {
+  if (!S.setup) return;
   const chosen = new Set(S.setup.chosen.values());
   for (const x of S.setup.rows.values()) {
     const r = x.r, b = r.bounds;
     const isChosen = chosen.has(r.index);
     const col = !x.inc.checked ? 'gray' : isChosen ? 'rgb(30,140,50)' : 'rgb(230,120,20)';
-    const px = (b[0] - ov.minX) * ov.scale, py = (ov.maxY - b[3]) * ov.scale;
-    g.strokeStyle = col; g.lineWidth = isChosen ? 6 : 3;
-    g.strokeRect(px, py, (b[2] - b[0]) * ov.scale, (b[3] - b[1]) * ov.scale);
+    const [px, py] = toPx(b[0], b[3]), [qx, qy] = toPx(b[2], b[1]);
+    g.strokeStyle = col; g.lineWidth = isChosen ? 3 : 2; g.setLineDash([]);
+    g.strokeRect(px, py, qx - px, qy - py);
     const f = x.eff != null ? floorName(x.eff) : '?';
     const t = `#${r.index} (${f})`;
-    g.font = 'bold 36px sans-serif';
+    g.font = 'bold 18px sans-serif';
     const w = g.measureText(t).width;
-    g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(px + 6, py + 4, w + 4, 42);
-    g.fillStyle = col; g.fillText(t, px + 8, py + 38);
+    const lx = Math.max(px, 0) + 4, ly = Math.max(py, 0) + 3;
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(lx, ly, w + 6, 24);
+    g.fillStyle = col; g.fillText(t, lx + 3, ly + 19);
   }
+  // 점 맞춤: 이 영역의 점 (빨강) ↔ 기준 영역의 같은 점 (파랑), 번호 = 영역#·순서
+  for (const x of S.setup.rows.values()) {
+    x.pins.forEach((p, i) => {
+      const a = toPx(p.here.x, p.here.y), c = toPx(p.there.x, p.there.y);
+      g.strokeStyle = 'rgba(120,120,120,.7)'; g.lineWidth = 1; g.setLineDash([5, 4]);
+      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(c[0], c[1]); g.stroke(); g.setLineDash([]);
+      pinMark(g, a, 'rgb(220,40,40)', `#${x.r.index}-${i + 1}`);
+      pinMark(g, c, 'rgb(25,100,220)', `#${p.ref}-${i + 1}`);
+    });
+  }
+  const pk = S.pick;
+  if (pk?.here) pinMark(g, toPx(pk.here.x, pk.here.y), 'rgb(220,40,40)', `#${pk.row.r.index}-${pk.row.pins.length + 1}`);
 }
+
+function pinMark(g, [x, y], col, label) {
+  g.strokeStyle = col; g.lineWidth = 2;
+  g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.moveTo(x - 11, y); g.lineTo(x + 11, y); g.moveTo(x, y - 11); g.lineTo(x, y + 11); g.stroke();
+  g.font = 'bold 13px sans-serif';
+  const w = g.measureText(label).width;
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(x + 9, y - 22, w + 4, 16);
+  g.fillStyle = col; g.fillText(label, x + 11, y - 9);
+}
+
+// ---------------- 점 맞춤 ----------------
+//  [점 맞춤] → 이 영역에서 점 클릭 → 아래층 영역에서 같은 점 클릭 (= 1쌍, 위치) → 한 쌍 더 고르면 회전도 → 끝
+//  클릭한 점은 가까운 선 끝점 (건물 모서리 등) 에 붙음. 휠로 확대, 드래그로 이동
+function startPick(row) {
+  endPick();
+  S.pick = { row, here: null };
+  row.pinBtn.classList.add('on'); row.pinBtn.textContent = '점 맞춤 끝';
+  $('overview').classList.add('picking');
+  pickHint();
+  overview.redraw();
+}
+
+function endPick() {
+  const pk = S.pick;
+  if (!pk) return;
+  S.pick = null;
+  pk.row.pinBtn.classList.remove('on'); pk.row.pinBtn.textContent = '점 맞춤';
+  $('overview').classList.remove('picking');
+  $('ovHint').hidden = true;
+  overview.redraw();
+}
+
+function pickHint(err) {
+  const pk = S.pick;
+  if (!pk) return;
+  const n = pk.row.pins.length;
+  const msg = pk.here ? `아래층 영역에서 같은 점을 클릭하세요 (${n + 1}번째 쌍)`
+    : n === 0 ? `#${pk.row.r.index} 안에서 맞출 점 (건물 모서리·기둥 등) 을 클릭하세요`
+    : `회전도 맞추려면 #${pk.row.r.index} 에서 떨어진 다른 점을 클릭하세요 (끝내려면 Esc)`;
+  const h = $('ovHint');
+  h.hidden = false;
+  h.innerHTML = '';
+  if (err) { const e = document.createElement('div'); e.className = 'err'; e.textContent = err; h.appendChild(e); }
+  const m = document.createElement('div'); m.textContent = msg; h.appendChild(m);
+  const t = document.createElement('div'); t.className = 'small'; t.textContent = '휠: 확대·축소 / 드래그: 이동 / 클릭한 점은 가까운 선 끝점에 붙음'; h.appendChild(t);
+}
+
+/** 점이 든 영역의 줄 (포함한 영역만, 작은 영역 우선) */
+function rowAt(p) {
+  let best = null;
+  for (const x of S.setup.rows.values()) {
+    const b = x.r.bounds;
+    if (!x.inc.checked || p.x < b[0] || p.x > b[2] || p.y < b[1] || p.y > b[3]) continue;
+    const a = (b[2] - b[0]) * (b[3] - b[1]);
+    if (!best || a < best.a) best = { x, a };
+  }
+  return best?.x ?? null;
+}
+
+async function onOverviewPick(p, mmPerPx) {
+  const pk = S.pick;
+  if (!pk) return;
+  let pt = p;
+  try {
+    const r = await api(`/api/files/${S.id}/snap?x=${p.x}&y=${p.y}&r=${14 * mmPerPx}`);
+    pt = { x: r.x, y: r.y };
+  } catch { /* 붙이기 실패 → 클릭한 점 그대로 */ }
+  if (S.pick !== pk) return;
+  const at = rowAt(pt);
+  if (!pk.here) {
+    if (at !== pk.row) { pickHint(`#${pk.row.r.index} 영역 안을 클릭하세요`); return; }
+    pk.here = pt;
+    pickHint(); overview.redraw();
+    return;
+  }
+  const chosen = new Set(S.setup.chosen.values());
+  if (!at || at === pk.row || !chosen.has(at.r.index) || at.eff == null || pk.row.eff == null || at.eff >= pk.row.eff) {
+    pickHint('기준은 이 층보다 아래층으로 고른 영역 (초록 테두리) 이어야 합니다'); return;
+  }
+  const row = pk.row;
+  if (row.pins.length && row.pins[0].ref !== at.r.index) row.pins = []; // 기준 영역이 바뀌면 새로
+  row.pins.push({ here: pk.here, ref: at.r.index, there: pt });
+  row.ox.value = '0'; row.oy.value = '0'; // 위치 보정은 점 맞춤 결과에 더해지므로 0 으로
+  pk.here = null;
+  updatePinUi(row);
+  if (row.pins.length >= 2) endPick(); else { pickHint(); overview.redraw(); }
+}
+
+function updatePinUi(row) {
+  const n = row.pins.length;
+  row.pinInfo.textContent = n ? ` ${n}쌍 (#${row.pins[0].ref} 기준${n >= 2 ? ', 회전 포함' : ''})` : '';
+  row.pinClear.hidden = n === 0;
+}
+
+$('ovFitButton').addEventListener('click', () => overview.fit());
 
 $('buildButton').addEventListener('click', () => doBuild());
 
@@ -244,7 +348,8 @@ async function doBuild() {
   const body = { regions: [], chosen: {} };
   for (const x of S.setup.rows.values())
     body.regions.push({ index: x.r.index, include: x.inc.checked, floor: x.userFloor ?? null, offsetX: parseFloat(x.ox.value) || 0, offsetY: parseFloat(x.oy.value) || 0,
-                        rotation: x.rot.value === 'auto' ? null : +x.rot.value }); // 회전 null = 자동 (아래층에 맞춤)
+                        rotation: x.rot.value === 'auto' ? null : +x.rot.value, // 회전 null = 자동 (아래층에 맞춤)
+                        pins: x.pins.map(p => ({ x: p.here.x, y: p.here.y, ref: p.ref, rx: p.there.x, ry: p.there.y })) });
   for (const [k, v] of S.setup.chosen) body.chosen[k] = v;
   setError(''); showMode('busy');
   try {
@@ -272,13 +377,17 @@ function showAlignNotes(floors) {
   const lowest = Math.min(...(floors || []).map(f => f.floor));
   for (const f of floors || []) {
     const x = S.setup.rows.get(f.region);
-    if (!x || x.rot.value !== 'auto') continue;
-    x.note.textContent = f.floor === lowest ? '→ 기준층 (맨 아래)'
-      : f.autoAligned ? `→ 자동: ${f.rotation}° (겹침 ${Math.round(f.alignScore * 100)}%)` : '→ 왼쪽 아래 맞춤 (자동 결과가 더 낫지 않음)';
+    if (!x) continue;
+    const auto = x.rot.value === 'auto';
+    x.note.textContent = f.alignedBy === 'Pins' ? `→ 점 맞춤 (#${f.alignRef} 기준, 회전 ${f.rotation}°)`
+      : f.floor === lowest ? (auto ? '→ 기준층 (맨 아래)' : '')
+      : f.alignedBy === 'Auto' ? `→ 자동: ${f.rotation}° (겹침 ${Math.round(f.alignScore * 100)}%)`
+      : f.alignedBy === 'Frame' ? '→ 도면 틀 왼쪽 아래 맞춤'
+      : auto ? '→ 왼쪽 아래 맞춤 (자동 결과가 더 낫지 않음)' : '';
   }
 }
 
-$('reselectButton').addEventListener('click', () => { clearScene(); showMode('setup'); drawFrames(); });
+$('reselectButton').addEventListener('click', () => { clearScene(); showMode('setup'); });
 $('zoomAllButton').addEventListener('click', () => zoomAll());
 
 // ---------------- 3D 표시 ----------------
@@ -700,7 +809,8 @@ window.addEventListener('keydown', e => {
     e.preventDefault(); undo();
   }
   if (e.key === 'Escape') {
-    if (!$('ctxMenu').hidden) hideMenu();
+    if (S.pick) endPick();
+    else if (!$('ctxMenu').hidden) hideMenu();
     else if (treeSel) selectTreeNode(null); // 트리에서 고른 줄 해제
   }
 });

@@ -88,10 +88,30 @@ namespace DxfScene.Core
     }
 
     /// <summary>층/안 후보 영역</summary>
+    /// <summary>층 맞춤 방법</summary>
+    public enum AlignKind
+    {
+        None,
+        Base,       // 맨 아래층 (기준)
+        LowerLeft,  // 벽·기둥 범위의 왼쪽 아래끼리
+        Frame,      // 도면 틀의 왼쪽 아래끼리
+        Auto,       // 아래층의 벽·기둥에 맞춘 자동 결과
+        Pins,       // 점 맞춤 (사용자가 고른 같은 점)
+    }
+
+    /// <summary>점 맞춤의 한 쌍: 이 영역의 점 Here 와 기준 영역 (RefIndex) 의 같은 점 There (도면 좌표 mm)</summary>
+    public sealed class AlignPin
+    {
+        public Vec2 Here;
+        public int RefIndex;
+        public Vec2 There;
+    }
+
     public class Region
     {
         public int Index;
         public Bounds2 Bounds;
+        public bool HasFrame;       // Bounds = 도면 틀 (긴 선으로 된 사각형)
         public int MarkCount;
         public string FloorLabel;   // 인식된 층 문자 (예: "2F")
         public int? Floor;          // 인식된 층 번호 (지하는 음수)
@@ -103,14 +123,17 @@ namespace DxfScene.Core
         public int? UserFloor;      // 사용자가 입력한 층 번호
         public Vec2 Offset;         // 층 맞춤 사용자 보정량 (m). 자동 맞춤이면 자동 결과에 더함
         public int? Rotation;       // 층 맞춤 회전 (도, 반시계, 0/90/180/270). null = 자동 (아래층의 벽·기둥에 맞춰 회전·위치 추정)
+        public List<AlignPin> Pins = new List<AlignPin>(); // 점 맞춤: 이 영역의 점 ↔ 다른 영역 (아래층) 의 같은 점. 있으면 자동·틀 맞춤 대신 씀
 
         // ---- 3D 생성 결과 (층 맞춤) ----
         public int AppliedRotation; // 실제로 쓴 회전 (도)
         public bool AutoAligned;    // 자동 맞춤으로 회전·위치를 정했는지 (false = 왼쪽 아래 맞춤)
         public double AlignScore;   // 자동 맞춤의 겹친 정도 (0~1, 기준층과 벽·기둥이 겹친 비율)
+        public AlignKind AlignedBy; // 위치를 무엇으로 정했는지
+        public int AlignRef;        // 점 맞춤의 기준 영역 번호
 
         public int? EffectiveFloor => UserFloor ?? Floor;
         public override string ToString()
-            => $"#{Index} [{Bounds.MinX:F0},{Bounds.MinY:F0} ~ {Bounds.MaxX:F0},{Bounds.MaxY:F0}] floor={(Floor.HasValue ? Floor.ToString() : "?")} '{FloorLabel}' alt='{AltLabel}' marks={MarkCount}";
+            => $"#{Index} [{Bounds.MinX:F0},{Bounds.MinY:F0} ~ {Bounds.MaxX:F0},{Bounds.MaxY:F0}] floor={(Floor.HasValue ? Floor.ToString() : "?")} '{FloorLabel}' alt='{AltLabel}' marks={MarkCount}{(HasFrame ? " frame" : "")}";
     }
 }

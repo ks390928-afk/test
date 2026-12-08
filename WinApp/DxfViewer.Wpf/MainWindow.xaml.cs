@@ -68,9 +68,19 @@ namespace DxfViewer.Wpf
         List<SceneObject> _menuSel;   // 메뉴 (Ctrl+클릭·범위 선택) 가 열려 있는 동안의 대상 (null = 메뉴 없음)
         ElementNode _treeSel;         // 트리에서 고른 줄 (null = 없음). 그 물체 중 보이는 것을 하늘색으로 표시
 
-        // 개요도 좌표 변환용
-        Bounds2 _ovBounds;
-        double _ovScale;
+        // 개요도: 전체 그림의 범위 (도면 mm), 보기 (가운데 도면 mm + 화면 DIP / mm), 확대 그림
+        Bounds2 _ovFull;
+        double _ovCx, _ovCy, _ovS, _ovFitS;
+        bool _ovHasView;
+        Bounds2 _ovCropView;
+        DispatcherTimer _ovCropTimer;
+        int _ovCropSeq;
+        Point? _ovDown; double _ovDownCx, _ovDownCy; bool _ovMoved;
+        // 점 맞춤: 점을 고르는 중인 영역과 첫 점 (이 영역의 점)
+        Region _pickRegion;
+        Vec2? _pickHere;
+        readonly Dictionary<Region, Button> _pinBtn = new Dictionary<Region, Button>();
+        readonly Dictionary<Region, TextBlock> _pinInfo = new Dictionary<Region, TextBlock>();
 
         readonly ViewportMouseControl _mouse;
 
@@ -164,6 +174,7 @@ namespace DxfViewer.Wpf
             ViewPanel.Visibility = mode == "view" ? Visibility.Visible : Visibility.Collapsed;
             ZoomAllButton.Visibility = ViewPanel.Visibility;
             OverviewHost.Visibility = mode == "setup" ? Visibility.Visible : Visibility.Collapsed;
+            if (mode != "setup") EndPick();
             HintText.Visibility = mode == "start" ? Visibility.Visible : Visibility.Collapsed;
             if (mode == "busy") { HintText.Text = "처리 중…"; HintText.Visibility = Visibility.Visible; }
             else HintText.Text = "도면 파일 (DXF·DWG) 을 열거나 여기로 끌어다 놓으세요";
@@ -175,7 +186,8 @@ namespace DxfViewer.Wpf
         void BuildSetupUi()
         {
             RegionList.Children.Clear();
-            _floorBox.Clear(); _offX.Clear(); _offY.Clear(); _rot.Clear(); _alignNote.Clear(); _chosen.Clear();
+            _floorBox.Clear(); _offX.Clear(); _offY.Clear(); _rot.Clear(); _alignNote.Clear(); _chosen.Clear(); _pinBtn.Clear(); _pinInfo.Clear();
+            _pickRegion = null; _pickHere = null;
             foreach (var r in _builder.Regions)
             {
                 var box = new Border { BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1), Padding = new Thickness(6), Margin = new Thickness(0, 3, 0, 3), Background = Brushes.White };
@@ -208,12 +220,24 @@ namespace DxfViewer.Wpf
                 var note = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), Foreground = new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0)), FontSize = 11 };
                 row2.Children.Add(note);
                 sp.Children.Add(row2);
+                // 점 맞춤: 이 영역의 점과 아래층 영역의 같은 점을 차례로 클릭 (2쌍이면 회전도)
+                var row3 = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+                var pinBtn = new Button { Content = "점 맞춤", Padding = new Thickness(8, 1, 8, 1), ToolTip = "이 영역의 점 (건물 모서리 등) 과 아래층 영역의 같은 점을 차례로 클릭해 위치를 맞춤. 2쌍을 고르면 회전도 맞춤" };
+                var pinInfo = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), Foreground = new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0)), FontSize = 11 };
+                var clearLink = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("지우기"));
+                var clearText = new TextBlock(clearLink) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), FontSize = 11, Visibility = Visibility.Collapsed };
+                row3.Children.Add(pinBtn); row3.Children.Add(pinInfo); row3.Children.Add(clearText);
+                sp.Children.Add(row3);
                 box.Child = sp;
                 RegionList.Children.Add(box);
 
-                _floorBox[r] = fb; _offX[r] = ox; _offY[r] = oy; _rot[r] = rot; _alignNote[r] = note;
-                inc.Checked += (s, e) => { r.Include = true; row.IsEnabled = row2.IsEnabled = true; RefreshChoices(); };
-                inc.Unchecked += (s, e) => { r.Include = false; row.IsEnabled = row2.IsEnabled = false; RefreshChoices(); };
+                _floorBox[r] = fb; _offX[r] = ox; _offY[r] = oy; _rot[r] = rot; _alignNote[r] = note; _pinBtn[r] = pinBtn; _pinInfo[r] = pinInfo;
+                pinInfo.Tag = clearText;
+                pinBtn.Click += (s, e) => { if (_pickRegion == r) EndPick(); else StartPick(r); };
+                clearLink.Click += (s, e) => { r.Pins.Clear(); if (_pickRegion == r) EndPick(); UpdatePinUi(r); DrawOverviewFrames(); };
+                UpdatePinUi(r);
+                inc.Checked += (s, e) => { r.Include = true; row.IsEnabled = row2.IsEnabled = row3.IsEnabled = true; RefreshChoices(); };
+                inc.Unchecked += (s, e) => { r.Include = false; row.IsEnabled = row2.IsEnabled = row3.IsEnabled = false; if (_pickRegion == r) EndPick(); RefreshChoices(); };
                 fb.TextChanged += (s, e) => RefreshChoices();
             }
             RefreshChoices();
@@ -228,9 +252,13 @@ namespace DxfViewer.Wpf
             foreach (var f in _model.Floors)
             {
                 var r = f.Region;
-                if (r == null || r.Rotation.HasValue || !_alignNote.TryGetValue(r, out var note)) continue;
-                note.Text = f.Floor == lowest ? "→ 기준층 (맨 아래)"
-                    : r.AutoAligned ? $"→ 자동: {f.Rotation}° (겹침 {Math.Round(r.AlignScore * 100)}%)" : "→ 왼쪽 아래 맞춤 (자동 결과가 더 낫지 않음)";
+                if (r == null || !_alignNote.TryGetValue(r, out var note)) continue;
+                bool auto = !r.Rotation.HasValue;
+                note.Text = r.AlignedBy == AlignKind.Pins ? $"→ 점 맞춤 (#{r.AlignRef} 기준, 회전 {f.Rotation}°)"
+                    : f.Floor == lowest ? (auto ? "→ 기준층 (맨 아래)" : "")
+                    : r.AlignedBy == AlignKind.Auto ? $"→ 자동: {f.Rotation}° (겹침 {Math.Round(r.AlignScore * 100)}%)"
+                    : r.AlignedBy == AlignKind.Frame ? "→ 도면 틀 왼쪽 아래 맞춤"
+                    : auto ? "→ 왼쪽 아래 맞춤 (자동 결과가 더 낫지 않음)" : "";
             }
         }
 
@@ -274,7 +302,8 @@ namespace DxfViewer.Wpf
         }
 
         // ------------------------------------------------------------
-        // 개요도 (도면 축소 그림 + 영역 번호)
+        // 개요도 (도면 축소 그림 + 영역 번호 + 점 맞춤의 점). 휠 = 확대·축소, 드래그 = 이동
+        // 확대하면 보이는 범위만 다시 그려 선명하게 (멈추고 0.25초 뒤)
         // ------------------------------------------------------------
         void DrawOverview()
         {
@@ -285,47 +314,244 @@ namespace DxfViewer.Wpf
             const int maxSide = 1600;
             double scale = maxSide / Math.Max(bb.Width, bb.Height);
             int w = Math.Max(16, (int)(bb.Width * scale)), h = Math.Max(16, (int)(bb.Height * scale));
-            var px = new byte[w * h * 4];
-            for (int i = 0; i < px.Length; i++) px[i] = 255;
-            foreach (var m in _builder.Drawing.Marks)
-            {
-                if (!m.IsSegment) continue;
-                double x0 = (m.A.X - bb.MinX) * scale, y0 = (bb.MaxY - m.A.Y) * scale; // 화면 Y 는 아래로
-                double x1 = (m.B.X - bb.MinX) * scale, y1 = (bb.MaxY - m.B.Y) * scale;
-                int n = (int)Math.Min(4000, Math.Ceiling(Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0))));
-                for (int i = 0; i <= n; i++)
-                {
-                    double t = n == 0 ? 0 : (double)i / n;
-                    int x = (int)(x0 + (x1 - x0) * t), y = (int)(y0 + (y1 - y0) * t);
-                    if (x < 0 || y < 0 || x >= w || y >= h) continue;
-                    int k = (y * w + x) * 4;
-                    px[k] = 70; px[k + 1] = 60; px[k + 2] = 60; // BGR
-                }
-            }
-            var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, px, w * 4);
-            OverviewImage.Source = bmp;
-            OverviewCanvas.Width = w; OverviewCanvas.Height = h;
-            _ovBounds = bb; _ovScale = scale;
+            var view = new Bounds2 { MinX = bb.MinX, MaxX = bb.MinX + w / scale, MinY = bb.MaxY - h / scale, MaxY = bb.MaxY };
+            var px = OverviewRaster.Render(_builder.Drawing, view, w, h);
+            OverviewImage.Source = BitmapSource.Create(w, h, 96, 96, PixelFormats.Gray8, null, px, w);
+            OverviewCrop.Source = null;
+            _ovFull = view;
+            _ovHasView = false;
+            FitOverview();
+        }
+
+        /// <summary>도면 전체가 보이도록</summary>
+        void FitOverview()
+        {
+            double W = OverviewHost.ActualWidth, H = OverviewHost.ActualHeight;
+            if (W <= 0 || H <= 0 || !_ovFull.Valid) { _ovHasView = false; return; } // 숨겨져 있으면 보일 때 맞춤
+            _ovFitS = Math.Min(W / _ovFull.Width, H / _ovFull.Height) * 0.97;
+            _ovCx = (_ovFull.MinX + _ovFull.MaxX) / 2; _ovCy = (_ovFull.MinY + _ovFull.MaxY) / 2; _ovS = _ovFitS;
+            _ovHasView = true;
+            OverviewCrop.Source = null;
+            LayoutOverview();
+        }
+
+        Point OvToPx(double x, double y)
+            => new Point((x - _ovCx) * _ovS + OverviewHost.ActualWidth / 2, (_ovCy - y) * _ovS + OverviewHost.ActualHeight / 2);
+
+        Vec2 OvToDrawing(Point p)
+            => new Vec2(_ovCx + (p.X - OverviewHost.ActualWidth / 2) / _ovS, _ovCy - (p.Y - OverviewHost.ActualHeight / 2) / _ovS);
+
+        static void Place(FrameworkElement e, Point tl, double w, double h)
+        {
+            Canvas.SetLeft(e, tl.X); Canvas.SetTop(e, tl.Y);
+            e.Width = Math.Max(0, w); e.Height = Math.Max(0, h);
+        }
+
+        /// <summary>그림 위치를 보기에 맞추고 영역 테두리·점을 다시 그림</summary>
+        void LayoutOverview()
+        {
+            if (OverviewImage.Source == null) return;
+            if (!_ovHasView) { FitOverview(); return; }
+            Place(OverviewImage, OvToPx(_ovFull.MinX, _ovFull.MaxY), _ovFull.Width * _ovS, _ovFull.Height * _ovS);
+            if (OverviewCrop.Source != null)
+                Place(OverviewCrop, OvToPx(_ovCropView.MinX, _ovCropView.MaxY), _ovCropView.Width * _ovS, _ovCropView.Height * _ovS);
             DrawOverviewFrames();
         }
 
         void DrawOverviewFrames()
         {
-            if (_builder == null || OverviewImage.Source == null) return;
+            if (_builder == null || OverviewImage.Source == null || !_ovHasView) return;
             OverviewCanvas.Children.Clear();
             foreach (var r in _builder.Regions)
             {
                 bool chosen = _chosen.ContainsValue(r);
                 var col = !r.Include ? Colors.Gray : chosen ? Color.FromRgb(30, 140, 50) : Color.FromRgb(230, 120, 20);
-                double x = (r.Bounds.MinX - _ovBounds.MinX) * _ovScale, y = (_ovBounds.MaxY - r.Bounds.MaxY) * _ovScale;
-                var rect = new Rectangle { Width = r.Bounds.Width * _ovScale, Height = r.Bounds.Height * _ovScale, Stroke = new SolidColorBrush(col), StrokeThickness = chosen ? 6 : 3 };
-                Canvas.SetLeft(rect, x); Canvas.SetTop(rect, y);
+                var tl = OvToPx(r.Bounds.MinX, r.Bounds.MaxY);
+                var rect = new Rectangle { Stroke = new SolidColorBrush(col), StrokeThickness = chosen ? 3 : 2 };
+                Place(rect, tl, r.Bounds.Width * _ovS, r.Bounds.Height * _ovS);
                 OverviewCanvas.Children.Add(rect);
                 string f = r.EffectiveFloor.HasValue ? FloorName(r.EffectiveFloor.Value) : "?";
-                var tb = new TextBlock { Text = $"#{r.Index} ({f})", FontSize = 36, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(col), Background = new SolidColorBrush(Color.FromArgb(200, 255, 255, 255)) };
-                Canvas.SetLeft(tb, x + 6); Canvas.SetTop(tb, y + 4);
+                var tb = new TextBlock { Text = $"#{r.Index} ({f})", FontSize = 18, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(col), Background = new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)), Padding = new Thickness(3, 0, 3, 0) };
+                Canvas.SetLeft(tb, Math.Max(tl.X, 0) + 4); Canvas.SetTop(tb, Math.Max(tl.Y, 0) + 3);
                 OverviewCanvas.Children.Add(tb);
             }
+            // 점 맞춤: 이 영역의 점 (빨강) ↔ 기준 영역의 같은 점 (파랑), 번호 = 영역#-순서
+            var red = Color.FromRgb(220, 40, 40); var blue = Color.FromRgb(25, 100, 220);
+            foreach (var r in _builder.Regions)
+                for (int i = 0; i < r.Pins.Count; i++)
+                {
+                    var p = r.Pins[i];
+                    Point a = OvToPx(p.Here.X, p.Here.Y), c = OvToPx(p.There.X, p.There.Y);
+                    OverviewCanvas.Children.Add(new Line { X1 = a.X, Y1 = a.Y, X2 = c.X, Y2 = c.Y, Stroke = new SolidColorBrush(Color.FromArgb(180, 120, 120, 120)), StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 5, 4 } });
+                    PinMark(a, red, $"#{r.Index}-{i + 1}");
+                    PinMark(c, blue, $"#{p.RefIndex}-{i + 1}");
+                }
+            if (_pickRegion != null && _pickHere.HasValue)
+                PinMark(OvToPx(_pickHere.Value.X, _pickHere.Value.Y), red, $"#{_pickRegion.Index}-{_pickRegion.Pins.Count + 1}");
+        }
+
+        void PinMark(Point p, Color col, string label)
+        {
+            var br = new SolidColorBrush(col);
+            var c = new Ellipse { Width = 14, Height = 14, Stroke = br, StrokeThickness = 2 };
+            Canvas.SetLeft(c, p.X - 7); Canvas.SetTop(c, p.Y - 7);
+            OverviewCanvas.Children.Add(c);
+            OverviewCanvas.Children.Add(new Line { X1 = p.X - 11, Y1 = p.Y, X2 = p.X + 11, Y2 = p.Y, Stroke = br, StrokeThickness = 2 });
+            OverviewCanvas.Children.Add(new Line { X1 = p.X, Y1 = p.Y - 11, X2 = p.X, Y2 = p.Y + 11, Stroke = br, StrokeThickness = 2 });
+            var tb = new TextBlock { Text = label, FontSize = 12, FontWeight = FontWeights.Bold, Foreground = br, Background = new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)), Padding = new Thickness(2, 0, 2, 0) };
+            Canvas.SetLeft(tb, p.X + 9); Canvas.SetTop(tb, p.Y - 22);
+            OverviewCanvas.Children.Add(tb);
+        }
+
+        /// <summary>확대했을 때 보이는 범위를 선명하게 다시 그림 (멈추고 0.25초 뒤, 백그라운드에서)</summary>
+        void ScheduleOverviewCrop()
+        {
+            if (_ovCropTimer == null)
+            {
+                _ovCropTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+                _ovCropTimer.Tick += async (s, e) =>
+                {
+                    _ovCropTimer.Stop();
+                    double W = OverviewHost.ActualWidth, H = OverviewHost.ActualHeight;
+                    if (_builder == null || W <= 0 || H <= 0) return;
+                    var dpi = VisualTreeHelper.GetDpi(this);
+                    int w = Math.Min(4096, (int)Math.Round(W * dpi.DpiScaleX)), h = Math.Min(4096, (int)Math.Round(H * dpi.DpiScaleY));
+                    Vec2 p0 = OvToDrawing(new Point(0, H)), p1 = OvToDrawing(new Point(W, 0));
+                    var view = new Bounds2 { MinX = p0.X, MinY = p0.Y, MaxX = p1.X, MaxY = p1.Y };
+                    int seq = ++_ovCropSeq;
+                    var drawing = _builder.Drawing;
+                    var px = await Task.Run(() => OverviewRaster.Render(drawing, view, w, h));
+                    if (seq != _ovCropSeq) return;
+                    var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Gray8, null, px, w);
+                    bmp.Freeze();
+                    OverviewCrop.Source = bmp; _ovCropView = view;
+                    LayoutOverview();
+                };
+            }
+            _ovCropTimer.Stop();
+            if (_ovS <= _ovFitS * 1.3) { _ovCropSeq++; OverviewCrop.Source = null; return; }
+            _ovCropTimer.Start();
+        }
+
+        void Overview_SizeChanged(object sender, SizeChangedEventArgs e) { if (_builder != null) LayoutOverview(); }
+
+        void OverviewFit_Click(object sender, RoutedEventArgs e) => FitOverview();
+
+        void Overview_MouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (!_ovHasView) return;
+            var pt = e.GetPosition(OverviewHost);
+            var before = OvToDrawing(pt);
+            _ovS = Math.Min(_ovFitS * 400, Math.Max(_ovFitS * 0.5, _ovS * Math.Pow(1.0015, e.Delta)));
+            var after = OvToDrawing(pt);
+            _ovCx += before.X - after.X; _ovCy += before.Y - after.Y;
+            LayoutOverview();
+            ScheduleOverviewCrop();
+            e.Handled = true;
+        }
+
+        void Overview_MouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (!_ovHasView) return;
+            _ovDown = e.GetPosition(OverviewHost); _ovDownCx = _ovCx; _ovDownCy = _ovCy; _ovMoved = false;
+            OverviewHost.CaptureMouse();
+        }
+
+        void Overview_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (_ovDown == null) return;
+            var p = e.GetPosition(OverviewHost);
+            double dx = p.X - _ovDown.Value.X, dy = p.Y - _ovDown.Value.Y;
+            if (!_ovMoved && Math.Sqrt(dx * dx + dy * dy) < 4) return;
+            _ovMoved = true;
+            _ovCx = _ovDownCx - dx / _ovS; _ovCy = _ovDownCy + dy / _ovS;
+            LayoutOverview();
+        }
+
+        void Overview_MouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (_ovDown == null) return;
+            _ovDown = null;
+            OverviewHost.ReleaseMouseCapture();
+            if (_ovMoved) { ScheduleOverviewCrop(); return; }
+            OnOverviewPick(OvToDrawing(e.GetPosition(OverviewHost)));
+        }
+
+        // ------------------------------------------------------------
+        // 점 맞춤: [점 맞춤] → 이 영역에서 점 클릭 → 아래층 영역에서 같은 점 클릭 (= 1쌍, 위치) → 한 쌍 더 고르면 회전도 → 끝
+        //  클릭한 점은 가까운 선 끝점 (건물 모서리 등) 에 붙음
+        // ------------------------------------------------------------
+        void StartPick(Region r)
+        {
+            EndPick();
+            _pickRegion = r; _pickHere = null;
+            _pinBtn[r].Content = "점 맞춤 끝";
+            _pinBtn[r].Background = new SolidColorBrush(Color.FromRgb(0x15, 0x65, 0xC0)); _pinBtn[r].Foreground = Brushes.White;
+            OverviewHost.Cursor = Cursors.Cross;
+            PickHint(null);
+            DrawOverviewFrames();
+        }
+
+        void EndPick()
+        {
+            var r = _pickRegion;
+            if (r == null) return;
+            _pickRegion = null; _pickHere = null;
+            if (_pinBtn.TryGetValue(r, out var b)) { b.Content = "점 맞춤"; b.ClearValue(Control.BackgroundProperty); b.ClearValue(Control.ForegroundProperty); }
+            OverviewHost.Cursor = Cursors.Hand;
+            OverviewHint.Visibility = Visibility.Collapsed;
+            DrawOverviewFrames();
+        }
+
+        void PickHint(string error)
+        {
+            var r = _pickRegion;
+            if (r == null) return;
+            int n = r.Pins.Count;
+            OverviewHintText.Text = _pickHere.HasValue ? $"아래층 영역에서 같은 점을 클릭하세요 ({n + 1}번째 쌍)"
+                : n == 0 ? $"#{r.Index} 안에서 맞출 점 (건물 모서리·기둥 등) 을 클릭하세요"
+                : $"회전도 맞추려면 #{r.Index} 에서 떨어진 다른 점을 클릭하세요 (끝내려면 Esc)";
+            OverviewHintError.Text = error ?? "";
+            OverviewHintError.Visibility = error == null ? Visibility.Collapsed : Visibility.Visible;
+            OverviewHint.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>점이 든 영역 (포함한 영역만, 작은 영역 우선)</summary>
+        Region RegionAt(Vec2 p)
+            => _builder.Regions.Where(r => r.Include && p.X >= r.Bounds.MinX && p.X <= r.Bounds.MaxX && p.Y >= r.Bounds.MinY && p.Y <= r.Bounds.MaxY)
+                               .OrderBy(r => r.Bounds.Area).FirstOrDefault();
+
+        void OnOverviewPick(Vec2 p)
+        {
+            var r = _pickRegion;
+            if (r == null) return;
+            var pt = OverviewRaster.Snap(_builder.Drawing, p, 14 / _ovS) ?? p;
+            var at = RegionAt(pt);
+            if (!_pickHere.HasValue)
+            {
+                if (at != r) { PickHint($"#{r.Index} 영역 안을 클릭하세요"); return; }
+                _pickHere = pt;
+                PickHint(null); DrawOverviewFrames();
+                return;
+            }
+            if (at == null || at == r || !_chosen.ContainsValue(at) || !at.EffectiveFloor.HasValue || !r.EffectiveFloor.HasValue || at.EffectiveFloor.Value >= r.EffectiveFloor.Value)
+            {
+                PickHint("기준은 이 층보다 아래층으로 고른 영역 (초록 테두리) 이어야 합니다"); return;
+            }
+            if (r.Pins.Count > 0 && r.Pins[0].RefIndex != at.Index) r.Pins.Clear(); // 기준 영역이 바뀌면 새로
+            r.Pins.Add(new AlignPin { Here = _pickHere.Value, RefIndex = at.Index, There = pt });
+            _offX[r].Text = "0"; _offY[r].Text = "0"; // 위치 보정은 점 맞춤 결과에 더해지므로 0 으로
+            _pickHere = null;
+            UpdatePinUi(r);
+            if (r.Pins.Count >= 2) EndPick(); else { PickHint(null); DrawOverviewFrames(); }
+        }
+
+        void UpdatePinUi(Region r)
+        {
+            if (!_pinInfo.TryGetValue(r, out var info)) return;
+            int n = r.Pins.Count;
+            info.Text = n > 0 ? $"{n}쌍 (#{r.Pins[0].RefIndex} 기준{(n >= 2 ? ", 회전 포함" : "")})" : "";
+            if (info.Tag is TextBlock clear) clear.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         // ------------------------------------------------------------
@@ -985,6 +1211,8 @@ namespace DxfViewer.Wpf
 
         void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            // Esc: 점 맞춤 끝
+            if (e.Key == Key.Escape && _pickRegion != null) { EndPick(); e.Handled = true; return; }
             // Esc: 트리에서 고른 줄 해제
             if (e.Key == Key.Escape && _treeSel != null && !(e.OriginalSource is TextBox) && CategoryTree.SelectedItem is TreeViewItem sel)
             {
