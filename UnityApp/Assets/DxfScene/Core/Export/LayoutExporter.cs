@@ -51,7 +51,7 @@ namespace DxfScene.Core.Export
             var floor = Get(93) + Get(94) + Get(92) > 0
                 ? $"FLOOR 전체(93) {Get(93)} / 바닥(94) {Get(94)}" + (Get(92) > 0 ? $" / 바닥 없는 층(92) {Get(92)}" : Get(91) > 0 ? $" / 바닥 없는 층(91) {Get(91)}" : "")
                 : $"FLOOR {Get(91)}";
-            return $"{floor} / WALL {Get(43)}" + (Get(41) > 0 ? $" / BORDER {Get(41)}" : "") + (Get(42) > 0 ? $" / ROAD {Get(42)}" : "") + $" / Type22 (MACHINE·BOX·PILLAR·TREE·DOOR·WORKER) {Get(22)} / CONVEYOR {Get(12)}";
+            return $"{floor} / WALL {Get(43)}" + (Get(42) > 0 ? $" / BORDER {Get(42)}" : "") + (Get(44) > 0 ? $" / ROAD {Get(44)}" : "") + $" / Type22 (MACHINE·BOX·PILLAR·TREE·DOOR·WORKER) {Get(22)} / CONVEYOR {Get(12)}";
         }
     }
 
@@ -64,8 +64,8 @@ namespace DxfScene.Core.Export
     public static class LayoutExporter
     {
         public const double ThinWallMax = 0.6; // 이 두께 이하의 벽 도형은 중심선 1개로 출력 (m)
-        public const double BorderThickness = 0.1, BorderHeight = 0.02; // BORDER (Type 41) 의 Mx / My
-        public const double RoadHeight = 0.02, RoadThickness = 0.1;     // ROAD (Type 42) 의 My / Oy (Mx 는 BORDER 와 같은 0.1)
+        public const double BorderThickness = 0.1, BorderHeight = 0.02; // BORDER (Type 42) 의 Mx / My
+        public const double RoadHeight = 0.02, RoadThickness = 0.1;     // ROAD (Type 44) 의 My / Oy (Mx 는 BORDER 와 같은 0.1)
         public const double RoadMinLength = 1.0;                        // 이보다 짧은 선 모양 도로 조각 (점선 등) 은 출력 안 함 (m)
         public const double ThinHeight = 0.1; // 높이가 이것보다 낮은 요소 (바닥 면 등) 는 놓는 높이 Pz 를 이만큼 올림 (Z-fighting 방지)
 
@@ -256,10 +256,12 @@ namespace DxfScene.Core.Export
                 }
             }
 
-            // ---- BORDER (Type 41): WALL 과 같은 점 목록. (층, 표시 색) 별로 닫힌 외곽 → 연결된 선 순. 벽 겹침 정리에는 넣지 않음 ----
+            // ---- BORDER (Type 42): WALL 과 같은 방법. (층, 표시 색) 별로 닫힌 외곽 → 연결된 선 순 ----
+            //  겹침 정리 사용 시: 선 모양 경계는 WALL 과 같이 정리 (겹친 선 → 1개, 접합부 맞춤) 후 연결. 벽과는 섞지 않음
             var borderGroups = new List<(int no, LayoutColor col)>();
             var borderClosed = new Dictionary<(int, LayoutColor), List<List<Vec2>>>();
             var borderLines = new Dictionary<(int, LayoutColor), List<(Vec2, Vec2)>>();
+            var borderOpt = new Dictionary<int, List<(Vec2 a, Vec2 b, int group)>>(); // 층 → 정리 대상 선분
             foreach (var o in objs.Where(o => T(o) == LayoutType.Border))
             {
                 var key = (FloorNo(o), HexColor(o.Cat.Color));
@@ -269,10 +271,19 @@ namespace DxfScene.Core.Export
                     borderClosed[key] = new List<List<Vec2>>();
                     borderLines[key] = new List<(Vec2, Vec2)>();
                 }
+                if (s.OptimizeWalls && IsLinear(o.Cat))
+                {
+                    if (!borderOpt.TryGetValue(key.Item1, out var ol)) borderOpt[key.Item1] = ol = new List<(Vec2 a, Vec2 b, int group)>();
+                    foreach (var (a, b) in WallSegments(o)) ol.Add((a, b, borderGroups.IndexOf(key)));
+                    continue;
+                }
                 WallGeometry(o, out var closed, out var line);
                 if (closed != null) borderClosed[key].Add(closed);
                 else if (line.HasValue) borderLines[key].Add(line.Value);
             }
+            foreach (var kv in borderOpt)
+                foreach (var (a, b, g) in WallLayout.Optimize(kv.Value, s.WallMergeDistance))
+                    borderLines[borderGroups[g]].Add((a, b));
             foreach (var key in borderGroups)
             {
                 var c = FloorCenter(key.no);
@@ -281,7 +292,7 @@ namespace DxfScene.Core.Export
                     var rel = path.Select(p => p - c).ToList();
                     var e = Add(new LayoutElement
                     {
-                        Type = 41, Id = NextId(41), Group = 2, Name = "BORDER", Floor = key.no,
+                        Type = 42, Id = NextId(42), Group = 2, Name = "BORDER", Floor = key.no,
                         Px = rel[0].X, Py = rel[0].Y, Qx = rel[1].X, Qy = rel[1].Y,
                         Pz = ThinLift(BorderHeight), Mx = BorderThickness, My = BorderHeight, Mz = 0,
                         Cr = key.col.R, Cg = key.col.G, Cb = key.col.B,
@@ -291,7 +302,7 @@ namespace DxfScene.Core.Export
                 }
             }
 
-            // ---- ROAD (Type 42): 도로 → 중심선 + 폭 (Ox). 띠·면 = 방향 있는 외접 사각형의 긴 축과 짧은 변 (도면의 폭),
+            // ---- ROAD (Type 44): 도로 → 중심선 + 폭 (Ox). 띠·면 = 방향 있는 외접 사각형의 긴 축과 짧은 변 (도면의 폭),
             //      선 (폭 0.6 m 이하) 은 설정의 RoadWidth (기본 3). 1 m 보다 짧은 선 조각 (점선 등) 은 뺌. (층, 폭) 별로 이어진 중심선은 하나로
             var roadGroups = new List<(int no, double width)>();
             var roadLines = new Dictionary<(int, double), List<(Vec2, Vec2)>>();
@@ -306,6 +317,16 @@ namespace DxfScene.Core.Export
                 if (!roadLines.TryGetValue(key, out var list)) { roadGroups.Add(key); roadLines[key] = list = new List<(Vec2, Vec2)>(); }
                 list.Add(CenterLine(r));
             }
+            //  겹침 정리 사용 시: 중심선을 WALL 과 같이 정리 (겹친 선 → 1개, 접합부 맞춤) 후 연결. (층, 폭) 묶음은 섞지 않음
+            if (s.OptimizeWalls)
+                foreach (var no in roadGroups.Select(k => k.no).Distinct().ToList())
+                {
+                    var segs = new List<(Vec2 a, Vec2 b, int group)>();
+                    for (int gi = 0; gi < roadGroups.Count; gi++)
+                        if (roadGroups[gi].no == no) { foreach (var (a, b) in roadLines[roadGroups[gi]]) segs.Add((a, b, gi)); roadLines[roadGroups[gi]].Clear(); }
+                    foreach (var (a, b, g) in WallLayout.Optimize(segs, s.WallMergeDistance))
+                        roadLines[roadGroups[g]].Add((a, b));
+                }
             foreach (var key in roadGroups)
             {
                 var c = FloorCenter(key.no);
@@ -314,7 +335,7 @@ namespace DxfScene.Core.Export
                     var rel = path.Select(p => p - c).ToList();
                     var e = Add(new LayoutElement
                     {
-                        Type = 42, Id = NextId(42), Group = 2, Name = "ROAD", Floor = key.no,
+                        Type = 44, Id = NextId(44), Group = 2, Name = "ROAD", Floor = key.no,
                         Px = rel[0].X, Py = rel[0].Y, Pz = ThinLift(RoadHeight), Qx = rel[1].X, Qy = rel[1].Y,
                         Mx = BorderThickness, My = RoadHeight, Mz = 0,
                         Cr = 0.78, Cg = 0.78, Cb = 0,

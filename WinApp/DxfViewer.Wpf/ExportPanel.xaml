@@ -69,7 +69,7 @@
                     <TextBox Grid.Row="5" Grid.Column="4" x:Name="PillarModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
                     <TextBlock Grid.Row="6" Grid.Column="0" Text="TREE 모델" ToolTip="나무 (Type 22) 의 Name. 원래 크기는 모델 목록 (기본 5.5, 5.5, 9.3). 모양 그대로 같은 배율로 늘림"/>
                     <TextBox Grid.Row="6" Grid.Column="1" x:Name="TreeModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
-                    <TextBlock Grid.Row="6" Grid.Column="3" Text="ROAD 폭 (m)" ToolTip="ROAD (Type 42) 의 Ox: 선으로만 그린 도로의 폭. 띠·면으로 그린 도로는 도면의 폭"/>
+                    <TextBlock Grid.Row="6" Grid.Column="3" Text="ROAD 폭 (m)" ToolTip="ROAD (Type 44) 의 Ox: 선으로만 그린 도로의 폭. 띠·면으로 그린 도로는 도면의 폭"/>
                     <TextBox Grid.Row="6" Grid.Column="4" x:Name="RoadWidthBox"/>
 
                     <CheckBox Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="5" x:Name="DisplayColorCheck" Margin="0,6,0,0"

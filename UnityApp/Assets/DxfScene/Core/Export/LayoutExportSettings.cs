@@ -22,8 +22,8 @@ namespace DxfScene.Core.Export
         Worker,    // Type 22 (작업자 모델, 사람 크기 그대로 Q = 1, 위치·방향만)
         Pillar,    // Type 22 (기둥 모델 A/02/Pillar_6_0, BOX 처럼 크기·높이에 맞춰 늘림)
         Tree,      // Type 22 (나무 모델 A/02/Tree1_0, 모양 그대로 같은 배율로 늘림)
-        Border,    // Type 41 (경계선: WALL 처럼 점 목록, 두께 0.1 / 높이 0.02, Ox·Oy 없음)
-        Road,      // Type 42 (도로: 중심선 점 목록, Ox = 도로 폭, Oy = 두께 0.1)
+        Border,    // Type 42 (경계선: WALL 처럼 점 목록, 두께 0.1 / 높이 0.02, Ox·Oy 없음)
+        Road,      // Type 44 (도로: 중심선 점 목록, Ox = 도로 폭, Oy = 두께 0.1)
     }
 
     public static class LayoutTypes
@@ -87,7 +87,7 @@ namespace DxfScene.Core.Export
         public bool UseDisplayColor = true;                     // FLOOR/WALL 색에 3D 표시 색 사용 (false 면 FloorColor/WallColor)
         public bool OptimizeWalls = true;                       // 벽 겹침 정리 (양쪽 선·외곽선·중복 → 중심선 1개)
         public double WallMergeDistance = 0.6;                  // 겹침 정리: 이 거리(m) 이내의 평행선은 같은 벽
-        public double RoadWidth = 3;                            // ROAD (Type 42) 의 Ox: 선으로만 그린 도로의 폭 (m). 띠·면은 도면의 폭
+        public double RoadWidth = 3;                            // ROAD (Type 44) 의 Ox: 선으로만 그린 도로의 폭 (m). 띠·면은 도면의 폭
         public bool HideContained = true;                       // 겹친 요소 숨기기: 같은 요소의 더 큰 물체에 ContainRatio 이상 들어간 물체는 숨김 (출력에서도 빠짐)
         public double ContainRatio = 0.7;                       // 겹친 요소 숨기기의 기준 (0.5~1)
         // FLOOR 를 나눠 출력: Type 93 = 모든 층의 바닥을 합친 전체 범위 (모든 요소의 공통 원점 = 그 중심),
