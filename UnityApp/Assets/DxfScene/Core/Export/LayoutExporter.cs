@@ -154,10 +154,10 @@ namespace DxfScene.Core.Export
             for (int i = 0; i < floorInfos.Count; i++) floorInfos[i].Number = i + 1;
             var floorByScene = floorInfos.ToDictionary(f => f.SceneFloor);
             int FloorNo(SceneObject o) => floorByScene.TryGetValue(o.Floor, out var f) ? f.Number : 0;
-            // 전체 범위: 모든 층의 바닥을 합친 사각형 (바닥이 하나도 없으면 출력 물체 전체). 나눠 출력하면 모든 요소의 원점 = 그 중심
+            // 전체 범위 (93 / 92): 모든 층의 출력 물체 전체를 합친 사각형 (바닥 밖의 도로·경계선 등도 포함). 나눠 출력하면 모든 요소의 원점 = 그 중심
             var overall = Bounds2.Empty;
             foreach (var f in floorInfos) if (f.Rect.Valid) overall.Add(f.Rect);
-            if (!overall.Valid && s.SplitFloor) foreach (var o in objs) { var b = BoundsOf(o); if (b.Valid) overall.Add(b); }
+            if (s.SplitFloor) foreach (var o in objs) { var b = BoundsOf(o); if (b.Valid) overall.Add(b); }
             Vec2 FloorCenter(int no) => s.SplitFloor ? (overall.Valid ? overall.Center : new Vec2(0, 0))
                                                      : no > 0 ? floorInfos[no - 1].Rect.Center : new Vec2(0, 0);
             LayoutColor FloorCol(FloorInfo f) => s.UseDisplayColor && f.Cat != null ? HexColor(f.Cat.Color) : s.FloorColor;
