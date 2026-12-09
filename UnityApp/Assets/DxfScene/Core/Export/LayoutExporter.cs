@@ -184,6 +184,7 @@ namespace DxfScene.Core.Export
                 });
             }
             string FlrName(FloorInfo f) => $"FLR_{f.Number:00}";
+            const double Floor93Dz = -0.05; // Type 93 은 층 높이보다 0.05 m 아래
             double LevelZ(FloorInfo f) => (f.Number - 1) * s.FloorHeight;
 
             if (!s.SplitFloor)
@@ -195,8 +196,9 @@ namespace DxfScene.Core.Export
             {
                 var withFloor = floorInfos.Where(f => f.Parts.Count > 0).ToList();
                 // Type 93: 전체 범위 (바닥이 있는 층마다 같은 크기·같은 중심, 또는 전체에 1개)
-                if (s.OverallPerFloor) foreach (var f in withFloor) FloorElement(93, f, overall, FlrName(f), LevelZ(f));
-                else if (withFloor.Count > 0) FloorElement(93, withFloor[0], overall, "FLR_ALL", 0);
+                //  Pz = 층 높이 - 0.05 (1층 = -0.05)
+                if (s.OverallPerFloor) foreach (var f in withFloor) FloorElement(93, f, overall, FlrName(f), LevelZ(f) + Floor93Dz);
+                else if (withFloor.Count > 0) FloorElement(93, withFloor[0], overall, "FLR_ALL", Floor93Dz);
                 // 바닥이 하나도 없는 층: Type 92 (설정으로 91), 크기는 전체 범위
                 foreach (var f in floorInfos.Where(f => f.Parts.Count == 0)) FloorElement(s.NoFloorType, f, overall, FlrName(f), LevelZ(f));
                 // Type 94: 실제로 바닥이 있는 부분 (바닥 물체마다 외접 사각형). 93 에 대한 상대 좌표 (Pz = 0)
