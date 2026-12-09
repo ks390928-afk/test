@@ -21,7 +21,7 @@
                     </TextBlock>
                     <TextBlock Text="Layout Converter" FontSize="20" FontWeight="Bold"/>
                 </DockPanel>
-                <TextBlock Text="도면 → Layout JSON (DXF·DWG 읽기 지원)" Foreground="#666"/>
+                <TextBlock Text="도면 → Layout Json (DXF·DWG 읽기 지원)" Foreground="#666"/>
                 <Button x:Name="OpenButton" Content="파일 열기…" Click="Open_Click" Height="34" Margin="0,8,0,0"/>
                 <TextBlock x:Name="FileText" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="#444"/>
                 <TextBlock x:Name="StatusText" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="#1565C0"/>
@@ -56,7 +56,7 @@
                     </Grid.ColumnDefinitions>
                     <RadioButton x:Name="ViewTab" Grid.Column="0" Content="표시" IsChecked="True" Height="28" FontWeight="Bold"
                                  Style="{StaticResource {x:Type ToggleButton}}" Checked="Tab_Changed"/>
-                    <RadioButton x:Name="OutputTab" Grid.Column="1" Content="출력 (Layout JSON)" Height="28" FontWeight="Bold"
+                    <RadioButton x:Name="OutputTab" Grid.Column="1" Content="출력 (Layout Json)" Height="28" FontWeight="Bold"
                                  Style="{StaticResource {x:Type ToggleButton}}" Checked="Tab_Changed"/>
                 </Grid>
 

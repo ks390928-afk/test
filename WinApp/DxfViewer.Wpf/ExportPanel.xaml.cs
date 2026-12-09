@@ -578,7 +578,7 @@ namespace DxfViewer.Wpf
 
             var dlg = new SaveFileDialog
             {
-                Filter = "Layout JSON (*.json)|*.json",
+                Filter = "Layout Json (*.json)|*.json",
                 FileName = LayoutJson.DefaultFileName(_host.DrawingPath, now),
                 InitialDirectory = Path.GetDirectoryName(_host.DrawingPath),
             };

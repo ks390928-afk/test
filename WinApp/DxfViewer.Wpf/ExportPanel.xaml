@@ -91,7 +91,7 @@
                                   ToolTip="93 = 모든 층의 바닥을 합친 범위. 모든 요소의 좌표는 그 중심 기준 (층끼리 위치가 맞음). 해제하면 예전 형식 (각 층 중심 기준)"/>
                     </DockPanel>
                     <CheckBox Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="5" x:Name="OneLineCheck" Margin="0,4,0,0"
-                              Content="JSON 의 요소 1개를 1행으로 출력"/>
+                              Content="Json 의 요소 1개를 1행으로 출력"/>
                     <DockPanel Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="5" Margin="0,4,0,0">
                         <TextBox x:Name="WallMergeBox" DockPanel.Dock="Right" Width="60" ToolTip="이 거리 (m) 이내의 나란한 벽 선은 같은 벽으로 보고 중심선 1개로 합침"/>
                         <TextBlock DockPanel.Dock="Right" Text="합칠 간격 (m)" Margin="8,0,6,0" VerticalAlignment="Center"/>
@@ -112,7 +112,7 @@
         <DockPanel Margin="0,4,0,0">
             <Button DockPanel.Dock="Left" Content="기본값으로" Click="Reset_Click" Margin="0,2,6,2"
                     ToolTip="출력 설정·종류·모델 지정·출력 제외를 규칙 파일의 기본값으로"/>
-            <Button Content="Layout JSON 내보내기…" Height="32" FontWeight="Bold" Click="Export_Click"/>
+            <Button Content="Layout Json 내보내기…" Height="32" FontWeight="Bold" Click="Export_Click"/>
         </DockPanel>
     </StackPanel>
 </UserControl>

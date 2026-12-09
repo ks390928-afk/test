@@ -14,7 +14,7 @@
     <div class="head">
       <!-- 사용설명서 (사용 방법·사용 조건·제3자 고지·버전): 제목 옆 버튼 → 앱 안의 창 -->
       <div class="title"><h1>Layout Converter</h1><button class="guide" id="manualButton" title="사용 방법·사용 조건·제3자 고지·버전"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5z"/><path d="M12 6.5v13"/></svg>사용설명서</button></div>
-      <div class="sub">도면 → Layout JSON (DXF·DWG 읽기 지원)</div>
+      <div class="sub">도면 → Layout Json (DXF·DWG 읽기 지원)</div>
       <label class="btn big">파일 열기…<input type="file" id="fileInput" accept=".dxf,.dwg" hidden></label>
       <div id="fileText" class="file"></div>
       <div id="statusText" class="status"></div>
@@ -42,7 +42,7 @@
     <section id="viewPanel" class="panel" hidden>
       <div class="tabs">
         <button id="tabView" class="tab on">표시</button>
-        <button id="tabOutput" class="tab">출력 (Layout JSON)</button>
+        <button id="tabOutput" class="tab">출력 (Layout Json)</button>
       </div>
       <div class="scroll">
         <h3>층</h3>
@@ -104,7 +104,7 @@
               <label class="check" title="93 = 모든 층의 바닥을 합친 범위. 모든 요소의 좌표는 그 중심 기준 (층끼리 위치가 맞음). 해제하면 예전 형식 (각 층 중심 기준)"><input type="checkbox" id="exSplitFloor"> FLOOR 를 93 (전체 범위) + 94 (바닥 부분) 으로 출력 (해제하면 층마다 91)</label>
               <span title="바닥 (FLOOR 종류 요소) 이 하나도 없는 층의 Type">바닥 없는 층 <select id="exNoFloorType"><option>92</option><option>91</option></select></span>
             </div>
-            <label class="check"><input type="checkbox" id="exOneLine"> JSON 의 요소 1개를 1행으로 출력</label>
+            <label class="check"><input type="checkbox" id="exOneLine"> Json 의 요소 1개를 1행으로 출력</label>
             <div class="row">
               <label class="check"><input type="checkbox" id="exOptimizeWalls"> WALL 겹침 정리 (벽 양쪽 선·외곽선·중복 선 → 중심선 1개, 모서리 맞춤)</label>
               <span title="이 거리 (m) 이내의 나란한 벽 선은 같은 벽으로 보고 중심선 1개로 합침">합칠 간격 (m) <input id="exMergeDist" class="short"></span>
@@ -117,7 +117,7 @@
         <div id="exMessage" class="error"></div>
         <div class="row">
           <button class="btn" id="exReset" title="출력 설정·종류·모델 지정·출력 제외를 규칙 파일의 기본값으로">기본값으로</button>
-          <button class="btn big bold" id="exExport">Layout JSON 내보내기…</button>
+          <button class="btn big bold" id="exExport">Layout Json 내보내기…</button>
         </div>
       </div>
     </section>
