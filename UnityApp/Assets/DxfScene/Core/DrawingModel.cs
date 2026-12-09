@@ -84,6 +84,7 @@ namespace DxfScene.Core
         public List<Shape> LooseShapes = new List<Shape>(); // 규칙에 안 걸린 닫힌 도형 (폴리라인, 원, 작은 해치) — 형상 판별용
         public List<ArcItem> Arcs = new List<ArcItem>();    // 반지름 300~3000mm 의 호 (미분류 / 문 / 벽 / 창 레이어) — 문 열림 판별용
         public int EntityCount;
+        public double UnitMm = 1;   // 도면 1 단위 = 몇 mm (읽을 때 좌표에 곱함)
         public List<string> Warnings = new List<string>();
     }
 

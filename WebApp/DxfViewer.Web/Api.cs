@@ -47,6 +47,17 @@ namespace DxfViewer.Web
                 return Results.Json(new { state = s.State, message = s.Message, error = s.Error });
             });
 
+            // 도면 단위를 바꿔 다시 읽기: unit = 도면 1 단위가 몇 mm 인지 (1/10 로 그린 도면이면 10)
+            app.MapPost("/api/files/{id}/reanalyze", (string id, HttpRequest req) =>
+            {
+                var s = store.Get(id);
+                if (s == null) return NotFound();
+                if (!double.TryParse(req.Query["unit"], NumberStyles.Float, CultureInfo.InvariantCulture, out var unit) || unit <= 0 || unit > 10000)
+                    return Error("도면 1 단위는 0 보다 큰 수 (mm) 로 입력하세요");
+                store.StartAnalyze(s, unit);
+                return Results.Json(new { ok = true });
+            });
+
             app.MapGet("/api/files/{id}/regions", (string id) =>
             {
                 var s = store.Get(id);
@@ -56,6 +67,7 @@ namespace DxfViewer.Web
                 {
                     fileName = s.FileName,
                     entityCount = s.Builder.Drawing.EntityCount,
+                    unitMm = s.Builder.Drawing.UnitMm,
                     regions = s.Builder.Regions.Select(r => new
                     {
                         index = r.Index,

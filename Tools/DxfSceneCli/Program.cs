@@ -23,7 +23,9 @@ class Program
         // DOORTRACE=1: 문을 벽에 맞추는 과정을 출력
         if (Environment.GetEnvironmentVariable("DOORTRACE") != null) DoorFitter.Trace = s => Console.WriteLine("  " + s);
         var b = new DxfSceneBuilder(rules);
-        b.Analyze(args[1], s => Console.WriteLine($"[{sw.ElapsedMilliseconds,6}ms] {s}"));
+        // 환경 변수 UNIT = 도면 1 단위가 몇 mm 인지 (기본 1)
+        double unit = double.TryParse(Environment.GetEnvironmentVariable("UNIT"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var u) && u > 0 ? u : 1;
+        b.Analyze(args[1], s => Console.WriteLine($"[{sw.ElapsedMilliseconds,6}ms] {s}"), unit);
         var d = b.Drawing;
         Console.WriteLine($"entities={d.EntityCount} shapes={d.Shapes.Count} inserts={d.Inserts.Count} texts={d.Texts.Count} marks={d.Marks.Count} warnings={d.Warnings.Count}");
         foreach (var w in d.Warnings.Take(5)) Console.WriteLine("  warn: " + w);

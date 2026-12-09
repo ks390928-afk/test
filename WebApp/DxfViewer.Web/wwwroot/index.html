@@ -28,6 +28,10 @@
         · 층이 비어 있는 영역은 층을 입력 (예: 1, 2, B1)<br>
         · 같은 층에 여러 개가 있으면 사용할 안을 선택<br>
         · 필요 없는 영역은 체크 해제</p>
+      <!-- 도면 축척: 1/10 로 그린 도면 등은 1 단위 = 10 mm 로 다시 읽음 -->
+      <div class="unitrow" title="도면의 1 단위가 실제 몇 mm 인지. 보통 1. 1/10 로 그린 도면이면 10 (바꾸면 도면을 다시 읽음)">
+        도면 1 단위 = <input id="unitMm" value="1"> mm <button class="btn" id="unitApply">다시 읽기</button>
+      </div>
       <div class="scroll">
         <div id="regionList"></div>
         <div id="altList"></div>

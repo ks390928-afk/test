@@ -130,7 +130,8 @@ namespace DxfViewer.Wpf
             if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.FirstOrDefault(IsCadFile) is string f) StartLoad(f);
         }
 
-        async void StartLoad(string path)
+        // unitMm: 도면 1 단위가 몇 mm 인지 (보통 1)
+        async void StartLoad(string path, double unitMm = 1)
         {
             _path = path;
             ErrorText.Text = "";
@@ -146,7 +147,7 @@ namespace DxfViewer.Wpf
             var b = new DxfSceneBuilder(_rules);
             try
             {
-                await Task.Run(() => b.Analyze(path, s => SetStatus(s)));
+                await Task.Run(() => b.Analyze(path, s => SetStatus(s), unitMm));
             }
             catch (Exception ex)
             {
@@ -158,11 +159,27 @@ namespace DxfViewer.Wpf
             SetStatus($"영역 {b.Regions.Count}개 검출 (도형 {b.Drawing.EntityCount:N0}개)");
             if (b.Regions.Count == 0) { ErrorText.Text = "도형을 찾을 수 없습니다"; ShowMode("start"); return; }
 
+            UnitBox.Text = b.Drawing.UnitMm.ToString(System.Globalization.CultureInfo.InvariantCulture);
             BuildSetupUi();
             DrawOverview();
             // 고를 것이 없으면 (영역 1개 + 층도 인식) 바로 생성
             if (b.Regions.Count == 1 && b.Regions[0].Floor.HasValue) await DoBuild();
             else ShowMode("setup");
+        }
+
+        // 도면 축척 변경 → 같은 파일을 새 단위로 다시 읽기
+        void UnitApply_Click(object sender, RoutedEventArgs e)
+        {
+            if (_path == null) return;
+            var t = UnitBox.Text.Trim().Replace(',', '.');
+            if (!double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) || v <= 0 || v > 10000)
+            {
+                SetupWarning.Text = "도면 1 단위는 0 보다 큰 수 (mm) 로 입력하세요";
+                return;
+            }
+            if (_builder != null && v == _builder.Drawing.UnitMm) return;
+            SetupWarning.Text = "";
+            StartLoad(_path, v);
         }
 
         public void SetStatus(string s) => Dispatcher.BeginInvoke(new Action(() => StatusText.Text = s));

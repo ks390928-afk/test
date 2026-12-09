@@ -142,6 +142,7 @@ async function startLoad(file) {
 async function afterAnalyze(token) {
   await waitFor(['ready'], token);
   S.info = await api(`/api/files/${S.id}/regions`);
+  $('unitMm').value = S.info.unitMm ?? 1;
   buildSetupUi();
   await overview.load(S.id, S.info.overview);
   const rs = S.info.regions;
@@ -149,6 +150,24 @@ async function afterAnalyze(token) {
   else showMode('setup');
 }
 
+
+// 도면 축척: 도면 1 단위 = ? mm 를 바꾸면 서버에서 다시 읽음 (영역·층 입력은 처음부터)
+$('unitApply').addEventListener('click', async () => {
+  const v = parseFloat($('unitMm').value);
+  if (!(v > 0)) { setError('도면 1 단위는 0 보다 큰 수 (mm) 로 입력하세요'); return; }
+  if (S.info && v === (S.info.unitMm ?? 1)) return;
+  const token = ++S.token;
+  setError('');
+  clearScene();
+  showMode('busy');
+  try {
+    await post(`/api/files/${S.id}/reanalyze?unit=${v}`);
+    await afterAnalyze(token);
+  } catch (ex) {
+    if (token !== S.token) return;
+    setError(ex.message); showMode('start');
+  }
+});
 
 // ---------------- 층/안 확인 ----------------
 function buildSetupUi() {

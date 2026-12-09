@@ -99,7 +99,7 @@ namespace DxfViewer.Web
         }
 
         /// <summary>규칙을 읽고 도면 분석 (층·안 영역 검출) 을 백그라운드에서 시작</summary>
-        public void StartAnalyze(DrawingSession s)
+        public void StartAnalyze(DrawingSession s, double unitMm = 1)
         {
             lock (s.Lock)
             {
@@ -114,7 +114,7 @@ namespace DxfViewer.Web
                     s.Message = "규칙 읽는 중…";
                     var rules = RuleSet.LoadFile(RulesPath);
                     var b = new DxfSceneBuilder(rules);
-                    b.Analyze(s.FilePath, m => s.Message = m);
+                    b.Analyze(s.FilePath, m => s.Message = m, unitMm);
                     if (b.Regions.Count == 0) throw new InvalidDataException("도형을 찾을 수 없습니다");
                     s.Message = "개요도 그리는 중…";
                     var ov = OverviewImage.Render(b);

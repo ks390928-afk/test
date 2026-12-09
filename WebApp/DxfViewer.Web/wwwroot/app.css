@@ -138,3 +138,7 @@ label.check { display: block; margin-top: 4px; }
 label.block { display: block; margin-top: 4px; }
 label.block textarea { width: 100%; font-family: Consolas, monospace; }
 input.short { width: 60px; }
+
+/* 도면 축척 (층·안 확인) */
+.unitrow { display: flex; align-items: center; gap: 6px; margin: 2px 0 8px; }
+.unitrow input { width: 56px; }

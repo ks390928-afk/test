@@ -34,6 +34,14 @@
                     <TextBlock Text="층·안 확인" FontSize="16" FontWeight="Bold"/>
                     <TextBlock TextWrapping="Wrap" Margin="0,4" Foreground="#555"
                                Text="도면 안의 영역을 검출했습니다 (오른쪽 그림의 번호).&#x0a;· 층이 비어 있는 영역은 층을 입력 (예: 1, 2, B1)&#x0a;· 같은 층에 여러 개가 있으면 사용할 안을 선택&#x0a;· 필요 없는 영역은 체크 해제"/>
+                    <!-- 도면 축척: 1/10 로 그린 도면 등은 1 단위 = 10 mm 로 다시 읽음 -->
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,8"
+                                ToolTip="도면의 1 단위가 실제 몇 mm 인지. 보통 1. 1/10 로 그린 도면이면 10 (바꾸면 도면을 다시 읽음)">
+                        <TextBlock Text="도면 1 단위 =" VerticalAlignment="Center"/>
+                        <TextBox x:Name="UnitBox" Text="1" Width="56" Margin="6,0" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="mm" VerticalAlignment="Center"/>
+                        <Button Content="다시 읽기" Padding="8,2" Margin="8,0,0,0" Click="UnitApply_Click"/>
+                    </StackPanel>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom">
                     <TextBlock x:Name="SetupWarning" TextWrapping="Wrap" Foreground="#C62828" Margin="0,4"/>

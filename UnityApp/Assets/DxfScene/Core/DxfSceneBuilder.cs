@@ -15,10 +15,10 @@ namespace DxfScene.Core
 
         public DxfSceneBuilder(RuleSet rules) { Rules = rules; }
 
-        /// <summary>① DXF 읽기 + 층/안 후보 영역 검출</summary>
-        public void Analyze(string path, Action<string> log = null)
+        /// <summary>① DXF 읽기 + 층/안 후보 영역 검출. unitMm = 도면 1 단위가 몇 mm 인지 (1/10 로 그린 도면이면 10)</summary>
+        public void Analyze(string path, Action<string> log = null, double unitMm = 1)
         {
-            Drawing = DxfFlattener.Load(path, Rules, log);
+            Drawing = DxfFlattener.Load(path, Rules, log, unitMm);
             log?.Invoke("층/안 영역 검출 중…");
             Regions = RegionDetector.Detect(Drawing, Rules);
         }

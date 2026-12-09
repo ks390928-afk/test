@@ -26,8 +26,8 @@ namespace DxfScene.Core
 
         public DxfFlattener(RuleSet rules) { _rules = rules; }
 
-        /// <summary>DXF 파일 읽기 + 평면화</summary>
-        public static FlatDrawing Load(string path, RuleSet rules, Action<string> log = null)
+        /// <summary>DXF 파일 읽기 + 평면화. unitMm = 도면 1 단위가 몇 mm 인지 (보통 1. 1/10 로 그린 도면이면 10) — 모든 좌표에 곱해 mm 로 맞춤</summary>
+        public static FlatDrawing Load(string path, RuleSet rules, Action<string> log = null, double unitMm = 1)
         {
             var f = new DxfFlattener(rules);
             if (log != null) f.Log = log;
@@ -57,7 +57,8 @@ namespace DxfScene.Core
             }
             f.Log("도형 정리 중…");
             f._out.Path = path;
-            f.Run(doc);
+            f._out.UnitMm = unitMm;
+            f.Run(doc, unitMm);
             return f._out;
         }
 
@@ -83,12 +84,13 @@ namespace DxfScene.Core
             }
         }
 
-        void Run(CadDocument doc)
+        void Run(CadDocument doc, double unitMm)
         {
+            var root = unitMm > 0 && unitMm != 1 ? new Affine2 { A = unitMm, E = unitMm } : Affine2.Identity; // 도면 단위 → mm
             foreach (var e in doc.ModelSpace.Entities)
             {
                 _out.EntityCount++;
-                try { Process(e, Affine2.Identity, null, 0); }
+                try { Process(e, root, null, 0); }
                 catch (Exception ex) { if (_out.Warnings.Count < 50) _out.Warnings.Add($"{e.GetType().Name}: {ex.Message}"); }
             }
         }
