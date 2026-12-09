@@ -57,6 +57,8 @@ namespace DxfScene.Core
         public double RegionGapRatio = 0.01; // 영역(층/안) 분리 간격 = 전체 크기 × 비율
         public double RegionMinAreaRatio = 0.04; // 가장 큰 영역 대비 최소 면적 비율
         public int ExplodeLimit = 20000;     // 이 개수 이하 블록은 분해하여 내부 도형 인식
+        public double ContainerSize = 20000; // 이보다 큰 (가로 또는 세로, mm) 블록은 개수와 상관없이 분해 (라인 전체를 담은 "그릇" 블록)
+        public int ContainerTotalLimit = 10000000; // 그릇 블록 분해로 늘어나는 도형 수 합계 상한 (넘으면 미분류 블록으로)
         // 벽 자동 추정 (평행선 쌍): off / auto(규칙 벽이 적을 때만) / always
         public string WallAuto = "auto";
         public double WallAutoMinThickness = 80, WallAutoMaxThickness = 600, WallAutoMinOverlap = 500; // mm
@@ -118,6 +120,8 @@ namespace DxfScene.Core
             rs.RegionGapRatio = g.GetNum("regionGapRatio", rs.RegionGapRatio);
             rs.RegionMinAreaRatio = g.GetNum("regionMinAreaRatio", rs.RegionMinAreaRatio);
             rs.ExplodeLimit = (int)g.GetNum("explodeLimit", rs.ExplodeLimit);
+            rs.ContainerSize = g.GetNum("containerSize", rs.ContainerSize);
+            rs.ContainerTotalLimit = (int)g.GetNum("containerTotalLimit", rs.ContainerTotalLimit);
             rs.FloorLabels = Rx(g.GetStrList("floorLabels"));
             var wa = g != null && g.TryGetValue("wallAuto", out var wao) ? wao as Dictionary<string, object> : null;
             rs.WallAuto = wa.GetStr("mode", rs.WallAuto);

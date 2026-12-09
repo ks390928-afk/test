@@ -20,6 +20,7 @@ namespace DxfScene.Core
         readonly RuleSet _rules;
         readonly FlatDrawing _out = new FlatDrawing();
         readonly Dictionary<string, Bounds2> _blockBounds = new Dictionary<string, Bounds2>();
+        long _containerTotal; // 그릇 블록 분해로 읽은 도형 수 합계
         readonly Dictionary<string, int> _blockCounts = new Dictionary<string, int>();
         readonly Dictionary<string, double> _blockZ = new Dictionary<string, double>();
         public Action<string> Log = _ => { };
@@ -289,7 +290,16 @@ namespace DxfScene.Core
             }
 
             // 3) 작은 블록은 분해해서 내부 도형 인식
-            if (depth < 8 && BlockCount(block) <= _rules.ExplodeLimit)
+            //    큰 그릇 블록 (가로·세로가 containerSize 초과, 라인 전체를 담은 블록) 도 개수와 상관없이 분해 (합계 상한까지)
+            int count = BlockCount(block);
+            bool explode = count <= _rules.ExplodeLimit;
+            if (!explode && depth < 8 && lb.Valid && _rules.ContainerSize > 0
+                && Math.Max(lb.Width * Math.Abs(xf.ScaleX), lb.Height * Math.Abs(xf.ScaleY)) > _rules.ContainerSize)
+            {
+                if (_containerTotal + count <= _rules.ContainerTotalLimit) { _containerTotal += count; explode = true; }
+                else if (_out.Warnings.Count < 50) _out.Warnings.Add($"{name}: 도형 수가 많아 분해하지 않음 ({count:N0}개, 그릇 블록 합계 상한 {_rules.ContainerTotalLimit:N0})");
+            }
+            if (depth < 8 && explode)
             {
                 foreach (var child in block.Entities)
                 {
