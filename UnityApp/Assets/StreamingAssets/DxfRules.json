@@ -10,7 +10,7 @@
     "regionMinAreaRatio": 0.04,
     "explodeLimit": 20000,
     // 이보다 큰 (가로 또는 세로, mm) 블록은 도형 수와 상관없이 분해 (설비 라인 전체를 담은 "그릇" 블록). 0 = 사용 안 함
-    "containerSize": 20000,
+    "containerSize": 5000,
     // 그릇 블록 분해로 읽는 도형 수 합계 상한 (넘는 블록은 예전처럼 미분류 블록)
     "containerTotalLimit": 10000000,
     // 벽 자동 추정: 규칙에 안 걸린 평행선 쌍(간격 80~600mm)을 벽으로. mode = off / auto / always
