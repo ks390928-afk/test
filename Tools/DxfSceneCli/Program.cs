@@ -95,6 +95,15 @@ class Program
             foreach (var q in qs)
                 Console.WriteLine($"  [질문 {q.Kind}] {q.Text} {q.Detail} → 추천 {q.Suggest} ({q.SuggestWhy}) / 선 {q.Marks.Sum(x => x.Segs.Count / 2)} 물체 {q.Objects.Count} 점수 {q.Score:F1}{(q.Parts != null ? $" (묶음 {q.Parts.Count})" : "")}");
         }
+        // TALL=<m> 이면 이 높이보다 높은 물체와 그 안의 문자 (높이 문자 확인용)
+        if (double.TryParse(Environment.GetEnvironmentVariable("TALL"), out var tall))
+            foreach (var o in model.Objects.Where(o => o.Height > tall && o.Cat != null && o.Cat.Id != "Slab"))
+            {
+                var bb = o.Poly != null ? Bounds2.Of(o.Poly) : o.Rect.Bounds;
+                var f = model.Floors.FirstOrDefault(x => x.Floor == o.Floor);
+                var ts = f == null ? new List<string>() : b.Drawing.Texts.Where(t => bb.Expand(0.2).Contains(f.ToScene(t.Pos))).Select(t => t.Text.Replace("\n", " ")).Take(8).ToList();
+                Console.WriteLine($"  tall {o.Height:0.##}m {o.Cat.Id} [{o.Source}] {bb.Width:0.##}x{bb.Height:0.##} at ({bb.Center.X:0.#},{bb.Center.Y:0.#}) floor {o.Floor} texts: {string.Join(" | ", ts)}");
+            }
         foreach (var l in model.Log) Console.WriteLine("  " + l);
         foreach (var f in model.Floors) Console.WriteLine($"  floor {f.Floor}: #{f.Region?.Index} rot {f.Rotation} offset ({f.Offset.X:F3}, {f.Offset.Y:F3}) {f.Region?.AlignedBy}");
         foreach (var kv in model.CountByCategory().OrderByDescending(k => k.Value)) Console.WriteLine($"  {kv.Key,-18} {kv.Value}");
