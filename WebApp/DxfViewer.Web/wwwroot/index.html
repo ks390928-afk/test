@@ -12,8 +12,8 @@
   <!-- 왼쪽 패널 -->
   <aside id="side">
     <div class="head">
-      <!-- 사용 설명서 (사용 방법·사용 조건·제3자 고지·버전): 제목 옆의 작은 링크 -->
-      <div class="title"><h1>Layout Converter</h1><a class="info" href="manual.html" target="_blank" rel="noopener" title="사용 방법·사용 조건·제3자 고지·버전">사용 설명서</a></div>
+      <!-- 사용설명서 (사용 방법·사용 조건·제3자 고지·버전): 제목 옆 버튼 → 앱 안의 창 -->
+      <div class="title"><h1>Layout Converter</h1><button class="guide" id="manualButton" title="사용 방법·사용 조건·제3자 고지·버전"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5z"/><path d="M12 6.5v13"/></svg>사용설명서</button></div>
       <div class="sub">도면 → Layout JSON (DXF·DWG 읽기 지원)</div>
       <label class="btn big">파일 열기…<input type="file" id="fileInput" accept=".dxf,.dwg" hidden></label>
       <div id="fileText" class="file"></div>
@@ -141,6 +141,7 @@
 </div>
 
 <div id="ctxMenu" class="menu" hidden></div>
+<dialog id="manualDialog"><iframe title="사용설명서"></iframe></dialog>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

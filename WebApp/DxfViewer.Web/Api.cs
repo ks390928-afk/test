@@ -37,8 +37,8 @@ namespace DxfViewer.Web
                 catch (Exception ex) { return Error(ex.Message); }
             });
 
-            // 프로그램 버전 (사용 설명서 화면에 표시)
-            app.MapGet("/api/version", () => Results.Json(new { version = typeof(Api).Assembly.GetName().Version?.ToString() }));
+            // 프로그램 버전 (사용설명서 화면에 표시. Directory.Build.props 의 Version)
+            app.MapGet("/api/version", () => Results.Json(new { version = typeof(Api).Assembly.GetName().Version?.ToString(3) }));
 
             app.MapGet("/api/files/{id}/status", (string id) =>
             {

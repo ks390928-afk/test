@@ -15,9 +15,9 @@
         <DockPanel Grid.Column="0" Background="#F4F5F7">
             <StackPanel DockPanel.Dock="Top" Margin="10">
                 <DockPanel>
-                    <!-- 사용 설명서 (사용 방법·사용 조건·제3자 고지·버전): 제목 옆의 작은 링크 -->
+                    <!-- 사용설명서 (사용 방법·사용 조건·제3자 고지·버전): 제목 옆의 작은 링크 -->
                     <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" ToolTip="사용 방법·사용 조건·제3자 고지·버전">
-                        <Hyperlink Click="Manual_Click">사용 설명서</Hyperlink>
+                        <Hyperlink Click="Manual_Click">사용설명서</Hyperlink>
                     </TextBlock>
                     <TextBlock Text="Layout Converter" FontSize="20" FontWeight="Bold"/>
                 </DockPanel>

@@ -28,6 +28,13 @@ const S = {
 };
 
 const viewer = new Viewer($('viewport'), $('labels'), $('selectBox'));
+
+// 사용설명서: 제목 옆 버튼 → 앱 안의 창 (manual.html). 바깥 (어두운 곳) 클릭·Esc·× 로 닫음
+{
+  const dlg = $('manualDialog'), frame = dlg.querySelector('iframe');
+  $('manualButton').onclick = () => { if (!frame.src) frame.src = 'manual.html'; dlg.showModal(); };
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+}
 let treeSel = null;   // 트리에서 고른 줄 (null = 없음) → 그 물체를 3D 에서 하늘색으로
 let menuSel = null;   // 메뉴가 열려 있는 동안의 대상 id (null = 메뉴 없음)
 viewer.onMenuClick = onViewMenuClick;

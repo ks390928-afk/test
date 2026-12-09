@@ -3,93 +3,158 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Layout Converter — 사용 설명서</title>
+  <title>Layout Converter — 사용설명서</title>
   <style>
-    body { margin: 0; font-family: "Malgun Gothic", "Segoe UI", sans-serif; font-size: 14px; color: #222; line-height: 1.6; }
-    header { padding: 14px 24px 0; border-bottom: 1px solid #ddd; background: #F4F5F7; }
-    header h1 { font-size: 20px; margin: 0; display: inline-block; }
-    header .ver { color: #666; margin-left: 10px; font-size: 13px; }
-    nav { margin-top: 10px; }
-    nav button { border: 1px solid #ccc; border-bottom: none; background: #e9ebee; padding: 6px 16px; font: inherit; cursor: pointer; margin-right: 2px; border-radius: 4px 4px 0 0; }
-    nav button.on { background: #fff; font-weight: bold; position: relative; top: 1px; }
-    main { padding: 8px 24px 24px; max-width: 900px; }
-    main h1 { font-size: 20px; margin: 12px 0 4px; }
-    main h2 { font-size: 16px; margin: 22px 0 6px; padding-bottom: 3px; border-bottom: 1px solid #e3e3e3; }
-    main ul, main ol { margin: 4px 0; padding-left: 22px; }
-    main code { background: #F0F1F3; padding: 0 4px; border-radius: 3px; font-family: Consolas, monospace; font-size: 13px; }
-    pre { background: #F4F5F7; border: 1px solid #ddd; padding: 10px; overflow: auto; line-height: 1.4;
-          font-family: Consolas, "Malgun Gothic", monospace; font-size: 12px; white-space: pre; }
-    .tab[hidden] { display: none; }
+    :root { --ink: #172c3d; --muted: #526678; --line: #d8e4ec; --accent: #065876; --tint: #edf7fc; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body { display: flex; flex-direction: column; font-family: "Malgun Gothic", "Segoe UI", sans-serif; color: var(--ink); background: #fff; }
+    /* 머리 띠 */
+    .bar { display: flex; align-items: center; gap: 12px; padding: 0 12px 0 20px; min-height: 54px; background: #112438; color: #f3f9fe; border-bottom: 2px solid #4fd1ff; flex: none; }
+    .bar h2 { font-size: 17px; font-weight: 700; margin: 0; }
+    .bar .ver { font-size: 13px; color: #a9bccc; }
+    .bar .close { margin-left: auto; width: 38px; height: 38px; border: 1px solid #4d647a; border-radius: 7px; background: transparent; color: #f3f9fe; font-size: 20px; cursor: pointer; }
+    .bar .close:hover { background: #284658; }
+    /* 목차 + 본문 */
+    .layout { flex: 1; display: flex; min-height: 0; }
+    nav { width: 224px; flex: none; background: #f3f8fc; border-right: 1px solid var(--line); overflow: auto; padding: 18px 0; }
+    nav .label { font-size: 13px; font-weight: 700; color: var(--muted); padding: 0 18px 8px; }
+    nav button { display: block; width: 100%; text-align: left; border: none; border-left: 3px solid transparent; background: none; padding: 7px 15px; font: 600 13px "Malgun Gothic", sans-serif; color: var(--muted); cursor: pointer; }
+    nav button:hover { background: #e8f2f9; }
+    nav button[aria-current] { border-left-color: #1683b0; background: #deeff9; color: var(--accent); font-weight: 700; }
+    main { position: relative; flex: 1; overflow: auto; padding: 35px clamp(20px, 4vw, 51px) 45px; font-size: 15px; line-height: 1.7; word-break: keep-all; scroll-behavior: smooth; }
+    main h1 { font-size: clamp(26px, 4vw, 40px); letter-spacing: -0.035em; font-weight: 750; margin: 0 0 4px; line-height: 1.25; }
+    main h1 + p { font-size: 13px; color: var(--muted); margin-top: 0; }
+    main h2 { font-size: clamp(20px, 2.8vw, 25px); margin: 32px 0 13px; padding-top: 21px; border-top: 1px solid var(--line); }
+    main h3, main h4 { font-size: 17px; margin: 22px 0 8px; }
+    main ul, main ol { padding-left: 24px; margin: 6px 0 10px; }
+    main code { background: #edf2f6; color: #264b61; font-size: 0.88em; padding: 1px 5px; border-radius: 4px; font-family: Consolas, monospace; }
+    main pre { background: #f3f8fc; border: 1px solid var(--line); border-radius: 6px; padding: 11px 14px; overflow: auto; font-family: Consolas, "Malgun Gothic", monospace; font-size: 13px; line-height: 1.5; }
+    main pre.text { font-size: 12px; white-space: pre; }
+    main blockquote { margin: 12px 0; border-left: 3px solid #2987ae; background: var(--tint); border-radius: 0 6px 6px 0; padding: 11px 14px; }
+    main blockquote p { margin: 0; }
+    main blockquote p + p { margin-top: 4px; }
+    main hr { border: none; height: 0; margin: 0; }
+    .table { border: 1px solid var(--line); border-radius: 7px; overflow-x: auto; margin: 10px 0 14px; }
+    .table table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 1.55; }
+    .table th { background: #eaf2f8; color: #264b61; text-align: left; padding: 8px 12px; }
+    .table td { border-top: 1px solid var(--line); padding: 7px 12px; vertical-align: top; }
+    .table tr:nth-child(even) td { background: #f8fbfd; }
+    .table td:first-child { width: 30%; color: #264b61; font-weight: 650; }
+    @media (max-width: 680px) {
+      .layout { flex-direction: column; }
+      nav { width: auto; max-height: 28%; border-right: none; border-bottom: 1px solid var(--line); padding: 6px 0; display: flex; overflow-x: auto; }
+      nav .label { display: none; }
+      nav button { width: auto; white-space: nowrap; border-left: none; border-bottom: 3px solid transparent; }
+      nav button[aria-current] { border-bottom-color: #1683b0; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <h1>Layout Converter</h1><span class="ver" id="ver"></span>
-    <nav>
-      <button data-tab="manual" class="on">사용 방법</button>
-      <button data-tab="license">사용 조건</button>
-      <button data-tab="notices">제3자 소프트웨어 고지</button>
-    </nav>
-  </header>
-  <main>
-    <section class="tab" id="manual">읽는 중…</section>
-    <section class="tab" id="license" hidden>
-      <p>무료 배포 프로그램 (프리웨어) 입니다. 사용 조건 (LICENSE.txt) 전문:</p>
-      <pre id="licenseText">읽는 중…</pre>
-    </section>
-    <section class="tab" id="notices" hidden>
-      <p>이 프로그램이 사용하는 제3자 소프트웨어의 저작권 표시와 라이선스 (THIRD-PARTY-NOTICES.txt) 전문:</p>
-      <pre id="noticesText">읽는 중…</pre>
-    </section>
-  </main>
+  <div class="bar">
+    <h2>사용설명서</h2><span class="ver" id="ver"></span>
+    <button class="close" id="closeButton" title="닫기" hidden>×</button>
+  </div>
+  <div class="layout">
+    <nav id="toc"><div class="label">목차</div></nav>
+    <main id="doc">사용설명서를 불러오는 중입니다…</main>
+  </div>
 
   <script>
-    // 탭 전환
-    for (const b of document.querySelectorAll('nav button')) {
-      b.onclick = () => {
-        for (const x of document.querySelectorAll('nav button')) x.classList.toggle('on', x === b);
-        for (const t of document.querySelectorAll('.tab')) t.hidden = t.id !== b.dataset.tab;
-      };
-    }
-
     const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+    const cells = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
 
-    /** MANUAL.md 의 간단한 마크다운 (#, ##, -, 1., 들여쓰기 2칸, **굵게**, `코드`) 을 HTML 로 */
+    /** MANUAL.md 의 마크다운 (제목 #~####, 목록 -·1. (들여쓰기 2칸), 표, ``` 코드, > 인용, ---, **굵게**, `코드`) 을 HTML 로 */
     function markdown(md) {
-      const out = [], stack = []; // stack: 열린 목록 { tag, indent }
-      const closeTo = indent => { while (stack.length && stack[stack.length - 1].indent >= indent) out.push(`</li></${stack.pop().tag}>`); };
-      for (const raw of md.replace(/\r/g, '').split('\n')) {
-        const m = raw.match(/^(\s*)(- |\d+\. )?(.*)$/);
-        const indent = m[1].length, item = m[2], text = m[3];
-        if (!item && !text.trim()) { closeTo(0); continue; }
-        if (!item) {
-          closeTo(0);
-          const h = text.match(/^(#{1,2}) (.*)$/);
-          out.push(h ? `<h${h[1].length}>${inline(h[2])}</h${h[1].length}>` : `<p>${inline(text)}</p>`);
+      const lines = md.replace(/\r/g, '').split('\n'), out = [];
+      const isList = l => /^\s*(- |\d+\. )/.test(l);
+      const special = l => /^(```|#{1,4} |\||>|---+\s*$)/.test(l) || isList(l) || !l.trim();
+      for (let i = 0; i < lines.length;) {
+        const l = lines[i];
+        if (!l.trim()) { i++; continue; }
+        if (l.startsWith('```')) {                       // 코드 블록
+          const buf = []; i++;
+          while (i < lines.length && !lines[i].startsWith('```')) buf.push(lines[i++]);
+          i++; out.push(`<pre>${esc(buf.join('\n'))}</pre>`); continue;
+        }
+        if (/^---+\s*$/.test(l)) { out.push('<hr>'); i++; continue; }
+        const h = l.match(/^(#{1,4}) (.*)$/);
+        if (h) { out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); i++; continue; }
+        if (l.startsWith('|')) {                          // 표 (둘째 줄 = 구분선)
+          const rows = [];
+          while (i < lines.length && lines[i].startsWith('|')) rows.push(lines[i++]);
+          const body = rows.filter((r, k) => !(k === 1 && /^[\s|:-]+$/.test(r)));
+          out.push('<div class="table"><table><thead><tr>' + cells(body[0]).map(c => `<th>${inline(c)}</th>`).join('') + '</tr></thead><tbody>'
+            + body.slice(1).map(r => '<tr>' + cells(r).map(c => `<td>${inline(c)}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>');
           continue;
         }
-        const tag = item === '- ' ? 'ul' : 'ol';
-        const top = stack[stack.length - 1];
-        if (top && top.indent > indent) closeTo(indent + 1);
-        const cur = stack[stack.length - 1];
-        if (cur && cur.indent === indent && cur.tag === tag) out.push('</li><li>');
-        else if (cur && cur.indent === indent) { closeTo(indent); out.push(`<${tag}><li>`); stack.push({ tag, indent }); }
-        else { out.push(`<${tag}><li>`); stack.push({ tag, indent }); }
-        out.push(inline(text));
+        if (l.startsWith('>')) {                          // 인용 (알림)
+          const ps = [];
+          while (i < lines.length && lines[i].startsWith('>')) ps.push(`<p>${inline(lines[i++].replace(/^> ?/, ''))}</p>`);
+          out.push(`<blockquote>${ps.join('')}</blockquote>`); continue;
+        }
+        if (isList(l)) {                                  // 목록 (들여쓰기로 중첩)
+          const stack = [];
+          const closeTo = ind => { while (stack.length && stack[stack.length - 1].indent >= ind) out.push(`</li></${stack.pop().tag}>`); };
+          while (i < lines.length && isList(lines[i])) {
+            const m = lines[i++].match(/^(\s*)(- |\d+\. )(.*)$/);
+            const ind = m[1].length, tag = m[2] === '- ' ? 'ul' : 'ol';
+            if (stack.length && stack[stack.length - 1].indent > ind) closeTo(ind + 1);
+            const cur = stack[stack.length - 1];
+            if (cur && cur.indent === ind && cur.tag === tag) out.push('</li><li>');
+            else { if (cur && cur.indent === ind) closeTo(ind); out.push(`<${tag}><li>`); stack.push({ tag, indent: ind }); }
+            out.push(inline(m[3]));
+          }
+          closeTo(0); continue;
+        }
+        const buf = [];                                   // 문단 (이어진 줄)
+        while (i < lines.length && !special(lines[i])) buf.push(lines[i++]);
+        if (!buf.length) buf.push(lines[i++]);
+        out.push(`<p>${inline(buf.join(' '))}</p>`);
       }
-      closeTo(0);
-      return out.join('');
+      return out.join('\n');
     }
 
-    // 파일은 서버의 wwwroot 에 함께 배포됨
-    const load = (file, done, fail) => fetch(file, { cache: 'no-cache' })
-      .then(r => r.ok ? r.text() : Promise.reject(r.status)).then(done)
-      .catch(() => fail(file + ' 를 찾을 수 없습니다 (서버 배포 폴더에 함께 넣어야 합니다).'));
-    load('MANUAL.md', t => { document.getElementById('manual').innerHTML = markdown(t); }, e => { document.getElementById('manual').textContent = e; });
-    for (const [id, file] of [['licenseText', 'LICENSE.txt'], ['noticesText', 'THIRD-PARTY-NOTICES.txt']])
-      load(file, t => { document.getElementById(id).textContent = t; }, e => { document.getElementById(id).textContent = e; });
-    fetch('api/version').then(r => r.json()).then(v => { if (v.version) document.getElementById('ver').textContent = '버전 ' + v.version; }).catch(() => {});
+    // 목차: 본문의 ## 제목으로 만들고, 스크롤 위치에 맞춰 현재 장을 표시
+    const doc = document.getElementById('doc'), toc = document.getElementById('toc');
+    function buildToc() {
+      const hs = [...doc.querySelectorAll('h2')];
+      hs.forEach((h, k) => {
+        h.id = 'sec' + k;
+        const b = document.createElement('button');
+        b.textContent = h.textContent;
+        b.onclick = () => doc.scrollTo({ top: h.offsetTop - 12 });
+        toc.appendChild(b);
+      });
+      const mark = () => {
+        let cur = 0;
+        hs.forEach((h, k) => { if (h.offsetTop - 40 <= doc.scrollTop) cur = k; });
+        if (doc.scrollTop + doc.clientHeight >= doc.scrollHeight - 2) cur = hs.length - 1;
+        toc.querySelectorAll('button').forEach((b, k) => b.toggleAttribute('aria-current', k === cur));
+      };
+      doc.addEventListener('scroll', mark); mark();
+    }
+
+    // 파일은 서버의 wwwroot 에 함께 배포됨: 설명서 → 사용 조건 → 제3자 고지 순으로 한 문서에
+    const get = f => fetch(f, { cache: 'no-cache' }).then(r => r.ok ? r.text() : Promise.reject(f));
+    Promise.all([get('MANUAL.md'), get('LICENSE.txt'), get('THIRD-PARTY-NOTICES.txt')])
+      .then(([md, lic, notes]) => {
+        doc.innerHTML = markdown(md)
+          + '<h2>사용 조건</h2><p>무료 배포 프로그램 (프리웨어) 입니다. 사용 조건 (<code>LICENSE.txt</code>) 전문:</p><pre class="text">' + esc(lic) + '</pre>'
+          + '<h2>제3자 소프트웨어 고지</h2><p>이 프로그램이 사용하는 제3자 소프트웨어의 저작권 표시와 라이선스 (<code>THIRD-PARTY-NOTICES.txt</code>) 전문:</p><pre class="text">' + esc(notes) + '</pre>';
+        buildToc();
+      })
+      .catch(f => { doc.textContent = '사용설명서를 불러오지 못했습니다 (' + f + ' 를 서버 배포 폴더에 함께 넣어야 합니다).'; });
+    fetch('api/version').then(r => r.json()).then(v => { if (v.version) document.getElementById('ver').textContent = 'Layout Converter ' + v.version; }).catch(() => {});
+
+    // 앱 안의 창 (iframe) 으로 열렸으면 닫기 버튼 표시
+    if (window.parent !== window) {
+      const c = document.getElementById('closeButton');
+      c.hidden = false;
+      c.onclick = () => window.parent.document.getElementById('manualDialog')?.close();
+    }
+    window.addEventListener('keydown', e => { if (e.key === 'Escape' && window.parent !== window) window.parent.document.getElementById('manualDialog')?.close(); });
   </script>
 </body>
 </html>
