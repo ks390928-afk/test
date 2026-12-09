@@ -226,11 +226,13 @@ namespace DxfViewer.Wpf
         {
             _afterH1 = false;
             var sp = new StackPanel();
-            foreach (var p in paras) { var tb = Text(p, 15, FontWeights.Normal); tb.Margin = new Thickness(0, sp.Children.Count > 0 ? 4 : 0, 0, 0); sp.Children.Add(tb); }
+            // 한 줄 전체가 **굵게** 인 인용 = 강조 상자 (기본 흐름 등): 조금 크게
+            bool flow = paras.Count == 1 && Regex.IsMatch(paras[0], @"^\*\*[^*]+\*\*$");
+            foreach (var p in paras) { var tb = Text(p, flow ? 18 : 15, FontWeights.Normal); tb.Margin = new Thickness(0, sp.Children.Count > 0 ? 4 : 0, 0, 0); sp.Children.Add(tb); }
             _doc.Children.Add(new Border
             {
                 Background = Tint, BorderBrush = Hex("#2987AE"), BorderThickness = new Thickness(3, 0, 0, 0), CornerRadius = new CornerRadius(0, 6, 6, 0),
-                Padding = new Thickness(14, 11, 14, 11), Margin = new Thickness(0, 4, 0, 14), Child = sp,
+                Padding = flow ? new Thickness(20, 16, 20, 16) : new Thickness(14, 11, 14, 11), Margin = new Thickness(0, 4, 0, 14), Child = sp,
             });
         }
 

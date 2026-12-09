@@ -33,6 +33,7 @@
     main pre.text { font-size: 12px; white-space: pre; }
     main blockquote { margin: 12px 0; border-left: 3px solid #2987ae; background: var(--tint); border-radius: 0 6px 6px 0; padding: 11px 14px; }
     main blockquote p { margin: 0; }
+    main blockquote.flow { font-size: 18px; padding: 16px 20px; }
     main blockquote p + p { margin-top: 4px; }
     main hr { border: none; height: 0; margin: 0; }
     .table { border: 1px solid var(--line); border-radius: 7px; overflow-x: auto; margin: 10px 0 14px; }
@@ -92,7 +93,9 @@
         if (l.startsWith('>')) {                          // 인용 (알림)
           const ps = [];
           while (i < lines.length && lines[i].startsWith('>')) ps.push(`<p>${inline(lines[i++].replace(/^> ?/, ''))}</p>`);
-          out.push(`<blockquote>${ps.join('')}</blockquote>`); continue;
+          // 한 줄 전체가 **굵게** 인 인용 = 강조 상자 (기본 흐름 등): 조금 크게
+          const flow = ps.length === 1 && /^<p><b>.*<\/b><\/p>$/.test(ps[0]);
+          out.push(`<blockquote${flow ? ' class="flow"' : ''}>${ps.join('')}</blockquote>`); continue;
         }
         if (isList(l)) {                                  // 목록 (들여쓰기로 중첩)
           const stack = [];
