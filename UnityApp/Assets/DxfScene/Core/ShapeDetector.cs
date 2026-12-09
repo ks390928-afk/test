@@ -359,6 +359,77 @@ namespace DxfScene.Core
             return result;
         }
 
+        // ------------------------------------------------------------
+        // 밀집 선 덩어리: 복잡하게 얽힌 선 → 덩어리 전체가 설비 1개
+        // ------------------------------------------------------------
+        public class Dense
+        {
+            public OrientedRect Rect;
+            public List<int> Segs = new List<int>();
+            public int Cells;
+        }
+
+        /// <summary>칸 (cell mm) 마다 선 길이 합이 minLen 이상인 칸 = 밀집 칸. 이웃 (8방향) 밀집 칸을 이어 덩어리로.
+        /// 선은 중점이 덩어리 칸에 있으면 그 덩어리에 넣음 (maxSeg 보다 긴 선은 제외)</summary>
+        public static List<Dense> DenseClusters(List<(Vec2 a, Vec2 b)> segs, double cell, double minLen, int minCells, double maxSeg)
+        {
+            long Key(long x, long y) => x * 1000003L + y;
+            var len = new Dictionary<long, double>();
+            for (int i = 0; i < segs.Count; i++)
+            {
+                var a = segs[i].a; var b = segs[i].b;
+                double l = (b - a).Length;
+                if (double.IsNaN(l) || l > maxSeg || l <= 0) continue;
+                int n = Math.Max(1, (int)Math.Ceiling(l / (cell * 0.5)));
+                for (int k = 0; k < n; k++)
+                {
+                    var p = a + (b - a) * ((k + 0.5) / n); // 조각 중점의 칸에 조각 길이를 더함
+                    long key = Key((long)Math.Floor(p.X / cell), (long)Math.Floor(p.Y / cell));
+                    len.TryGetValue(key, out var v); len[key] = v + l / n;
+                }
+            }
+            // 밀집 칸 → 이웃끼리 묶음 (칸 번호 → 덩어리 번호)
+            var dense = new HashSet<long>(len.Where(kv => kv.Value >= minLen).Select(kv => kv.Key));
+            var comp = new Dictionary<long, int>();
+            var sizes = new List<int>();
+            foreach (var start in dense)
+            {
+                if (comp.ContainsKey(start)) continue;
+                int id = sizes.Count, cnt = 0;
+                var stack = new Stack<long>(); stack.Push(start); comp[start] = id;
+                while (stack.Count > 0)
+                {
+                    long k = stack.Pop(); cnt++;
+                    long x = (long)Math.Round((double)k / 1000003L), y = k - x * 1000003L; // Key 의 역 (y 는 ±50만 칸 안)
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dy = -1; dy <= 1; dy++)
+                        {
+                            long nk = Key(x + dx, y + dy);
+                            if (dense.Contains(nk) && !comp.ContainsKey(nk)) { comp[nk] = id; stack.Push(nk); }
+                        }
+                }
+                sizes.Add(cnt);
+            }
+            var groups = new Dictionary<int, Dense>();
+            for (int i = 0; i < segs.Count; i++)
+            {
+                var a = segs[i].a; var b = segs[i].b;
+                double l = (b - a).Length;
+                if (double.IsNaN(l) || l > maxSeg) continue;
+                var m = (a + b) * 0.5;
+                if (!comp.TryGetValue(Key((long)Math.Floor(m.X / cell), (long)Math.Floor(m.Y / cell)), out int id) || sizes[id] < minCells) continue;
+                if (!groups.TryGetValue(id, out var g)) groups[id] = g = new Dense { Cells = sizes[id] };
+                g.Segs.Add(i);
+            }
+            foreach (var g in groups.Values)
+            {
+                var pts = new List<Vec2>();
+                foreach (int i in g.Segs) { pts.Add(segs[i].a); pts.Add(segs[i].b); }
+                g.Rect = PolygonUtil.MinAreaRect(pts);
+            }
+            return groups.Values.ToList();
+        }
+
         /// <summary>두 선분 사이 최단 거리</summary>
         public static double SegDist(Vec2 a, Vec2 b, Vec2 c, Vec2 d)
         {

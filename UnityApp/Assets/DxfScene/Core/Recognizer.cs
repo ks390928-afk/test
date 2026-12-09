@@ -246,6 +246,26 @@ namespace DxfScene.Core
                     _model.Objects.Add(new SceneObject { Cat = col, Kind = ObjKind.Box, Floor = floor, Base = elev + col.Elevation, Height = col.Height, Rect = r, Text = "형상: 기둥", Source = "형상: 기둥" });
                 }
 
+            // 3-2) 밀집 선 덩어리: 복잡하게 얽힌 선은 덩어리 전체를 설비 1개로 (그 선은 벽 추정·다른 설비 판별에 쓰지 않음)
+            var eqDense = _rules.Find("EquipmentAuto");
+            if (_rules.ShapeEquipment && _rules.ShapeDense && eqDense != null)
+            {
+                var ds = new List<(Vec2 a, Vec2 b)>(); var dIdx = new List<int>();
+                for (int i = 0; i < segs.Count; i++) { if (exclude.Contains(i)) continue; ds.Add((segs[i].A, segs[i].B)); dIdx.Add(i); }
+                foreach (var g in ShapeDetector.DenseClusters(ds, _rules.ShapeDenseCell, _rules.ShapeDenseMinLength, _rules.ShapeDenseMinCells, _rules.ShapeDenseMaxSegLength))
+                {
+                    var r0 = g.Rect;
+                    if (r0.Depth < 300) continue; // 가는 선 다발 (배관 등) 은 설비로 만들지 않음 (선은 그대로 다른 판별에)
+                    var r = new OrientedRect { Center = S(r0.Center), Width = r0.Width * 0.001, Depth = r0.Depth * 0.001, Rotation = r0.Rotation };
+                    foreach (int k in g.Segs) exclude.Add(dIdx[k]);
+                    if (existing.Any(r.Center, 0, null)) continue; // 규칙으로 이미 만든 물체 위
+                    var poly = r.Corners().ToList();
+                    double h = eqDense.UseSizeText ? HeightFromTexts(texts, poly, r.Bounds, S) ?? eqDense.Height : eqDense.Height;
+                    AddPrism(eqDense, poly, floor, elev + eqDense.Elevation, h, "형상: 밀집 선 덩어리");
+                    found.Add(r.Bounds, poly, null, eqDense);
+                }
+            }
+
             // 4) 벽 자동 추정 (평행선 쌍)
             int wallStart = _model.Objects.Count;
             var wallUsed = new HashSet<int>();

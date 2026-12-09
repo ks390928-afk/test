@@ -69,6 +69,10 @@ namespace DxfScene.Core
         public double ShapeRoadMinLength = 100000, ShapeRoadMinWidth = 2000, ShapeRoadMaxWidth = 40000; // mm
         public double ShapeEquipMinSide = 500, ShapeEquipMaxSide = 30000; // mm
         public int ShapeEquipMinSegs = 4;
+        // 밀집 선 덩어리 → 설비 1개: 칸 (mm) 마다 선 길이 합이 denseMinLength 이상인 칸이 이어진 곳 (denseMinCells 칸 이상)
+        public bool ShapeDense = true;
+        public double ShapeDenseCell = 1000, ShapeDenseMinLength = 15000, ShapeDenseMaxSegLength = 10000;
+        public int ShapeDenseMinCells = 2;
         public double WallPairMaxThickness = 600;   // 벽 레이어의 평행 두 선을 벽 1개로 묶는 최대 간격 (mm)
         public bool LookTextures = true;            // 설비·랙·차량의 면에 그림 (텍스처) 을 붙여 표시 (false = 단색 상자)
         public List<Regex> FloorLabels = new List<Regex>();
@@ -142,6 +146,11 @@ namespace DxfScene.Core
             rs.ShapeEquipMinSide = sa.GetNum("equipmentMinSide", rs.ShapeEquipMinSide);
             rs.ShapeEquipMaxSide = sa.GetNum("equipmentMaxSide", rs.ShapeEquipMaxSide);
             rs.ShapeEquipMinSegs = (int)sa.GetNum("equipmentMinLines", rs.ShapeEquipMinSegs);
+            rs.ShapeDense = sa.GetBool("dense", rs.ShapeDense);
+            rs.ShapeDenseCell = sa.GetNum("denseCell", rs.ShapeDenseCell);
+            rs.ShapeDenseMinLength = sa.GetNum("denseMinLength", rs.ShapeDenseMinLength);
+            rs.ShapeDenseMinCells = (int)sa.GetNum("denseMinCells", rs.ShapeDenseMinCells);
+            rs.ShapeDenseMaxSegLength = sa.GetNum("denseMaxLine", rs.ShapeDenseMaxSegLength);
             rs.WallPairMaxThickness = g.GetNum("wallPairMaxThickness", rs.WallPairMaxThickness);
             rs.LookTextures = g.GetBool("lookTextures", rs.LookTextures);
             rs.AltLabels = Rx(g.GetStrList("alternativeLabels"));
