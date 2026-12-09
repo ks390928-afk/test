@@ -322,7 +322,7 @@ namespace DxfScene.Core
                     if (exclude.Contains(i) || (segs[i].B - segs[i].A).Length > maxS) continue;
                     cl.Add((segs[i].A, segs[i].B)); clIdx.Add(i);
                 }
-                var clusters = new List<OrientedRect>();
+                var clusters = new List<(OrientedRect r, int lines)>();
                 var wholeCl = WholeShapes(loose);
                 foreach (var g0 in ShapeDetector.LineClusters(cl))
                 foreach (var g in SplitCluster(g0, cl, wholeCl))
@@ -332,7 +332,7 @@ namespace DxfScene.Core
                     if (r0.Depth < minS || r0.Width > maxS || r0.Width > r0.Depth * 8) continue; // 가늘고 긴 것 (배관·선) 제외
                     double wallLen = g.Segs.Where(k => wallUsed.Contains(clIdx[k])).Sum(k => (cl[k].b - cl[k].a).Length);
                     if (wallLen > g.Length * 0.5) continue;
-                    clusters.Add(new OrientedRect { Center = S(r0.Center), Width = r0.Width * 0.001, Depth = r0.Depth * 0.001, Rotation = r0.Rotation });
+                    clusters.Add((new OrientedRect { Center = S(r0.Center), Width = r0.Width * 0.001, Depth = r0.Depth * 0.001, Rotation = r0.Rotation }, g.Segs.Count));
                 }
 
                 // 큰 도형 (100㎡ 이상) 인데 중심 ±30m 안의 벽이 12개 미만이면 건물 밖의 외형·주차장·도면 틀로 보고 제외
@@ -348,14 +348,59 @@ namespace DxfScene.Core
                                   $"walls30={walls.Count(pb.Center, 30, int.MaxValue)} → {(n < IsoWalls ? "제외" : "유지")}");
                     return n < IsoWalls;
                 }
-                bool Skip(Vec2 c, List<Vec2> poly) =>
-                    found.Any(c, 0, null) || existing.Any(c, 0, null) || IsRoom(poly, walls) || TextsIn(poly) >= 6 || Isolated(poly);
+                // 이름표 틀: 단순한 사각형 안에 큰 문자 (글자 높이 ≥ 짧은 변의 20%) 만 든 것 (방 이름·구역 이름의 틀) → 설비 아님
+                //  (틀 안에 문자 말고 다른 선이 있으면 설비 그림으로 봄)
+                Dictionary<long, List<Vec2>> midGrid = null; // 선 중점 격자 (장면 m, 2m 칸) — 필요할 때 만듦
+                int LinesInside(OrientedRect r)
+                {
+                    if (midGrid == null)
+                    {
+                        midGrid = new Dictionary<long, List<Vec2>>();
+                        foreach (var sg in segs)
+                        {
+                            var m = S((sg.A + sg.B) * 0.5);
+                            long k = (long)Math.Floor(m.X / 2.0) * 1000003L + (long)Math.Floor(m.Y / 2.0);
+                            if (!midGrid.TryGetValue(k, out var l)) midGrid[k] = l = new List<Vec2>();
+                            l.Add(m);
+                        }
+                    }
+                    if (r.Width < 0.2 || r.Depth < 0.2) return 0;
+                    var inner = new OrientedRect { Center = r.Center, Width = r.Width - 0.1, Depth = r.Depth - 0.1, Rotation = r.Rotation }.Corners().ToList(); // 틀 자신의 변은 빼려고 조금 안쪽
+                    var b = Bounds2.Of(inner);
+                    int n = 0;
+                    for (long x = (long)Math.Floor(b.MinX / 2.0); x <= (long)Math.Floor(b.MaxX / 2.0); x++)
+                        for (long y = (long)Math.Floor(b.MinY / 2.0); y <= (long)Math.Floor(b.MaxY / 2.0); y++)
+                            if (midGrid.TryGetValue(x * 1000003L + y, out var l))
+                                foreach (var m in l) if (b.Contains(m) && PolygonUtil.PointInPolygon(inner, m)) n++;
+                    return n;
+                }
+                bool LabelFrame(List<Vec2> poly, int lines)
+                {
+                    if (lines > 6) return false;
+                    var r = PolygonUtil.MinAreaRect(poly);
+                    if (r.Depth <= 0) return false;
+                    var pb = Bounds2.Of(poly);
+                    foreach (var t in texts)
+                    {
+                        var p = S(t.Pos);
+                        if (pb.Contains(p) && PolygonUtil.PointInPolygon(poly, p) && t.Height * 0.001 >= r.Depth * 0.2)
+                        {
+                            if (SizeTextRx.IsMatch(t.Text)) return false; // "(9m x 3m)" 처럼 크기를 적은 것은 물체 표시
+                            int inside = LinesInside(r);
+                            Trace?.Invoke($"labelframe {r.Width:F2}x{r.Depth:F2} h={t.Height * 0.001:F2} '{t.Text}' inside={inside}");
+                            return inside <= 2;
+                        }
+                    }
+                    return false;
+                }
+                bool Skip(Vec2 c, List<Vec2> poly, int lines) =>
+                    found.Any(c, 0, null) || existing.Any(c, 0, null) || IsRoom(poly, walls) || TextsIn(poly) >= 6 || Isolated(poly) || LabelFrame(poly, lines);
 
                 // 5-1) 닫힌 도형
                 foreach (var poly in closed)
                 {
                     var b = Bounds2.Of(poly);
-                    if (Skip(b.Center, poly)) continue;
+                    if (Skip(b.Center, poly, poly.Count)) continue;
                     double h = eq.UseSizeText ? HeightFromTexts(texts, poly, b, S) ?? eq.Height : eq.Height;
                     AddPrism(eq, poly, floor, elev + eq.Elevation, h, "형상: 닫힌 도형");
                     found.Add(b, poly, null, eq);
@@ -369,10 +414,10 @@ namespace DxfScene.Core
                 }
 
                 // 5-2) 선 덩어리
-                foreach (var r in clusters)
+                foreach (var (r, lines) in clusters)
                 {
                     var poly = r.Corners().ToList();
-                    if (Skip(r.Center, poly)) continue;
+                    if (Skip(r.Center, poly, lines)) continue;
                     double h = eq.UseSizeText ? HeightFromTexts(texts, poly, r.Bounds, S) ?? eq.Height : eq.Height;
                     AddPrism(eq, poly, floor, elev + eq.Elevation, h, "형상: 선 덩어리");
                     found.Add(r.Bounds, null, r, eq);
@@ -678,6 +723,9 @@ namespace DxfScene.Core
                 yield return c;
             }
         }
+
+        static readonly System.Text.RegularExpressions.Regex SizeTextRx =
+            new System.Text.RegularExpressions.Regex(@"\d+(\.\d+)?\s*(m|mm)?\s*[xX×*]\s*\d+(\.\d+)?\s*(m|mm)?", System.Text.RegularExpressions.RegexOptions.Compiled);
 
         double? HeightFromTexts(List<TextItem> texts, List<Vec2> poly, Bounds2 b, Func<Vec2, Vec2> S)
         {

@@ -477,17 +477,35 @@ namespace DxfScene.Core
                 double l = (b - a).Length;
                 if (double.IsNaN(l) || l > maxSeg) continue;
                 var m = (a + b) * 0.5;
-                if (!owner.TryGetValue(((long)Math.Floor(m.X / cell), (long)Math.Floor(m.Y / cell)), out int id)) continue;
+                long mx = (long)Math.Floor(m.X / cell), my = (long)Math.Floor(m.Y / cell);
+                if (!owner.TryGetValue((mx, my), out int id))
+                {
+                    // 나눌 때 뺀 줄 (통로) 의 선: 이웃 칸의 덩어리에 넣음 (벽 추정에 남지 않도록)
+                    if (!dense.Contains((mx, my))) continue;
+                    id = -1;
+                    for (int dx = -1; dx <= 1 && id < 0; dx++)
+                        for (int dy = -1; dy <= 1 && id < 0; dy++)
+                            if (owner.TryGetValue((mx + dx, my + dy), out int nid)) id = nid;
+                    if (id < 0) continue;
+                }
                 if (!groups.TryGetValue(id, out var g)) groups[id] = g = new Dense { Cells = parts[id].Count };
                 g.Segs.Add(i);
             }
-            foreach (var g in groups.Values) g.Rect = AlignedRect(segs, g.Segs);
+            foreach (var kv in groups)
+            {
+                // 상자는 그 덩어리 칸 범위 (+1칸) 로 잘라서 잼 (긴 선이 이웃 덩어리까지 뻗어 상자가 겹치지 않도록)
+                var cells = parts[kv.Key];
+                var clip = new Bounds2 { MinX = (cells.Min(c => c.x) - 1) * cell, MinY = (cells.Min(c => c.y) - 1) * cell,
+                                         MaxX = (cells.Max(c => c.x) + 2) * cell, MaxY = (cells.Max(c => c.y) + 2) * cell };
+                kv.Value.Rect = AlignedRect(segs, kv.Value.Segs, clip);
+            }
             return groups.Values.ToList();
         }
 
         /// <summary>선의 주 방향 (길이 가중, 90도 접기) 에 맞춘 외접 사각형</summary>
-        static OrientedRect AlignedRect(List<(Vec2 a, Vec2 b)> segs, List<int> idx)
+        static OrientedRect AlignedRect(List<(Vec2 a, Vec2 b)> segs, List<int> idx, Bounds2? clip = null)
         {
+            Vec2 Clip(Vec2 p) => clip is Bounds2 c ? new Vec2(Math.Max(c.MinX, Math.Min(c.MaxX, p.X)), Math.Max(c.MinY, Math.Min(c.MaxY, p.Y))) : p;
             var hist = new double[90];
             foreach (int i in idx)
             {
@@ -519,8 +537,9 @@ namespace DxfScene.Core
             double rad = deg * Math.PI / 180, cs = Math.Cos(rad), sn = Math.Sin(rad);
             double u0 = double.MaxValue, u1 = double.MinValue, v0 = double.MaxValue, v1 = double.MinValue;
             foreach (int i in idx)
-                foreach (var p in new[] { segs[i].a, segs[i].b })
+                foreach (var p0 in new[] { segs[i].a, segs[i].b })
                 {
+                    var p = Clip(p0);
                     double u = p.X * cs + p.Y * sn, v = -p.X * sn + p.Y * cs;
                     u0 = Math.Min(u0, u); u1 = Math.Max(u1, u); v0 = Math.Min(v0, v); v1 = Math.Max(v1, v);
                 }
