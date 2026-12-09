@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Layout Converter — 사용 설명서</title>
+  <style>
+    body { margin: 0; font-family: "Malgun Gothic", "Segoe UI", sans-serif; font-size: 14px; color: #222; line-height: 1.6; }
+    header { padding: 14px 24px 0; border-bottom: 1px solid #ddd; background: #F4F5F7; }
+    header h1 { font-size: 20px; margin: 0; display: inline-block; }
+    header .ver { color: #666; margin-left: 10px; font-size: 13px; }
+    nav { margin-top: 10px; }
+    nav button { border: 1px solid #ccc; border-bottom: none; background: #e9ebee; padding: 6px 16px; font: inherit; cursor: pointer; margin-right: 2px; border-radius: 4px 4px 0 0; }
+    nav button.on { background: #fff; font-weight: bold; position: relative; top: 1px; }
+    main { padding: 8px 24px 24px; max-width: 900px; }
+    main h1 { font-size: 20px; margin: 12px 0 4px; }
+    main h2 { font-size: 16px; margin: 22px 0 6px; padding-bottom: 3px; border-bottom: 1px solid #e3e3e3; }
+    main ul, main ol { margin: 4px 0; padding-left: 22px; }
+    main code { background: #F0F1F3; padding: 0 4px; border-radius: 3px; font-family: Consolas, monospace; font-size: 13px; }
+    pre { background: #F4F5F7; border: 1px solid #ddd; padding: 10px; overflow: auto; line-height: 1.4;
+          font-family: Consolas, "Malgun Gothic", monospace; font-size: 12px; white-space: pre; }
+    .tab[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Layout Converter</h1><span class="ver" id="ver"></span>
+    <nav>
+      <button data-tab="manual" class="on">사용 방법</button>
+      <button data-tab="license">사용 조건</button>
+      <button data-tab="notices">제3자 소프트웨어 고지</button>
+    </nav>
+  </header>
+  <main>
+    <section class="tab" id="manual">읽는 중…</section>
+    <section class="tab" id="license" hidden>
+      <p>무료 배포 프로그램 (프리웨어) 입니다. 사용 조건 (LICENSE.txt) 전문:</p>
+      <pre id="licenseText">읽는 중…</pre>
+    </section>
+    <section class="tab" id="notices" hidden>
+      <p>이 프로그램이 사용하는 제3자 소프트웨어의 저작권 표시와 라이선스 (THIRD-PARTY-NOTICES.txt) 전문:</p>
+      <pre id="noticesText">읽는 중…</pre>
+    </section>
+  </main>
+
+  <script>
+    // 탭 전환
+    for (const b of document.querySelectorAll('nav button')) {
+      b.onclick = () => {
+        for (const x of document.querySelectorAll('nav button')) x.classList.toggle('on', x === b);
+        for (const t of document.querySelectorAll('.tab')) t.hidden = t.id !== b.dataset.tab;
+      };
+    }
+
+    const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+
+    /** MANUAL.md 의 간단한 마크다운 (#, ##, -, 1., 들여쓰기 2칸, **굵게**, `코드`) 을 HTML 로 */
+    function markdown(md) {
+      const out = [], stack = []; // stack: 열린 목록 { tag, indent }
+      const closeTo = indent => { while (stack.length && stack[stack.length - 1].indent >= indent) out.push(`</li></${stack.pop().tag}>`); };
+      for (const raw of md.replace(/\r/g, '').split('\n')) {
+        const m = raw.match(/^(\s*)(- |\d+\. )?(.*)$/);
+        const indent = m[1].length, item = m[2], text = m[3];
+        if (!item && !text.trim()) { closeTo(0); continue; }
+        if (!item) {
+          closeTo(0);
+          const h = text.match(/^(#{1,2}) (.*)$/);
+          out.push(h ? `<h${h[1].length}>${inline(h[2])}</h${h[1].length}>` : `<p>${inline(text)}</p>`);
+          continue;
+        }
+        const tag = item === '- ' ? 'ul' : 'ol';
+        const top = stack[stack.length - 1];
+        if (top && top.indent > indent) closeTo(indent + 1);
+        const cur = stack[stack.length - 1];
+        if (cur && cur.indent === indent && cur.tag === tag) out.push('</li><li>');
+        else if (cur && cur.indent === indent) { closeTo(indent); out.push(`<${tag}><li>`); stack.push({ tag, indent }); }
+        else { out.push(`<${tag}><li>`); stack.push({ tag, indent }); }
+        out.push(inline(text));
+      }
+      closeTo(0);
+      return out.join('');
+    }
+
+    // 파일은 서버의 wwwroot 에 함께 배포됨
+    const load = (file, done, fail) => fetch(file, { cache: 'no-cache' })
+      .then(r => r.ok ? r.text() : Promise.reject(r.status)).then(done)
+      .catch(() => fail(file + ' 를 찾을 수 없습니다 (서버 배포 폴더에 함께 넣어야 합니다).'));
+    load('MANUAL.md', t => { document.getElementById('manual').innerHTML = markdown(t); }, e => { document.getElementById('manual').textContent = e; });
+    for (const [id, file] of [['licenseText', 'LICENSE.txt'], ['noticesText', 'THIRD-PARTY-NOTICES.txt']])
+      load(file, t => { document.getElementById(id).textContent = t; }, e => { document.getElementById(id).textContent = e; });
+    fetch('api/version').then(r => r.json()).then(v => { if (v.version) document.getElementById('ver').textContent = '버전 ' + v.version; }).catch(() => {});
+  </script>
+</body>
+</html>

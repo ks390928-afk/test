@@ -821,8 +821,8 @@ namespace DxfViewer.Wpf
             menu.Items.Add(Item("모델 지정…" + suffix, () => GoToModel(node)));
         }
 
-        // 정보·라이선스
-        void About_Click(object sender, RoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
+        // 사용 설명서 (사용 방법·사용 조건·제3자 고지·버전)
+        void Manual_Click(object sender, RoutedEventArgs e) => new ManualWindow { Owner = this }.ShowDialog();
 
         // ---- IExportHost (출력 탭이 쓰는 것) ----
         public SceneModel Model => _model;
