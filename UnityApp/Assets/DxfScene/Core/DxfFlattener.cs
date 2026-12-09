@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Collections.Generic;
 using System.Linq;
 using ACadSharp;
@@ -31,21 +32,55 @@ namespace DxfScene.Core
             var f = new DxfFlattener(rules);
             if (log != null) f.Log = log;
             CadDocument doc;
-            // 확장자에 따라 DWG / DXF 리더 선택 (둘 다 ACadSharp, MIT)
-            if (path.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase))
+            CheckHeader(path);
+            try
             {
-                f.Log("DWG 읽는 중…");
-                using (var reader = new DwgReader(path)) doc = reader.Read();
+                // 확장자에 따라 DWG / DXF 리더 선택 (둘 다 ACadSharp, MIT)
+                if (path.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase))
+                {
+                    f.Log("DWG 읽는 중…");
+                    using (var reader = new DwgReader(path)) doc = reader.Read();
+                }
+                else
+                {
+                    f.Log("DXF 읽는 중…");
+                    using (var reader = new DxfReader(path)) doc = reader.Read();
+                }
             }
-            else
+            catch (Exception ex) when (ex.Message.StartsWith("File version not recognized"))
             {
-                f.Log("DXF 읽는 중…");
-                using (var reader = new DxfReader(path)) doc = reader.Read();
+                throw new InvalidDataException("도면 버전을 알 수 없습니다. DWG·DXF 파일이 아니거나, 파일이 손상되었거나 끝까지 복사되지 않았을 수 있습니다.", ex);
+            }
+            catch (Exception ex) when (ex.Message.StartsWith("File version not supported"))
+            {
+                throw new InvalidDataException($"지원하지 않는 도면 버전입니다 ({ex.Message.Substring("File version not supported".Length).Trim(' ', ':')}). AutoCAD 에서 2000 이후 형식의 DWG·DXF 로 저장해 열어 주세요.", ex);
             }
             f.Log("도형 정리 중…");
             f._out.Path = path;
             f.Run(doc);
             return f._out;
+        }
+
+        /// <summary>
+        /// 파일 앞부분 확인: 문서 보안 (DRM) 으로 암호화된 파일은 도면으로 읽을 수 없으므로 알기 쉬운 메시지로 알림
+        /// (예: Fasoo DRM 파일은 앞부분이 "DRMONE  This Document is encrypted and protected by Fasoo DRM")
+        /// </summary>
+        static void CheckHeader(string path)
+        {
+            var buf = new byte[512];
+            int n;
+            using (var fs = File.OpenRead(path)) n = fs.Read(buf, 0, buf.Length);
+            string head = System.Text.Encoding.ASCII.GetString(buf, 0, n);
+            if (head.IndexOf("DRMONE", StringComparison.Ordinal) >= 0 || head.IndexOf("Fasoo DRM", StringComparison.OrdinalIgnoreCase) >= 0)
+                throw new InvalidDataException("문서 보안 (Fasoo DRM) 으로 암호화된 파일이라 읽을 수 없습니다. Fasoo 가 설치된 PC 의 AutoCAD 에서 열어 보안이 없는 DWG·DXF 로 다시 저장한 뒤 열어 주세요.");
+            if (head.IndexOf("is encrypted", StringComparison.OrdinalIgnoreCase) >= 0 || head.StartsWith("DRM"))
+                throw new InvalidDataException("문서 보안 (DRM) 으로 암호화된 파일이라 읽을 수 없습니다. 보안을 해제한 DWG·DXF 로 다시 저장한 뒤 열어 주세요.");
+            // DWG 는 앞 6글자가 버전 (AC1015 = 2000, AC1032 = 2018 이후 등)
+            if (path.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) && !head.StartsWith("AC10"))
+            {
+                string v = new string(head.Take(6).Select(c => c >= ' ' && c < 127 ? c : '?').ToArray());
+                throw new InvalidDataException($"DWG 파일 형식을 알 수 없습니다 (파일 앞부분: \"{v}\"). DWG 가 아니거나 손상된 파일일 수 있습니다. AutoCAD 에서 DWG·DXF 로 다시 저장해 열어 주세요.");
+            }
         }
 
         void Run(CadDocument doc)
