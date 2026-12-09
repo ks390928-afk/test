@@ -28,8 +28,9 @@
                    "equipmentMinSide": 500, "equipmentMaxSide": 30000, "equipmentMinLines": 4,
                    "roads": true, "roadMinLength": 100000, "roadMinWidth": 2000, "roadMaxWidth": 40000,
                    // 복잡하게 얽힌 선 (칸 denseCell mm 안의 선 길이 합 ≥ denseMinLength mm, 그런 칸이 denseMinCells 개 이상 이어짐) 은 덩어리 전체를 설비 1개로.
-                   // 그 선은 벽 추정에 쓰지 않음. denseMaxLine 보다 긴 선 (건물 벽 등) 은 넣지 않음
-                   "dense": true, "denseCell": 1000, "denseMinLength": 15000, "denseMinCells": 2, "denseMaxLine": 10000 },
+                   // 그 선은 벽 추정에 쓰지 않음. denseMaxLine 보다 긴 선 (건물 벽 등) 은 넣지 않음.
+                   // denseMaxSize (mm) 보다 큰 덩어리는 선이 가장 적은 줄 (통로) 에서 잘라 나눔. 상자 방향 = 선의 주 방향
+                   "dense": true, "denseCell": 1000, "denseMinLength": 15000, "denseMinCells": 2, "denseMaxLine": 10000, "denseMaxSize": 20000 },
     // 층 문자: 이름있는 그룹 n = 층 번호, neg = 지하
     "floorLabels": [
       "^(?<neg>B|지하\\s*)(?<n>\\d+)\\s*(F|층|階)?$",

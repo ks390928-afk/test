@@ -370,8 +370,9 @@ namespace DxfScene.Core
         }
 
         /// <summary>칸 (cell mm) 마다 선 길이 합이 minLen 이상인 칸 = 밀집 칸. 이웃 (8방향) 밀집 칸을 이어 덩어리로.
-        /// 선은 중점이 덩어리 칸에 있으면 그 덩어리에 넣음 (maxSeg 보다 긴 선은 제외)</summary>
-        public static List<Dense> DenseClusters(List<(Vec2 a, Vec2 b)> segs, double cell, double minLen, int minCells, double maxSeg)
+        /// maxSize (mm) 보다 큰 덩어리는 선이 가장 적은 줄 (통로 등) 에서 잘라 나눔 (나란한 두 라인이 하나로 붙지 않도록).
+        /// 선은 중점이 덩어리 칸에 있으면 그 덩어리에 넣음 (maxSeg 보다 긴 선은 제외). 상자 방향 = 선의 주 방향</summary>
+        public static List<Dense> DenseClusters(List<(Vec2 a, Vec2 b)> segs, double cell, double minLen, int minCells, double maxSeg, double maxSize = 20000)
         {
             long Key(long x, long y) => x * 1000003L + y;
             var len = new Dictionary<long, double>();
@@ -388,28 +389,77 @@ namespace DxfScene.Core
                     len.TryGetValue(key, out var v); len[key] = v + l / n;
                 }
             }
-            // 밀집 칸 → 이웃끼리 묶음 (칸 번호 → 덩어리 번호)
-            var dense = new HashSet<long>(len.Where(kv => kv.Value >= minLen).Select(kv => kv.Key));
-            var comp = new Dictionary<long, int>();
-            var sizes = new List<int>();
-            foreach (var start in dense)
-            {
-                if (comp.ContainsKey(start)) continue;
-                int id = sizes.Count, cnt = 0;
-                var stack = new Stack<long>(); stack.Push(start); comp[start] = id;
-                while (stack.Count > 0)
+            // 밀집 칸 (칸 좌표)
+            var dense = new HashSet<(long x, long y)>();
+            foreach (var kv in len)
+                if (kv.Value >= minLen)
                 {
-                    long k = stack.Pop(); cnt++;
-                    long x = (long)Math.Round((double)k / 1000003L), y = k - x * 1000003L; // Key 의 역 (y 는 ±50만 칸 안)
-                    for (int dx = -1; dx <= 1; dx++)
-                        for (int dy = -1; dy <= 1; dy++)
-                        {
-                            long nk = Key(x + dx, y + dy);
-                            if (dense.Contains(nk) && !comp.ContainsKey(nk)) { comp[nk] = id; stack.Push(nk); }
-                        }
+                    long x = (long)Math.Round((double)kv.Key / 1000003L), y = kv.Key - x * 1000003L; // Key 의 역 (y 는 ±50만 칸 안)
+                    dense.Add((x, y));
                 }
-                sizes.Add(cnt);
+            double Len((long x, long y) c) => len.TryGetValue(Key(c.x, c.y), out var v) ? v : 0;
+
+            // 이웃 (8방향) 으로 이어진 칸 묶음
+            List<List<(long x, long y)>> Components(IEnumerable<(long x, long y)> cells)
+            {
+                var set = new HashSet<(long, long)>(cells);
+                var seen = new HashSet<(long, long)>();
+                var res = new List<List<(long x, long y)>>();
+                foreach (var st in set)
+                {
+                    if (!seen.Add(st)) continue;
+                    var comp = new List<(long x, long y)>();
+                    var stack = new Stack<(long x, long y)>(); stack.Push(st);
+                    while (stack.Count > 0)
+                    {
+                        var c = stack.Pop(); comp.Add(c);
+                        for (int dx = -1; dx <= 1; dx++)
+                            for (int dy = -1; dy <= 1; dy++)
+                            {
+                                var nc = (c.x + dx, c.y + dy);
+                                if (set.Contains(nc) && seen.Add(nc)) stack.Push(nc);
+                            }
+                    }
+                    res.Add(comp);
+                }
+                return res;
             }
+
+            // 너무 큰 덩어리: 가로·세로 줄 중 칸당 선 길이가 가장 적은 줄을 빼고 다시 나눔 (재귀)
+            int maxCells = Math.Max(2, (int)Math.Round(maxSize / cell));
+            var parts = new List<List<(long x, long y)>>();
+            void Split(List<(long x, long y)> comp, int depth)
+            {
+                long x0 = comp.Min(c => c.x), x1 = comp.Max(c => c.x), y0 = comp.Min(c => c.y), y1 = comp.Max(c => c.y);
+                if ((x1 - x0 + 1 <= maxCells && y1 - y0 + 1 <= maxCells) || depth > 40) { parts.Add(comp); return; }
+                (bool vert, long at, double score) best = (false, 0, double.MaxValue);
+                foreach (bool vert in new[] { true, false })
+                {
+                    long lo = vert ? x0 : y0, hi = vert ? x1 : y1;
+                    if (hi - lo < 2) continue;
+                    var sum = new Dictionary<long, (double l, int n)>();
+                    foreach (var c in comp)
+                    {
+                        long k = vert ? c.x : c.y;
+                        sum.TryGetValue(k, out var v); sum[k] = (v.l + Len(c), v.n + 1);
+                    }
+                    for (long k = lo + 1; k < hi; k++) // 끝 줄은 자르지 않음
+                    {
+                        sum.TryGetValue(k, out var v);
+                        // 줄의 선 길이 합 (적을수록 통로) — 덩어리 폭 대비로 비교
+                        double score = v.l / Math.Max(1, (vert ? y1 - y0 + 1 : x1 - x0 + 1));
+                        if (score < best.score) best = (vert, k, score);
+                    }
+                }
+                if (best.score == double.MaxValue) { parts.Add(comp); return; }
+                var rest = comp.Where(c => (best.vert ? c.x : c.y) != best.at).ToList();
+                foreach (var sub in Components(rest)) Split(sub, depth + 1);
+            }
+            foreach (var comp in Components(dense)) Split(comp, 0);
+
+            var owner = new Dictionary<(long, long), int>();
+            for (int id = 0; id < parts.Count; id++)
+                if (parts[id].Count >= minCells) foreach (var c in parts[id]) owner[c] = id;
             var groups = new Dictionary<int, Dense>();
             for (int i = 0; i < segs.Count; i++)
             {
@@ -417,17 +467,59 @@ namespace DxfScene.Core
                 double l = (b - a).Length;
                 if (double.IsNaN(l) || l > maxSeg) continue;
                 var m = (a + b) * 0.5;
-                if (!comp.TryGetValue(Key((long)Math.Floor(m.X / cell), (long)Math.Floor(m.Y / cell)), out int id) || sizes[id] < minCells) continue;
-                if (!groups.TryGetValue(id, out var g)) groups[id] = g = new Dense { Cells = sizes[id] };
+                if (!owner.TryGetValue(((long)Math.Floor(m.X / cell), (long)Math.Floor(m.Y / cell)), out int id)) continue;
+                if (!groups.TryGetValue(id, out var g)) groups[id] = g = new Dense { Cells = parts[id].Count };
                 g.Segs.Add(i);
             }
-            foreach (var g in groups.Values)
-            {
-                var pts = new List<Vec2>();
-                foreach (int i in g.Segs) { pts.Add(segs[i].a); pts.Add(segs[i].b); }
-                g.Rect = PolygonUtil.MinAreaRect(pts);
-            }
+            foreach (var g in groups.Values) g.Rect = AlignedRect(segs, g.Segs);
             return groups.Values.ToList();
+        }
+
+        /// <summary>선의 주 방향 (길이 가중, 90도 접기) 에 맞춘 외접 사각형</summary>
+        static OrientedRect AlignedRect(List<(Vec2 a, Vec2 b)> segs, List<int> idx)
+        {
+            var hist = new double[90];
+            foreach (int i in idx)
+            {
+                var d = segs[i].b - segs[i].a;
+                double l = d.Length;
+                if (l <= 0) continue;
+                double ang = Math.Atan2(d.Y, d.X) * 180 / Math.PI;
+                ang = ((ang % 90) + 90) % 90;
+                hist[(int)Math.Floor(ang) % 90] += l;
+            }
+            int bi = 0; double bv = -1;
+            for (int k = 0; k < 90; k++)
+            {
+                double v = hist[k] + 0.5 * (hist[(k + 89) % 90] + hist[(k + 1) % 90]); // 이웃 1도 포함
+                if (v > bv) { bv = v; bi = k; }
+            }
+            // 봉우리 칸 안의 평균 각도
+            double sx = 0, sw = 0;
+            foreach (int i in idx)
+            {
+                var d = segs[i].b - segs[i].a;
+                double l = d.Length; if (l <= 0) continue;
+                double ang = ((Math.Atan2(d.Y, d.X) * 180 / Math.PI % 90) + 90) % 90;
+                double diff = ang - (bi + 0.5); if (diff > 45) diff -= 90; if (diff < -45) diff += 90;
+                if (Math.Abs(diff) <= 1.5) { sx += diff * l; sw += l; }
+            }
+            double deg = bi + 0.5 + (sw > 0 ? sx / sw : 0);
+            if (deg > 45) deg -= 90;
+            double rad = deg * Math.PI / 180, cs = Math.Cos(rad), sn = Math.Sin(rad);
+            double u0 = double.MaxValue, u1 = double.MinValue, v0 = double.MaxValue, v1 = double.MinValue;
+            foreach (int i in idx)
+                foreach (var p in new[] { segs[i].a, segs[i].b })
+                {
+                    double u = p.X * cs + p.Y * sn, v = -p.X * sn + p.Y * cs;
+                    u0 = Math.Min(u0, u); u1 = Math.Max(u1, u); v0 = Math.Min(v0, v); v1 = Math.Max(v1, v);
+                }
+            double cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+            var c = new Vec2(cu * cs - cv * sn, cu * sn + cv * cs);
+            double w = u1 - u0, h = v1 - v0;
+            // OrientedRect: Width = 긴 변 (MinAreaRect 와 같게)
+            return w >= h ? new OrientedRect { Center = c, Width = w, Depth = h, Rotation = rad }
+                          : new OrientedRect { Center = c, Width = h, Depth = w, Rotation = rad + Math.PI / 2 };
         }
 
         /// <summary>두 선분 사이 최단 거리</summary>

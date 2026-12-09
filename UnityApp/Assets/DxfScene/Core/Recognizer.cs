@@ -252,7 +252,7 @@ namespace DxfScene.Core
             {
                 var ds = new List<(Vec2 a, Vec2 b)>(); var dIdx = new List<int>();
                 for (int i = 0; i < segs.Count; i++) { if (exclude.Contains(i)) continue; ds.Add((segs[i].A, segs[i].B)); dIdx.Add(i); }
-                foreach (var g in ShapeDetector.DenseClusters(ds, _rules.ShapeDenseCell, _rules.ShapeDenseMinLength, _rules.ShapeDenseMinCells, _rules.ShapeDenseMaxSegLength))
+                foreach (var g in ShapeDetector.DenseClusters(ds, _rules.ShapeDenseCell, _rules.ShapeDenseMinLength, _rules.ShapeDenseMinCells, _rules.ShapeDenseMaxSegLength, _rules.ShapeDenseMaxSize))
                 {
                     var r0 = g.Rect;
                     if (r0.Depth < 300) continue; // 가는 선 다발 (배관 등) 은 설비로 만들지 않음 (선은 그대로 다른 판별에)
