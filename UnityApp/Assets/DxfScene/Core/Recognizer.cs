@@ -724,7 +724,7 @@ namespace DxfScene.Core
             }
         }
 
-        static readonly System.Text.RegularExpressions.Regex SizeTextRx =
+        internal static readonly System.Text.RegularExpressions.Regex SizeTextRx =
             new System.Text.RegularExpressions.Regex(@"\d+(\.\d+)?\s*(m|mm)?\s*[xX×*]\s*\d+(\.\d+)?\s*(m|mm)?", System.Text.RegularExpressions.RegexOptions.Compiled);
 
         double? HeightFromTexts(List<TextItem> texts, List<Vec2> poly, Bounds2 b, Func<Vec2, Vec2> S)

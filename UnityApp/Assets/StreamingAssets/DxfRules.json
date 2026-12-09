@@ -15,6 +15,20 @@
     "containerSize": 5000,
     // 그릇 블록 분해로 읽는 도형 수 합계 상한 (넘는 블록은 예전처럼 미분류 블록)
     "containerTotalLimit": 10000000,
+    // 인식·Draft.json 에서 뺄 선 (층·안 확인 그림에는 그대로 보임). 겹친 선·X 표시는 모든 레이어, 나머지는 규칙에 안 걸린 레이어만
+    //  duplicateLines = 양 끝이 같은 (1mm) LINE 은 하나만 / xMarks = 길이·중점이 같은 엇갈린 두 LINE (사각형 안 X 표시)
+    //  textFrames = 글자에 꼭 맞는 문자 틀 (닫힌 폴리라인·LINE 4개 사각형. 글자 폭 ≥ 긴 변의 40%, 글자 높이 ≥ 짧은 변의 36%
+    //               (textFrameLayers 레이어의 틀은 25%), 안쪽 다른 선 ≤ 2개, "9m x 3m" 같은 크기 문자는 제외)
+    //  smallCircle = 반지름이 이 값 (mm) 미만인 원 / circleMin~circleMax = 반지름이 이 범위 (mm) 인 원. 0 = 사용 안 함
+    //  layers = 치수·통심·중심선 레이어 이름 / linetypes = 중심선 (일점쇄선) 선종류 이름 (정규식)
+    "drop": { "duplicateLines": true, "xMarks": true, "textFrames": true,
+              "smallCircle": 100, "circleMin": 1000, "circleMax": 3000,
+              "layers": [ "(^|[^A-Z])DIM", "치수", "寸法",
+                          "^(C|CE|CL|CEN|CENL|CENT|CENTER|CENTRE|GRID|AXIS)$", "^C-\\d+$", "^\\d+-C$",
+                          "[-_$ ](CL|CEN|CENL|CENTER|CENTRE|GRID|AXIS)$", "^(CEN|CENTER|CENTRE|GRID|AXIS)[-_ ]", "^CENT(ER|RE)\\s*LINE",
+                          "중심선", "일점쇄선", "통심", "그리드", "축선", "通.?芯", "中心線", "一点鎖線" ],
+              "linetypes": [ "^(CENTER|CENTRE|CENT|CEN)", "^DASHDOT(?!DOT)", "^ACAD_ISO(04|10)W100$", "일점쇄선", "중심선", "一点鎖線", "中心線" ],
+              "textFrameLayers": [ "TEXT", "TEX", "ANNO", "SYM", "^TT$", "NOTE", "LABEL", "TAG", "ROOM", "문자", "기호", "실명" ] },
     // 벽 자동 추정: 규칙에 안 걸린 평행선 쌍(간격 80~600mm)을 벽으로. mode = off / auto / always
     // auto = 규칙으로 찾은 벽이 ruleWallThreshold 개 미만인 층에서만 실행
     "wallAuto": { "mode": "always", "minThickness": 80, "maxThickness": 600, "minOverlap": 500, "ruleWallThreshold": 50, "layers": [] },

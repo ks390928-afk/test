@@ -20,6 +20,7 @@ class Program
         var rules = RuleSet.LoadFile(args[0]);
         // ISO=1: 큰 도형의 고립 판정 과정을 출력
         if (Environment.GetEnvironmentVariable("ISO") != null) Recognizer.Trace = s => Console.WriteLine("  " + s);
+        if (Environment.GetEnvironmentVariable("ISO") != null) DxfFlattener.Trace = s => Console.WriteLine("  " + s);
         // DOORTRACE=1: 문을 벽에 맞추는 과정을 출력
         if (Environment.GetEnvironmentVariable("DOORTRACE") != null) DoorFitter.Trace = s => Console.WriteLine("  " + s);
         var b = new DxfSceneBuilder(rules);
@@ -37,6 +38,13 @@ class Program
                 Console.WriteLine($"  bigseg {m.A} {m.B}");
         if (Environment.GetEnvironmentVariable("DEBUGMARKS") != null) foreach (var t in d.Texts.OrderByDescending(t => t.Height).Take(6)) Console.WriteLine($"  bigtext {t.Height:F0} {t.Layer} {t.Pos} [{t.Text.Replace("\n"," ")}]");
         foreach (var i in d.Inserts.Where(i=>i.Cat?.Id=="Unknown")) Console.WriteLine($"  unknown {i.Block} {i.Rect.Center} {i.Rect.Width:F0}x{i.Rect.Depth:F0}");
+        var dl = Environment.GetEnvironmentVariable("DUMPLOOSE");
+        if (dl != null)
+            using (var w = new StreamWriter(dl))
+            {
+                foreach (var m in d.LooseSegs) w.WriteLine($"S {m.A.X:F0} {m.A.Y:F0} {m.B.X:F0} {m.B.Y:F0}");
+                foreach (var t in d.Texts) w.WriteLine($"T {t.Pos.X:F0} {t.Pos.Y:F0} {t.Height:F0} {t.Text.Replace("\n", " ").Replace(" ", "_")}");
+            }
         var dm = Environment.GetEnvironmentVariable("DUMPMARKS");
         if (dm != null)
             using (var w = new StreamWriter(dm))

@@ -60,6 +60,16 @@ namespace DxfScene.Core
         public int ExplodeLimit = 20000;     // 이 개수 이하 블록은 분해하여 내부 도형 인식
         public double ContainerSize = 5000;  // 이보다 큰 (가로 또는 세로, mm) 블록은 개수와 상관없이 분해 (라인 전체를 담은 "그릇" 블록)
         public int ContainerTotalLimit = 10000000; // 그릇 블록 분해로 늘어나는 도형 수 합계 상한 (넘으면 미분류 블록으로)
+        // 인식·Draft 에서 뺄 선 (규칙 global.drop). 개요 그림 (층·안 확인) 에는 그대로 남김
+        //  겹친 선·X 표시는 모든 레이어, 나머지는 규칙에 안 걸린 레이어만
+        public bool DropDuplicateLines = true;  // 양 끝이 같은 (1mm) LINE 은 하나만
+        public bool DropXMarks = true;          // 길이가 같고 중점이 같은 두 LINE (사각형 안 X 표시)
+        public bool DropTextFrames = true;      // 문자만 든 틀 (글자 높이 ≥ 짧은 변의 20%, 안쪽 다른 선 ≤ 2개)
+        public double DropSmallCircle = 100;    // 반지름이 이 값 (mm) 미만인 원. 0 = 사용 안 함
+        public double DropCircleMin = 1000, DropCircleMax = 3000; // 반지름이 이 범위 (mm) 인 원. 0 = 사용 안 함
+        public List<Regex> DropLayers = new List<Regex>();    // 치수·통심·중심선 레이어
+        public List<Regex> DropLinetypes = new List<Regex>(); // 중심선 (일점쇄선) 선종류
+        public List<Regex> DropTextFrameLayers = new List<Regex>(); // 주석·문자 레이어 (이 레이어의 틀은 문자 틀로 보기 쉽게)
         // 벽 자동 추정 (평행선 쌍): off / auto(규칙 벽이 적을 때만) / always
         public string WallAuto = "auto";
         public double WallAutoMinThickness = 80, WallAutoMaxThickness = 600, WallAutoMinOverlap = 500; // mm
@@ -88,6 +98,20 @@ namespace DxfScene.Core
         public bool IsIgnoredLayer(string layer)
         {
             foreach (var r in IgnoreLayers) if (r.IsMatch(layer)) return true;
+            return false;
+        }
+
+        public bool IsTextFrameLayer(string layer)
+        {
+            foreach (var r in DropTextFrameLayers) if (r.IsMatch(layer ?? "")) return true;
+            return false;
+        }
+
+        /// <summary>인식·Draft 에서 뺄 레이어 / 선종류인지 (치수·통심·중심선)</summary>
+        public bool IsDropped(string layer, string linetype)
+        {
+            foreach (var r in DropLayers) if (r.IsMatch(layer)) return true;
+            if (!string.IsNullOrEmpty(linetype)) foreach (var r in DropLinetypes) if (r.IsMatch(linetype)) return true;
             return false;
         }
 
@@ -128,6 +152,16 @@ namespace DxfScene.Core
             rs.Draft = g.GetBool("draft", rs.Draft);
             rs.ContainerSize = g.GetNum("containerSize", rs.ContainerSize);
             rs.ContainerTotalLimit = (int)g.GetNum("containerTotalLimit", rs.ContainerTotalLimit);
+            var dr = g != null && g.TryGetValue("drop", out var dro) ? dro as Dictionary<string, object> : null;
+            rs.DropDuplicateLines = dr.GetBool("duplicateLines", rs.DropDuplicateLines);
+            rs.DropXMarks = dr.GetBool("xMarks", rs.DropXMarks);
+            rs.DropTextFrames = dr.GetBool("textFrames", rs.DropTextFrames);
+            rs.DropSmallCircle = dr.GetNum("smallCircle", rs.DropSmallCircle);
+            rs.DropCircleMin = dr.GetNum("circleMin", rs.DropCircleMin);
+            rs.DropCircleMax = dr.GetNum("circleMax", rs.DropCircleMax);
+            rs.DropLayers = Rx(dr.GetStrList("layers"));
+            rs.DropLinetypes = Rx(dr.GetStrList("linetypes"));
+            rs.DropTextFrameLayers = Rx(dr.GetStrList("textFrameLayers"));
             rs.FloorLabels = Rx(g.GetStrList("floorLabels"));
             var wa = g != null && g.TryGetValue("wallAuto", out var wao) ? wao as Dictionary<string, object> : null;
             rs.WallAuto = wa.GetStr("mode", rs.WallAuto);

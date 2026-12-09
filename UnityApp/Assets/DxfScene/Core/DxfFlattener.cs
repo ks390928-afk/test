@@ -25,6 +25,19 @@ namespace DxfScene.Core
         readonly Dictionary<string, double> _blockZ = new Dictionary<string, double>();
         public Action<string> Log = _ => { };
 
+        // 인식·Draft 에서 빼기 (규칙 global.drop). 개요 그림 (Marks) 에는 남김
+        bool _drop;                         // 지금 처리 중인 도형을 뺌 (치수·통심·중심선, 작은 원·큰 원)
+        string _blockLt = "";               // 바깥 블록 삽입의 선종류 (ByBlock 상속용)
+        readonly Dictionary<string, string> _layerLt = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<long, int> _lineKeys = new Dictionary<long, int>(); // 겹친 선 판정: 양 끝 (1mm) → 분류
+        readonly List<LineRec> _lines = new List<LineRec>();    // X 표시·선 4개 틀 후보 (LINE)
+        readonly List<FrameRec> _frames = new List<FrameRec>(); // 문자 틀 후보 (닫힌 폴리라인)
+        int _nDup, _nDropLayer, _nCircle;
+        struct LineRec { public Vec2 A, B; public int Draft, Loose, Shape; }
+        struct FrameRec { public List<Vec2> Pts; public string Layer; public int Draft, Loose0, LooseN, LooseShape; }
+        /// <summary>문자 틀 판정 기록 (CLI ISO=1 에서 출력)</summary>
+        public static Action<string> Trace;
+
         public DxfFlattener(RuleSet rules) { _rules = rules; }
 
         /// <summary>DXF 파일 읽기 + 평면화. unitMm = 도면 1 단위가 몇 mm 인지 (보통 1. 1/10 로 그린 도면이면 10) — 모든 좌표에 곱해 mm 로 맞춤</summary>
@@ -88,12 +101,14 @@ namespace DxfScene.Core
         void Run(CadDocument doc, double unitMm)
         {
             var root = unitMm > 0 && unitMm != 1 ? new Affine2 { A = unitMm, E = unitMm } : Affine2.Identity; // 도면 단위 → mm
+            foreach (var ly in doc.Layers) if (ly?.Name != null) _layerLt[ly.Name] = ly.LineType?.Name ?? "";
             foreach (var e in doc.ModelSpace.Entities)
             {
                 _out.EntityCount++;
                 try { Process(e, root, null, 0); }
                 catch (Exception ex) { if (_out.Warnings.Count < 50) _out.Warnings.Add($"{e.GetType().Name}: {ex.Message}"); }
             }
+            Cleanup();
         }
 
         // ------------------------------------------------------------
@@ -119,15 +134,35 @@ namespace DxfScene.Core
 
             var cat = _rules.ByLayer(layer);
             List<Vec2> pts = null; bool closed = false, filled = false; string type = null;
+            // 규칙에 안 걸린 치수·통심·중심선 (레이어 이름 / 선종류) 은 인식·Draft 에서 뺌
+            _drop = cat == null && _rules.IsDropped(layer, Linetype(e, layer));
+            if (_drop) _nDropLayer++;
 
             switch (e)
             {
                 case Line l:
                     {
                         var a = xf.Apply(XY(l.StartPoint)); var b = xf.Apply(XY(l.EndPoint));
-                        AddSeg(a, b);
-                        AddDraft("LINE", new List<Vec2> { a, b }, false);
-                        if (cat == null) { AddLoose(a, b, layer); return; }
+                        // 겹친 선: 같은 분류면 통째로 뺌, 분류가 다르면 인식에만 씀 (그림·Draft 는 이미 있음)
+                        bool dup = false;
+                        if (_rules.DropDuplicateLines && !_drop)
+                        {
+                            long k = LineKey(a, b); int ck = cat == null ? 0 : (cat.Id.GetHashCode() | 1);
+                            if (_lineKeys.TryGetValue(k, out int first)) { _nDup++; if (first == ck) return; dup = true; }
+                            else _lineKeys[k] = ck;
+                        }
+                        if (!dup) AddSeg(a, b);
+                        int d0 = _out.Draft.Count;
+                        if (!dup) AddDraft("LINE", new List<Vec2> { a, b }, false);
+                        int di = _out.Draft.Count > d0 ? d0 : -1;
+                        if (cat == null)
+                        {
+                            int l0 = _out.LooseSegs.Count;
+                            AddLoose(a, b, layer);
+                            if (!_drop) _lines.Add(new LineRec { A = a, B = b, Draft = di, Loose = _out.LooseSegs.Count > l0 ? l0 : -1, Shape = -1 });
+                            return;
+                        }
+                        _lines.Add(new LineRec { A = a, B = b, Draft = di, Loose = -1, Shape = _out.Shapes.Count }); // 아래 AddShape 의 번호
                         pts = new List<Vec2> { a, b }; type = "LINE";
                         break;
                     }
@@ -138,8 +173,15 @@ namespace DxfScene.Core
                         pts = BulgePolyline(raw, lw.IsClosed, o);
                         closed = lw.IsClosed || (pts.Count > 2 && (pts[0] - pts[pts.Count - 1]).Length < 1);
                         AddSegs(pts, closed);
+                        int d0 = _out.Draft.Count;
                         AddDraft("LWPOLYLINE", pts, closed);
-                        if (cat == null) { AddLooseSegs(pts, closed, layer); if (closed) AddLooseShape(pts, layer, "POLY", false); return; }
+                        if (cat == null)
+                        {
+                            int l0 = _out.LooseSegs.Count, s0 = _out.LooseShapes.Count;
+                            AddLooseSegs(pts, closed, layer); if (closed) AddLooseShape(pts, layer, "POLY", false);
+                            if (closed) NoteFrame(pts, layer, d0, l0, s0);
+                            return;
+                        }
                         type = "POLY";
                         break;
                     }
@@ -150,8 +192,15 @@ namespace DxfScene.Core
                         pts = BulgePolyline(raw, pl.IsClosed, xf);
                         closed = pl.IsClosed;
                         AddSegs(pts, closed);
+                        int d0 = _out.Draft.Count;
                         AddDraft("POLYLINE", pts, closed);
-                        if (cat == null) { AddLooseSegs(pts, closed, layer); if (closed) AddLooseShape(pts, layer, "POLY", false); return; }
+                        if (cat == null)
+                        {
+                            int l0 = _out.LooseSegs.Count, s0 = _out.LooseShapes.Count;
+                            AddLooseSegs(pts, closed, layer); if (closed) AddLooseShape(pts, layer, "POLY", false);
+                            if (closed) NoteFrame(pts, layer, d0, l0, s0);
+                            return;
+                        }
                         type = "POLY";
                         break;
                     }
@@ -185,6 +234,10 @@ namespace DxfScene.Core
                         }
                         closed = true;
                         AddBox(Bounds2.Of(pts));
+                        // 규칙에 안 걸린 작은 원 (볼트·점 표시) 과 반지름 1~3m 원 은 인식·Draft 에서 뺌
+                        double rr = c.Radius * Math.Abs(xf.ScaleX);
+                        if (cat == null && !_drop && (rr < _rules.DropSmallCircle || (_rules.DropCircleMax > 0 && rr >= _rules.DropCircleMin && rr <= _rules.DropCircleMax)))
+                        { _drop = true; _nCircle++; }
                         if (_rules.Draft) AddDraft("CIRCLE", DraftArc(o, c.Center.X, c.Center.Y, c.Radius, 0, Math.PI * 2, Math.Abs(xf.ScaleX)), false);
                         if (cat == null) { AddLooseShape(pts, layer, "CIRCLE", false); return; }
                         type = "CIRCLE";
@@ -309,11 +362,14 @@ namespace DxfScene.Core
             }
             if (depth < 8 && explode)
             {
+                string saveLt = _blockLt;
+                _blockLt = Linetype(ins, layer); // 블록 안 ByBlock 도형은 삽입의 선종류
                 foreach (var child in block.Entities)
                 {
                     try { Process(child, xf, layer, depth + 1); }
                     catch (Exception ex) { if (_out.Warnings.Count < 50) _out.Warnings.Add($"{name}/{child.GetType().Name}: {ex.Message}"); }
                 }
+                _blockLt = saveLt;
                 return;
             }
 
@@ -589,7 +645,7 @@ namespace DxfScene.Core
         /// <summary>규칙에 안 걸린 직선 (벽 자동 추정용)</summary>
         void AddLoose(Vec2 a, Vec2 b, string layer)
         {
-            if ((b - a).Length < 50) return; // 아주 짧은 선은 제외 (벽 추정은 200mm 이상만 사용)
+            if (_drop || (b - a).Length < 50) return; // 아주 짧은 선은 제외 (벽 추정은 200mm 이상만 사용)
             _out.LooseSegs.Add(new Seg { A = a, B = b, Layer = layer });
         }
         void AddLooseSegs(List<Vec2> p, bool closed, string layer)
@@ -601,7 +657,7 @@ namespace DxfScene.Core
         /// <summary>규칙에 안 걸린 닫힌 도형 (형상 판별용)</summary>
         void AddLooseShape(List<Vec2> pts, string layer, string type, bool filled)
         {
-            if (pts.Count < 3 || pts.Count > 400) return;
+            if (_drop || pts.Count < 3 || pts.Count > 400) return;
             var b = Bounds2.Of(pts);
             if (b.Width < 100 && b.Height < 100) return; // 너무 작은 기호
             _out.LooseShapes.Add(new Shape { Pts = pts, Closed = true, Filled = filled, Layer = layer, Type = type, Bounds = b });
@@ -610,7 +666,7 @@ namespace DxfScene.Core
         /// <summary>문 열림 표시 후보 호 (미분류 / 문 / 벽 / 창 레이어, 반지름 300~3000mm)</summary>
         void AddArc(Vec2 center, double radius, List<Vec2> pts, string layer, Category cat)
         {
-            if (radius < 300 || radius > 3000 || pts.Count < 3) return;
+            if (_drop || radius < 300 || radius > 3000 || pts.Count < 3) return;
             if (cat != null && cat.Mode != BuildMode.Door && cat.Mode != BuildMode.Wall && cat.Mode != BuildMode.Window) return;
             _out.Arcs.Add(new ArcItem { Center = center, Radius = radius, P0 = pts[0], P1 = pts[pts.Count - 1], Mid = pts[pts.Count / 2], Layer = layer, Cat = cat });
         }
@@ -618,7 +674,7 @@ namespace DxfScene.Core
         /// <summary>Draft.json 용 선 기록 (규칙 global.draft = false 면 안 함)</summary>
         void AddDraft(string type, List<Vec2> pts, bool closed)
         {
-            if (!_rules.Draft || pts == null || pts.Count < 2) return;
+            if (!_rules.Draft || _drop || pts == null || pts.Count < 2) return;
             var xy = new double[pts.Count * 2];
             for (int i = 0; i < pts.Count; i++) { xy[i * 2] = pts[i].X; xy[i * 2 + 1] = pts[i].Y; }
             _out.Draft.Add(new DraftItem { Id = _out.Draft.Count + 1, Type = type, Xy = xy, Closed = closed });
@@ -638,6 +694,280 @@ namespace DxfScene.Core
                 pts.Add(o.Apply(new Vec2(cx + r * Math.Cos(t), cy + r * Math.Sin(t))));
             }
             return pts;
+        }
+
+        // ------------------------------------------------------------
+        // 인식·Draft 에서 뺄 선 (규칙 global.drop)
+        // ------------------------------------------------------------
+
+        /// <summary>도형의 실제 선종류 이름 (ByLayer → 레이어, ByBlock → 바깥 블록 삽입)</summary>
+        string Linetype(Entity e, string layer)
+        {
+            string lt = e.LineType?.Name;
+            if (string.IsNullOrEmpty(lt) || lt.Equals("ByLayer", StringComparison.OrdinalIgnoreCase))
+                return _layerLt.TryGetValue(layer, out var l) ? l : "";
+            if (lt.Equals("ByBlock", StringComparison.OrdinalIgnoreCase)) return _blockLt;
+            return lt;
+        }
+
+        /// <summary>선의 양 끝 (1mm 반올림, 방향 무관) → 64비트 키</summary>
+        static long LineKey(Vec2 a, Vec2 b)
+        {
+            long ax = (long)Math.Round(a.X), ay = (long)Math.Round(a.Y), bx = (long)Math.Round(b.X), by = (long)Math.Round(b.Y);
+            if (ax > bx || (ax == bx && ay > by)) { (ax, bx) = (bx, ax); (ay, by) = (by, ay); }
+            ulong h = 0x9E3779B97F4A7C15UL;
+            foreach (long v in new[] { ax, ay, bx, by }) h = Mix(h ^ (ulong)v);
+            return (long)h;
+        }
+        static ulong Mix(ulong x)
+        {
+            x += 0x9E3779B97F4A7C15UL;
+            x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9UL;
+            x = (x ^ (x >> 27)) * 0x94D049BB133111EBUL;
+            return x ^ (x >> 31);
+        }
+
+        /// <summary>문자 틀 후보 기록: 규칙에 안 걸린 닫힌 폴리라인 (꼭짓점 6개 이하. 원은 구덩이·탱크 등 물체일 수 있어 제외)</summary>
+        void NoteFrame(List<Vec2> pts, string layer, int draft0, int loose0, int shape0)
+        {
+            if (!_rules.DropTextFrames || _drop || pts.Count < 3) return;
+            int n = pts.Count;
+            if (n > 3 && (pts[0] - pts[n - 1]).Length < 1) n--; // 끝점이 시작점과 같으면 한 번만 셈
+            if (n > 6) return;
+            _frames.Add(new FrameRec
+            {
+                Pts = pts, Layer = layer,
+                Draft = _out.Draft.Count > draft0 ? draft0 : -1,
+                Loose0 = loose0, LooseN = _out.LooseSegs.Count - loose0,
+                LooseShape = _out.LooseShapes.Count > shape0 ? shape0 : -1
+            });
+        }
+
+        /// <summary>다 읽은 뒤: X 표시·문자 틀을 찾아 인식용 목록과 Draft 에서 지움</summary>
+        void Cleanup()
+        {
+            var dDraft = new HashSet<int>(); var dLoose = new HashSet<int>(); var dLooseShape = new HashSet<int>(); var dShape = new HashSet<int>();
+            var xLine = new bool[_lines.Count];
+            int nx = _rules.DropXMarks ? FindXMarks(xLine) : 0;
+            for (int i = 0; i < _lines.Count; i++)
+                if (xLine[i]) Drop(_lines[i], dDraft, dLoose, dShape);
+            int nf = _rules.DropTextFrames ? FindTextFrames(xLine, dDraft, dLoose, dLooseShape) : 0;
+
+            if (dDraft.Count > 0) _out.Draft = _out.Draft.Where((d, i) => !dDraft.Contains(i)).ToList();
+            if (dLoose.Count > 0) _out.LooseSegs = _out.LooseSegs.Where((d, i) => !dLoose.Contains(i)).ToList();
+            if (dLooseShape.Count > 0) _out.LooseShapes = _out.LooseShapes.Where((d, i) => !dLooseShape.Contains(i)).ToList();
+            if (dShape.Count > 0) _out.Shapes = _out.Shapes.Where((d, i) => !dShape.Contains(i)).ToList();
+            _lines.Clear(); _frames.Clear(); _lineKeys.Clear();
+            Log($"인식·Draft 에서 뺀 도형: 겹친 선 {_nDup:N0}, X 표시 {nx:N0}쌍, 작은·큰 원 {_nCircle:N0}, 치수·통심·중심선 {_nDropLayer:N0}, 문자 틀 {nf:N0}");
+        }
+
+        static void Drop(LineRec r, HashSet<int> dDraft, HashSet<int> dLoose, HashSet<int> dShape)
+        {
+            if (r.Draft >= 0) dDraft.Add(r.Draft);
+            if (r.Loose >= 0) dLoose.Add(r.Loose);
+            if (r.Shape >= 0) dShape.Add(r.Shape);
+        }
+
+        /// <summary>
+        /// X 표시: 길이가 같고 (±30mm) 중점이 같은 (±20mm) 엇갈린 두 LINE = 사각형의 두 대각선.
+        /// 찾은 선은 x[i] = true, 반환값 = 쌍 수
+        /// </summary>
+        int FindXMarks(bool[] x)
+        {
+            const double Tol = 20, LenTol = 30, SinMin = 0.26, MinLen = 100; // 15도 이상 엇갈림, 길이 100mm 이상
+            int n = _lines.Count, pairs = 0;
+            var head = new Dictionary<long, int>();
+            var next = new int[n];
+            long Key(long cx, long cy) => cx * 73856093L ^ cy * 19349663L;
+            for (int i = 0; i < n; i++)
+            {
+                var li = _lines[i]; var di = li.B - li.A; double len = di.Length;
+                next[i] = -1;
+                if (len < MinLen) continue; // 아주 작은 + · × 기호 (글자를 분해한 선 등) 는 셈하지 않음
+                var m = (li.A + li.B) * 0.5;
+                long cx = (long)Math.Floor(m.X / Tol), cy = (long)Math.Floor(m.Y / Tol);
+                for (long gx = cx - 1; gx <= cx + 1; gx++)
+                    for (long gy = cy - 1; gy <= cy + 1; gy++)
+                        if (head.TryGetValue(Key(gx, gy), out int j))
+                            for (; j >= 0; j = next[j])
+                            {
+                                var lj = _lines[j]; var dj = lj.B - lj.A; double lenj = dj.Length;
+                                if (Math.Abs(len - lenj) > LenTol || ((lj.A + lj.B) * 0.5 - m).Length > Tol) continue;
+                                if (Math.Abs(di.X * dj.Y - di.Y * dj.X) < SinMin * len * lenj) continue; // 나란한 선
+                                if (!x[i] || !x[j]) pairs++;
+                                x[i] = x[j] = true;
+                            }
+                long k = Key(cx, cy);
+                next[i] = head.TryGetValue(k, out int h) ? h : -1;
+                head[k] = i;
+            }
+            return pairs;
+        }
+
+        /// <summary>
+        /// 문자 틀: 단순한 사각형 (닫힌 폴리라인 꼭짓점 ≤ 6, LINE 4개) 안에 꼭 맞는 문자 (글자 높이 ≥ 짧은 변의 25%, 폭 ≥ 긴 변의 40%) 와
+        /// 다른 선 2개 이하만 있는 것 (방·구역 이름의 틀). "9m x 3m" 처럼 크기를 적은 것은 물체 표시라 남김.
+        /// </summary>
+        int FindTextFrames(bool[] xLine, HashSet<int> dDraft, HashSet<int> dLoose, HashSet<int> dLooseShape)
+        {
+            // 후보: 닫힌 도형 + 규칙에 안 걸린 LINE 4개로 된 직사각형
+            var cands = new List<(List<Vec2> Pts, string Layer, int Frame, int[] Lines)>();
+            for (int i = 0; i < _frames.Count; i++) cands.Add((_frames[i].Pts, _frames[i].Layer, i, null));
+            foreach (var q in LineRects(xLine)) cands.Add((q.Pts, _out.LooseSegs[_lines[q.Lines[0]].Loose].Layer, -1, q.Lines));
+            if (cands.Count == 0 || _out.Texts.Count == 0) return 0;
+
+            // 문자 격자 (5m 칸)
+            const double TC = 5000;
+            var tgrid = new Dictionary<long, List<int>>();
+            long K(long cx, long cy) => cx * 1000003L + cy;
+            for (int i = 0; i < _out.Texts.Count; i++)
+            {
+                var p = _out.Texts[i].Pos;
+                long k = K((long)Math.Floor(p.X / TC), (long)Math.Floor(p.Y / TC));
+                if (!tgrid.TryGetValue(k, out var l)) tgrid[k] = l = new List<int>();
+                l.Add(i);
+            }
+
+            // 글자에 꼭 맞는 틀만 남김: 글자 폭 ≥ 긴 변의 40%, 글자 높이 ≥ 짧은 변의 36% (주석·문자 레이어의 틀은 25%)
+            //  (작업대·설비처럼 이름을 적은 작은 물체는 보통 글자가 틀에 비해 작음) → 안쪽 사각형 (틀 자신의 변은 빼려고 조금 안쪽)
+            var hit = new List<(int Cand, OrientedRect Inner, string Text)>();
+            for (int c = 0; c < cands.Count; c++)
+            {
+                var poly = cands[c].Pts;
+                var r = PolygonUtil.MinAreaRect(poly);
+                if (r.Depth < 50) continue;
+                var pb = Bounds2.Of(poly);
+                double hMin = r.Depth * (_rules.IsTextFrameLayer(cands[c].Layer) ? 0.25 : 0.36);
+                bool label = false, size = false; string text = "";
+                for (long gx = (long)Math.Floor(pb.MinX / TC); gx <= (long)Math.Floor(pb.MaxX / TC) && !label && !size; gx++)
+                    for (long gy = (long)Math.Floor(pb.MinY / TC); gy <= (long)Math.Floor(pb.MaxY / TC) && !label && !size; gy++)
+                        if (tgrid.TryGetValue(K(gx, gy), out var l))
+                            foreach (int ti in l)
+                            {
+                                var t = _out.Texts[ti];
+                                if (t.Height < hMin || TextWidth(t) < r.Width * 0.4 || !pb.Contains(t.Pos) || !PolygonUtil.PointInPolygon(poly, t.Pos)) continue;
+                                if (Recognizer.SizeTextRx.IsMatch(t.Text)) size = true; else { label = true; text = $"'{t.Text.Replace('\n', ' ')}' h={t.Height:F0} 틀 {r.Width:F0}x{r.Depth:F0} 레이어 {cands[c].Layer}/{t.Layer}"; }
+                                break;
+                            }
+                if (!label || size) continue;
+                double inset = Math.Min(50, r.Depth * 0.1);
+                hit.Add((c, new OrientedRect { Center = r.Center, Width = r.Width - inset * 2, Depth = r.Depth - inset * 2, Rotation = r.Rotation }, text));
+            }
+            if (hit.Count == 0) return 0;
+
+            // 안쪽에 든 선·도형 수 (개요용 Marks 로 셈. 문자 위치 점은 빼고)
+            const double MC = 2000;
+            var mgrid = new Dictionary<long, List<int>>();
+            for (int h = 0; h < hit.Count; h++)
+            {
+                var b = hit[h].Inner.Bounds;
+                for (long gx = (long)Math.Floor(b.MinX / MC); gx <= (long)Math.Floor(b.MaxX / MC); gx++)
+                    for (long gy = (long)Math.Floor(b.MinY / MC); gy <= (long)Math.Floor(b.MaxY / MC); gy++)
+                    {
+                        long k = K(gx, gy);
+                        if (!mgrid.TryGetValue(k, out var l)) mgrid[k] = l = new List<int>();
+                        l.Add(h);
+                    }
+            }
+            var inside = new int[hit.Count];
+            foreach (var mk in _out.Marks)
+            {
+                if (!mk.IsSegment && mk.A.X == mk.B.X && mk.A.Y == mk.B.Y) continue; // 문자 삽입점
+                var p = (mk.A + mk.B) * 0.5;
+                if (!mgrid.TryGetValue(K((long)Math.Floor(p.X / MC), (long)Math.Floor(p.Y / MC)), out var l)) continue;
+                foreach (int h in l)
+                {
+                    var r = hit[h].Inner;
+                    double c = Math.Cos(r.Rotation), s = Math.Sin(r.Rotation), dx = p.X - r.Center.X, dy = p.Y - r.Center.Y;
+                    if (Math.Abs(dx * c + dy * s) <= r.Width * 0.5 && Math.Abs(-dx * s + dy * c) <= r.Depth * 0.5) inside[h]++;
+                }
+            }
+
+            int nf = 0;
+            for (int h = 0; h < hit.Count; h++)
+            {
+                var cd = cands[hit[h].Cand];
+                var cb = Bounds2.Of(cd.Pts);
+                Trace?.Invoke($"textframe ({cb.Center.X:F0},{cb.Center.Y:F0}) {hit[h].Text} 안쪽 선 {inside[h]} → {(inside[h] > 2 ? "유지" : "뺌")}");
+                if (inside[h] > 2) continue;
+                nf++;
+                if (cd.Frame >= 0)
+                {
+                    var f = _frames[cd.Frame];
+                    if (f.Draft >= 0) dDraft.Add(f.Draft);
+                    for (int k = 0; k < f.LooseN; k++) dLoose.Add(f.Loose0 + k);
+                    if (f.LooseShape >= 0) dLooseShape.Add(f.LooseShape);
+                }
+                else foreach (int li in cd.Lines) Drop(_lines[li], dDraft, dLoose, new HashSet<int>());
+            }
+            return nf;
+        }
+
+        /// <summary>글자 폭 어림 (한글·한자 = 높이, 그 밖 = 높이의 0.65배. 여러 줄이면 가장 긴 줄)</summary>
+        static double TextWidth(TextItem t)
+        {
+            double best = 0;
+            foreach (var line in t.Text.Split('\n'))
+            {
+                double w = 0;
+                foreach (char ch in line) w += ch >= 0x1100 ? 1.0 : 0.65;
+                best = Math.Max(best, w);
+            }
+            return best * t.Height;
+        }
+
+        /// <summary>규칙에 안 걸린 LINE 4개가 끝끼리 이어진 직사각형 (각 사각형 한 번씩)</summary>
+        IEnumerable<(List<Vec2> Pts, int[] Lines)> LineRects(bool[] xLine)
+        {
+            const double Snap = 2; // 끝점 맞춤 (mm)
+            var head = new Dictionary<long, int>();
+            int n = _lines.Count;
+            var next = new int[n * 2];
+            long PK(Vec2 p) => (long)Math.Round(p.X / Snap) * 1000003L ^ (long)Math.Round(p.Y / Snap) * 19349663L;
+            bool Same(Vec2 p, Vec2 q) => Math.Abs(p.X - q.X) <= Snap && Math.Abs(p.Y - q.Y) <= Snap;
+            for (int i = 0; i < n; i++)
+            {
+                next[i * 2] = next[i * 2 + 1] = -1;
+                var r = _lines[i];
+                if (r.Loose < 0 || xLine[i] || (r.B - r.A).Length > _rules.ShapeEquipMaxSide) continue;
+                for (int e = 0; e < 2; e++)
+                {
+                    long k = PK(e == 0 ? r.A : r.B);
+                    next[i * 2 + e] = head.TryGetValue(k, out int h) ? h : -1;
+                    head[k] = i * 2 + e;
+                }
+            }
+            // p 에서 시작하는 선들 (자기 자신 제외) 의 (번호, 다른 끝)
+            IEnumerable<(int, Vec2)> From(Vec2 p, int not)
+            {
+                if (!head.TryGetValue(PK(p), out int h)) yield break;
+                for (; h >= 0; h = next[h])
+                {
+                    int li = h / 2; if (li == not) continue;
+                    var r = _lines[li]; var at = h % 2 == 0 ? r.A : r.B; var other = h % 2 == 0 ? r.B : r.A;
+                    if (Same(at, p)) yield return (li, other);
+                }
+            }
+            bool Perp(Vec2 u, Vec2 v) => Math.Abs(u.X * v.X + u.Y * v.Y) <= 0.02 * u.Length * v.Length;
+            for (int i = 0; i < n; i++)
+            {
+                var r = _lines[i];
+                if (r.Loose < 0 || xLine[i] || (r.B - r.A).Length > _rules.ShapeEquipMaxSide || (r.B - r.A).Length < 50) continue;
+                var a = r.A; var b = r.B; var ab = b - a;
+                foreach (var (j, c) in From(b, i))
+                {
+                    if (j < i || !Perp(ab, c - b)) continue;
+                    foreach (var (k, d) in From(c, j))
+                    {
+                        if (k < i || k == i || !Perp(c - b, d - c) || (d - c + ab).Length > Snap * 4) continue; // ab 와 반대 방향 같은 길이
+                        foreach (var (m, e) in From(d, k))
+                        {
+                            if (m < i || m == i || m == j || !Same(e, a)) continue;
+                            yield return (new List<Vec2> { a, b, c, d }, new[] { i, j, k, m });
+                        }
+                    }
+                }
+            }
         }
 
         void AddSeg(Vec2 a, Vec2 b) => _out.Marks.Add(new Mark { IsSegment = true, A = a, B = b });
