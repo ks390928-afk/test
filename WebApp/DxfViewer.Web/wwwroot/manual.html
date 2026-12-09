@@ -127,13 +127,17 @@
         h.id = 'sec' + k;
         const b = document.createElement('button');
         b.textContent = h.textContent;
-        b.onclick = () => doc.scrollTo({ top: h.offsetTop - 12 });
+        b.onclick = () => { forced = k; doc.scrollTo({ top: h.offsetTop - 12 }); mark(); };
         toc.appendChild(b);
       });
+      // 목차를 클릭한 장은 끝까지 올라오지 못해도 (짧은 마지막 장) 사용자가 직접 스크롤할 때까지 그 장을 표시
+      let forced = -1;
+      for (const ev of ['wheel', 'keydown', 'touchstart', 'mousedown']) doc.addEventListener(ev, () => { forced = -1; });
       const mark = () => {
         let cur = 0;
         hs.forEach((h, k) => { if (h.offsetTop - 40 <= doc.scrollTop) cur = k; });
         if (doc.scrollTop + doc.clientHeight >= doc.scrollHeight - 2) cur = hs.length - 1;
+        if (forced >= 0) cur = forced;
         toc.querySelectorAll('button').forEach((b, k) => b.toggleAttribute('aria-current', k === cur));
       };
       doc.addEventListener('scroll', mark); mark();

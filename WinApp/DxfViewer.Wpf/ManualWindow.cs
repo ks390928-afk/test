@@ -28,6 +28,7 @@ namespace DxfViewer.Wpf
         readonly StackPanel _doc = new StackPanel();
         readonly ScrollViewer _scroll;
         readonly StackPanel _toc = new StackPanel();
+        int _forced = -1; // 목차에서 클릭한 장 (-1 = 스크롤 위치로 판단)
         readonly List<(FrameworkElement head, Border item, TextBlock text)> _sections = new List<(FrameworkElement, Border, TextBlock)>();
 
         /// <summary>표시용 버전 (예: 1.0.1). Directory.Build.props 의 Version</summary>
@@ -71,6 +72,10 @@ namespace DxfViewer.Wpf
             _doc.HorizontalAlignment = HorizontalAlignment.Left;
             _scroll = new ScrollViewer { Content = _doc, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Brushes.White };
             _scroll.ScrollChanged += (s, e) => MarkCurrent();
+            // 목차를 클릭한 장은 사용자가 직접 스크롤할 때까지 표시 (짧은 마지막 장은 끝까지 올라오지 못함)
+            _scroll.PreviewMouseWheel += (s, e) => _forced = -1;
+            _scroll.PreviewMouseDown += (s, e) => _forced = -1;
+            _scroll.PreviewKeyDown += (s, e) => _forced = -1;
 
             BuildDocument();
 
@@ -104,7 +109,8 @@ namespace DxfViewer.Wpf
         {
             var tb = new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Muted, TextWrapping = TextWrapping.Wrap };
             var item = new Border { Child = tb, BorderThickness = new Thickness(3, 0, 0, 0), BorderBrush = Brushes.Transparent, Padding = new Thickness(15, 7, 15, 7), Background = Brushes.Transparent, Cursor = Cursors.Hand };
-            item.MouseLeftButtonUp += (s, e) => _scroll.ScrollToVerticalOffset(Math.Max(0, TopOf(head) - 12));
+            int index = _sections.Count;
+            item.MouseLeftButtonUp += (s, e) => { _forced = index; _scroll.ScrollToVerticalOffset(Math.Max(0, TopOf(head) - 12)); MarkCurrent(); };
             _toc.Children.Add(item);
             _sections.Add((head, item, tb));
         }
@@ -117,6 +123,7 @@ namespace DxfViewer.Wpf
             int cur = 0;
             for (int i = 0; i < _sections.Count; i++) if (TopOf(_sections[i].head) - 40 <= _scroll.VerticalOffset) cur = i;
             if (_scroll.ScrollableHeight > 0 && _scroll.VerticalOffset >= _scroll.ScrollableHeight - 2) cur = _sections.Count - 1;
+            if (_forced >= 0) cur = _forced;
             for (int i = 0; i < _sections.Count; i++)
             {
                 bool on = i == cur;
