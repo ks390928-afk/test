@@ -1,16 +1,13 @@
 <UserControl x:Class="DxfViewer.Wpf.ExportPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- 출력 탭 아래쪽: 출력 설정 + 요약 + 내보내기 (요소 트리는 메인 화면의 트리를 같이 씀) -->
+    <!-- 출력 탭 아래쪽: 출력 설정 (한 줄에 항목 1개: 이름 | 입력 칸) + 요약 + 내보내기 (요소 트리는 메인 화면의 트리를 같이 씀) -->
     <StackPanel>
         <Expander x:Name="SettingsExpander" Header="출력 설정" Margin="0,4,0,0">
             <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto">
                 <Grid Margin="0,4,4,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="150"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -27,60 +24,68 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Grid.Resources>
-                        <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="0,3,6,3"/></Style>
+                        <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="0,3,6,3"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
                         <Style TargetType="TextBox"><Setter Property="Margin" Value="0,3"/></Style>
                     </Grid.Resources>
 
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="FLOOR 높이 (m)" ToolTip="FLOOR (93 / 94 / 92 / 91) 의 Pz = (층 번호 - 1) × 높이"/>
                     <TextBox Grid.Row="0" Grid.Column="1" x:Name="FloorHeightBox"/>
-                    <TextBlock Grid.Row="0" Grid.Column="3" Text="FLOOR 색 (R,G,B)" ToolTip="0~1"/>
-                    <DockPanel Grid.Row="0" Grid.Column="4">
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="FLOOR 색 (R,G,B)" ToolTip="0~1"/>
+                    <DockPanel Grid.Row="1" Grid.Column="1">
                         <Border x:Name="FloorSwatch" DockPanel.Dock="Right" Width="20" Height="18" Margin="4,0,0,0" BorderBrush="Gray" BorderThickness="1"/>
                         <TextBox x:Name="FloorColorBox" TextChanged="Color_TextChanged"/>
                     </DockPanel>
 
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="WALL 높이 (m)" ToolTip="Type 43 My"/>
-                    <TextBox Grid.Row="1" Grid.Column="1" x:Name="WallHeightBox"/>
-                    <TextBlock Grid.Row="1" Grid.Column="3" Text="WALL 색 (R,G,B)" ToolTip="0~1"/>
-                    <DockPanel Grid.Row="1" Grid.Column="4">
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="WALL 높이 (m)" ToolTip="Type 43 My"/>
+                    <TextBox Grid.Row="2" Grid.Column="1" x:Name="WallHeightBox"/>
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="WALL 색 (R,G,B)" ToolTip="0~1"/>
+                    <DockPanel Grid.Row="3" Grid.Column="1">
                         <Border x:Name="WallSwatch" DockPanel.Dock="Right" Width="20" Height="18" Margin="4,0,0,0" BorderBrush="Gray" BorderThickness="1"/>
                         <TextBox x:Name="WallColorBox" TextChanged="Color_TextChanged"/>
                     </DockPanel>
 
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="WALL 두께 (m)" ToolTip="Type 43 Mx"/>
-                    <TextBox Grid.Row="2" Grid.Column="1" x:Name="WallThicknessBox"/>
-                    <TextBlock Grid.Row="2" Grid.Column="3" Text="DOOR 모델" ToolTip="DOOR (Type 22) 의 Name. 폭별: &quot;1.5: 모델A, 3: 모델B, 모델C&quot; = 폭 1.5 m 이하 A, 3 m 이하 B, 그보다 넓으면 C. 모델 이름 하나만 쓰면 모든 문"/>
-                    <TextBox Grid.Row="2" Grid.Column="4" x:Name="DoorModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="WALL 두께 (m)" ToolTip="Type 43 Mx"/>
+                    <TextBox Grid.Row="4" Grid.Column="1" x:Name="WallThicknessBox"/>
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="DOOR 모델" ToolTip="DOOR (Type 22) 의 Name. 폭별: &quot;1.5: 모델A, 3: 모델B, 모델C&quot; = 폭 1.5 m 이하 A, 3 m 이하 B, 그보다 넓으면 C. 모델 이름 하나만 쓰면 모든 문"/>
+                    <TextBox Grid.Row="5" Grid.Column="1" x:Name="DoorModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
 
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="BOX 모델" ToolTip="BOX (Type 22) 의 Name"/>
-                    <TextBox Grid.Row="3" Grid.Column="1" x:Name="BoxModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
-                    <TextBlock Grid.Row="3" Grid.Column="3" Text="MACHINE 모델" ToolTip="MACHINE (Type 22) 의 Name"/>
-                    <TextBox Grid.Row="3" Grid.Column="4" x:Name="MachineModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="BOX 모델" ToolTip="BOX (Type 22) 의 Name"/>
+                    <TextBox Grid.Row="6" Grid.Column="1" x:Name="BoxModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
+                    <TextBlock Grid.Row="7" Grid.Column="0" Text="MACHINE 모델" ToolTip="MACHINE (Type 22) 의 Name"/>
+                    <TextBox Grid.Row="7" Grid.Column="1" x:Name="MachineModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
 
-                    <TextBlock Grid.Row="4" Grid.Column="0" Text="BOX 모델 크기 (X,Y,높이)" ToolTip="모델 원래 크기 X, Y(평면), Z(높이) (m). Q = 물체 크기 / 모델 크기"/>
-                    <TextBox Grid.Row="4" Grid.Column="1" x:Name="BoxSizeBox"/>
-                    <TextBlock Grid.Row="4" Grid.Column="3" Text="MACHINE 모델 크기 (X,Y,높이)" ToolTip="모델 원래 크기 X, Y(평면), Z(높이) (m). Qx/Qy = 물체 크기 / 모델 크기, Qz = 1. 가로·세로가 다르면 모델의 긴 변을 물체의 긴 변에 맞춰 회전"/>
-                    <TextBox Grid.Row="4" Grid.Column="4" x:Name="MachineSizeBox"/>
+                    <TextBlock Grid.Row="8" Grid.Column="0" Text="BOX 모델 크기 (X,Y,높이)" ToolTip="모델 원래 크기 X, Y(평면), Z(높이) (m). Q = 물체 크기 / 모델 크기"/>
+                    <TextBox Grid.Row="8" Grid.Column="1" x:Name="BoxSizeBox"/>
+                    <TextBlock Grid.Row="9" Grid.Column="0" Text="MACHINE 모델 크기 (X,Y,높이)" ToolTip="모델 원래 크기 X, Y(평면), Z(높이) (m). Qx/Qy = 물체 크기 / 모델 크기, Qz = 1. 가로·세로가 다르면 모델의 긴 변을 물체의 긴 변에 맞춰 회전"/>
+                    <TextBox Grid.Row="9" Grid.Column="1" x:Name="MachineSizeBox"/>
 
-                    <TextBlock Grid.Row="5" Grid.Column="0" Text="WORKER 모델" ToolTip="작업자 (Type 22) 의 Name. 사람 크기 그대로 (Q = 1), 위치·방향만 도면에서"/>
-                    <TextBox Grid.Row="5" Grid.Column="1" x:Name="WorkerModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
-                    <TextBlock Grid.Row="5" Grid.Column="3" Text="PILLAR 모델" ToolTip="기둥 (Type 22) 의 Name. 원래 크기는 모델 목록 (기본 0.5, 0.5, 5)"/>
-                    <TextBox Grid.Row="5" Grid.Column="4" x:Name="PillarModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
-                    <TextBlock Grid.Row="6" Grid.Column="0" Text="TREE 모델" ToolTip="나무 (Type 22) 의 Name. 원래 크기는 모델 목록 (기본 5.5, 5.5, 9.3). 모양 그대로 같은 배율로 늘림"/>
-                    <TextBox Grid.Row="6" Grid.Column="1" x:Name="TreeModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
-                    <TextBlock Grid.Row="6" Grid.Column="3" Text="ROAD 폭 (m)" ToolTip="ROAD (Type 44) 의 Ox: 선으로만 그린 도로의 폭. 띠·면으로 그린 도로는 도면의 폭"/>
-                    <TextBox Grid.Row="6" Grid.Column="4" x:Name="RoadWidthBox"/>
-                    <TextBlock Grid.Row="7" Grid.Column="0" Text="RACK 모델" ToolTip="랙·키팅 (Type 22) 의 Name. 원래 크기는 모델 목록 (기본 1.73, 1.11, 1.68). 평면만 늘리고 높이는 모델 그대로"/>
-                    <TextBox Grid.Row="7" Grid.Column="1" x:Name="RackModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
-                    <TextBlock Grid.Row="7" Grid.Column="3" Text="TRUCK 모델" ToolTip="차량 (Type 22) 의 Name. 원래 크기는 모델 목록 (기본 2.0, 5.0, 2.19). 모델의 긴 변을 물체의 긴 변에 맞추고 높이는 작은 쪽 배율 (Qz 0.5 ~ 2)"/>
-                    <TextBox Grid.Row="7" Grid.Column="4" x:Name="TruckModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
+                    <TextBlock Grid.Row="10" Grid.Column="0" Text="WORKER 모델" ToolTip="작업자 (Type 22) 의 Name. 사람 크기 그대로 (Q = 1), 위치·방향만 도면에서"/>
+                    <TextBox Grid.Row="10" Grid.Column="1" x:Name="WorkerModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
+                    <TextBlock Grid.Row="11" Grid.Column="0" Text="PILLAR 모델" ToolTip="기둥 (Type 22) 의 Name. 원래 크기는 모델 목록 (기본 0.5, 0.5, 5)"/>
+                    <TextBox Grid.Row="11" Grid.Column="1" x:Name="PillarModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
+                    <TextBlock Grid.Row="12" Grid.Column="0" Text="TREE 모델" ToolTip="나무 (Type 22) 의 Name. 원래 크기는 모델 목록 (기본 5.5, 5.5, 9.3). 모양 그대로 같은 배율로 늘림"/>
+                    <TextBox Grid.Row="12" Grid.Column="1" x:Name="TreeModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
+                    <TextBlock Grid.Row="13" Grid.Column="0" Text="ROAD 폭 (m)" ToolTip="ROAD (Type 44) 의 Ox: 선으로만 그린 도로의 폭. 띠·면으로 그린 도로는 도면의 폭"/>
+                    <TextBox Grid.Row="13" Grid.Column="1" x:Name="RoadWidthBox"/>
+                    <TextBlock Grid.Row="14" Grid.Column="0" Text="RACK 모델" ToolTip="랙·키팅 (Type 22) 의 Name. 원래 크기는 모델 목록 (기본 1.73, 1.11, 1.68). 평면만 늘리고 높이는 모델 그대로"/>
+                    <TextBox Grid.Row="14" Grid.Column="1" x:Name="RackModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
+                    <TextBlock Grid.Row="15" Grid.Column="0" Text="TRUCK 모델" ToolTip="차량 (Type 22) 의 Name. 원래 크기는 모델 목록 (기본 2.0, 5.0, 2.19). 모델의 긴 변을 물체의 긴 변에 맞추고 높이는 작은 쪽 배율 (Qz 0.5 ~ 2)"/>
+                    <TextBox Grid.Row="15" Grid.Column="1" x:Name="TruckModelBox" LostKeyboardFocus="ModelSetting_LostFocus"/>
 
-                    <CheckBox Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="5" x:Name="DisplayColorCheck" Margin="0,6,0,0"
+                    <CheckBox Grid.Row="16" Grid.Column="0" Grid.ColumnSpan="2" x:Name="DisplayColorCheck" Margin="0,6,0,0"
                               Content="FLOOR / WALL 색에 3D 화면의 표시 색 사용 (해제하면 위의 FLOOR 색 / WALL 색)"
                               Checked="DisplayColor_Changed" Unchecked="DisplayColor_Changed"/>
-                    <DockPanel Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="5" Margin="0,4,0,0">
+                    <DockPanel Grid.Row="17" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,4,0,0">
                         <ComboBox x:Name="NoFloorTypeCombo" DockPanel.Dock="Right" Width="60" ToolTip="바닥 (FLOOR 종류 요소) 이 하나도 없는 층의 Type">
                             <ComboBoxItem Content="92"/>
                             <ComboBoxItem Content="91"/>
@@ -90,17 +95,17 @@
                                   Content="FLOOR 를 93 (전체 범위) + 94 (바닥 부분) 으로 출력 (해제하면 층마다 91)"
                                   ToolTip="93 = 모든 층의 바닥을 합친 범위. 모든 요소의 좌표는 그 중심 기준 (층끼리 위치가 맞음). 해제하면 예전 형식 (각 층 중심 기준)"/>
                     </DockPanel>
-                    <CheckBox Grid.Row="10" Grid.Column="0" Grid.ColumnSpan="5" x:Name="OneLineCheck" Margin="0,4,0,0"
+                    <CheckBox Grid.Row="18" Grid.Column="0" Grid.ColumnSpan="2" x:Name="OneLineCheck" Margin="0,4,0,0"
                               Content="Json 의 요소 1개를 1행으로 출력"/>
-                    <DockPanel Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="5" Margin="0,4,0,0">
+                    <DockPanel Grid.Row="19" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,4,0,0">
                         <TextBox x:Name="WallMergeBox" DockPanel.Dock="Right" Width="60" ToolTip="이 거리 (m) 이내의 나란한 벽 선은 같은 벽으로 보고 중심선 1개로 합침"/>
                         <TextBlock DockPanel.Dock="Right" Text="합칠 간격 (m)" Margin="8,0,6,0" VerticalAlignment="Center"/>
                         <CheckBox x:Name="OptimizeWallsCheck" VerticalAlignment="Center"
                                   Content="WALL 겹침 정리 (벽 양쪽 선·외곽선·중복 선 → 중심선 1개, 모서리 맞춤)"/>
                     </DockPanel>
-                    <TextBlock Grid.Row="12" Grid.Column="0" Text="모델 목록" VerticalAlignment="Top"
+                    <TextBlock Grid.Row="20" Grid.Column="0" Text="모델 목록" VerticalAlignment="Top"
                                ToolTip="요소 트리의 모델 칸에서 고를 모델. 한 줄에 1개: 이름, X, Y, 높이 (모델 원래 크기 m)"/>
-                    <TextBox Grid.Row="12" Grid.Column="1" Grid.ColumnSpan="4" x:Name="ModelListBox" AcceptsReturn="True" Height="64"
+                    <TextBox Grid.Row="20" Grid.Column="1" Grid.ColumnSpan="1" x:Name="ModelListBox" AcceptsReturn="True" Height="64"
                              VerticalScrollBarVisibility="Auto" FontFamily="Consolas" LostKeyboardFocus="ModelSetting_LostFocus"
                              ToolTip="한 줄에 1개: 이름, X, Y, 높이 (모델 원래 크기 m). 예: M/02/RACK_0, 2, 1, 2.5"/>
                 </Grid>
