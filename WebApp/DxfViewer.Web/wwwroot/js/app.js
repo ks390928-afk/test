@@ -432,7 +432,7 @@ function showScene(sc) {
   updateFacing(new Set());
   for (const p of S.parts.values()) rebuildPart(p);
   buildViewToggles();
-  if (outputTab) exportPanel.showColumns(true);
+  if (outputTab) setTab(false); // 도면을 열거나 3D 를 다시 만들면 항상 표시 탭부터
   applyVisibility();
   viewer.frontView(S.bounds, sceneTop()); // 처음 보기 = 정면 45도
 }

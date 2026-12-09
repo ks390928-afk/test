@@ -617,7 +617,8 @@ namespace DxfViewer.Wpf
             BuildViewToggles();
             TypesChanged(); // 트리 줄별 종류·모델에 따른 면 그림 (처음에는 카테고리 종류로 만듦)
             InitContainment(); // 겹친 요소 숨기기 (설정대로)
-            if (OutputTab.IsChecked == true) ExportPane.ShowColumns(true);
+            // 도면을 열거나 3D 를 다시 만들면 항상 표시 탭부터
+            if (OutputTab.IsChecked == true) ViewTab.IsChecked = true; // Checked → Tab_Changed → UpdateTabUi
             FrontView();
         }
 
