@@ -16,8 +16,11 @@ namespace DxfScene.Core
 
         // 크기 문자: "4.0 X 4.5", "(9m x 3m)", "2100x500"
         static readonly Regex SizeRx = new Regex(@"(\d+(?:\.\d+)?)\s*(m|M)?\s*[xX×\*]\s*(\d+(?:\.\d+)?)\s*(m|M)?(?![\d])", RegexOptions.Compiled);
-        // 높이 문자: "H : 14m", "H=2000", "450H"
-        static readonly Regex HeightRx = new Regex(@"(?:\bH\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(m|mm)?)|(?:(\d+(?:\.\d+)?)\s*H\b)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        // 높이 문자: "H : 14m", "H=2000", "450H". 품번 속의 H ("V600-H11", "ATP38XL050-A-H37", "MY1B32-460H-Z73") 는 높이가 아님:
+        // 앞뒤에 글자·숫자·'-'·'.' 이 붙은 것은 제외
+        static readonly Regex HeightRx = new Regex(@"(?:(?<![\w\-.])H\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(m|mm)?(?![\w\-]|\.\w))|(?:(?<![\w\-.])(\d+(?:\.\d+)?)\s*H(?![\w\-]|\.\w))", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        // MText 서식 코드 (\H0.5x; \fArial|b0; \P {…}) — 높이 문자로 읽지 않도록 먼저 지움
+        static readonly Regex MTextCodeRx = new Regex(@"\\[A-Za-z][^;\\]*;|\\[PpNn~]|[{}]", RegexOptions.Compiled);
         static readonly Regex NumericRx = new Regex(@"^[\d\s\.\,\-\+%@=/~:()X×xØ∅]*$", RegexOptions.Compiled);
 
         public Recognizer(FlatDrawing d, RuleSet rules, SceneModel model) { _d = d; _rules = rules; _model = model; }
@@ -733,7 +736,7 @@ namespace DxfScene.Core
             {
                 var p = S(t.Pos);
                 if (!b.Contains(p) || !PolygonUtil.PointInPolygon(poly, p)) continue;
-                var m = HeightRx.Match(t.Text);
+                var m = HeightRx.Match(MTextCodeRx.Replace(t.Text, " "));
                 if (!m.Success) continue;
                 double v = double.Parse(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture);
                 string unit = m.Groups[2].Value.ToLowerInvariant();
