@@ -92,6 +92,7 @@ namespace DxfScene.Core
         public List<Regex> RoomLabelLayers = new List<Regex>(); // 비어있으면 모든 문자 후보
         public List<Category> Categories = new List<Category>();
         public Dictionary<string, object> LayoutExport; // Layout JSON 출력 기본 설정 (원본 JSON 객체)
+        public LearnedRules Learned = new LearnedRules(); // 질문에 답해 기억한 규칙 (블록·레이어 이름). 규칙 파일보다 먼저
 
         public Category Find(string id) => Categories.Find(c => c.Id == id);
 
@@ -115,19 +116,28 @@ namespace DxfScene.Core
             return false;
         }
 
-        /// <summary>블록 이름으로 카테고리 판정 (블록 규칙 우선)</summary>
+        /// <summary>블록 이름으로 카테고리 판정 (기억한 답 → 블록 규칙)</summary>
         public Category ByBlock(string blockName)
         {
+            var l = Learned.Get("block", blockName);
+            if (l == LearnedRules.Ignore) return null;
+            if (l != null && Find(l) is Category lc) return lc;
             foreach (var c in Categories) if (c.MatchBlock(blockName)) return c;
             return null;
         }
 
-        /// <summary>레이어 이름으로 카테고리 판정</summary>
+        /// <summary>레이어 이름으로 카테고리 판정 (기억한 답 → 레이어 규칙)</summary>
         public Category ByLayer(string layer)
         {
+            var l = Learned.Get("layer", layer);
+            if (l == LearnedRules.Ignore) return null;
+            if (l != null && Find(l) is Category lc) return lc;
             foreach (var c in Categories) if (c.MatchLayer(layer)) return c;
             return null;
         }
+
+        /// <summary>기억한 답이 "3D 로 만들지 않음" 인 블록·레이어인지 (kind = "block" / "layer")</summary>
+        public bool IsLearnedIgnore(string kind, string name) => Learned.Get(kind, name) == LearnedRules.Ignore;
 
         /// <summary>문자 내용으로 카테고리 판정 (표식용)</summary>
         public Category ByText(string text)

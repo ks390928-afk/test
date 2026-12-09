@@ -4,6 +4,7 @@ import { Kind, buildPart, makeMaterial, lookFor, workerFacing, facingRect } from
 import { ExportPanel } from './export.js';
 import { showMenu, hideMenu } from './menu.js';
 import { Overview } from './overview.js';
+import { Assistant } from './assistant.js';
 
 const $ = id => document.getElementById(id);
 const MaxUndo = 30;
@@ -25,6 +26,10 @@ const S = {
   hiddenFloors: new Set(), hiddenCats: new Set(), hiddenObjs: new Set(),
   undo: [],
   hl: null,              // 강조 중: { catId } 또는 { ids }
+  reveal: null,          // 분석 도우미: 개요도에 그린 영역 (기록에 맞춰 하나씩. null = 모두)
+  revealLatest: -1,
+  pending: 0,            // 반영하지 않은 답 수
+  lastBuild: null,       // 마지막 3D 생성 요청 (답 반영 뒤 이어받기)
 };
 
 const viewer = new Viewer($('viewport'), $('labels'), $('selectBox'));
@@ -44,6 +49,8 @@ viewer.onBoxSelect = onBoxSelected;
 const overview = new Overview($('overview'), $('overviewCanvas'));
 overview.drawExtra = drawFrames;
 overview.onPick = onOverviewPick;
+const assistant = new Assistant($('assistant'));
+assistant.say('도면 파일을 열면 읽는 과정과 찾은 것을 여기에 차례로 보여 드립니다. 3D 를 만든 뒤에는 판단이 애매한 것을 여쭤보고, 답은 도면별로 기억해 같은 도면을 다시 열 때 먼저 적용합니다.');
 
 // ---------------- 공통 ----------------
 function setStatus(s) { $('statusText').textContent = s || ''; $('busyText').textContent = s || '처리 중…'; }
@@ -78,7 +85,7 @@ async function waitFor(states, token) {
   for (;;) {
     if (token !== S.token) throw new Error('취소됨');
     const s = await api(`/api/files/${S.id}/status`);
-    if (s.message) setStatus(s.message);
+    if (s.message) { setStatus(s.message); if (!states.includes(s.state)) assistant.progress(s.message); }
     if (s.state === 'error') throw new Error(s.error || '오류');
     if (states.includes(s.state)) return s;
     await sleep(400);
@@ -111,7 +118,7 @@ function upload(file, token) {
   return new Promise((res, rej) => {
     const x = new XMLHttpRequest();
     x.open('POST', '/api/files?name=' + encodeURIComponent(file.name));
-    x.upload.onprogress = e => { if (token === S.token && e.total) setStatus(`업로드 중… ${Math.round(e.loaded / e.total * 100)}%`); };
+    x.upload.onprogress = e => { if (token === S.token && e.total) { setStatus(`업로드 중… ${Math.round(e.loaded / e.total * 100)}%`); assistant.progress(`업로드 중… ${Math.round(e.loaded / e.total * 100)}%`); } };
     x.onload = () => {
       let j = {}; try { j = JSON.parse(x.responseText); } catch { /* */ }
       x.status < 300 ? res(j) : rej(new Error(j.error || x.statusText));
@@ -127,6 +134,10 @@ async function startLoad(file) {
   $('fileText').textContent = file.name;
   clearScene();
   showMode('busy');
+  assistant.clear();
+  S.pending = 0; assistant.setPending(0); S.lastBuild = null;
+  assistant.progress(`“${file.name}” 를 엽니다`); assistant.endProgress();
+  assistant.setBusy('도면 분석 중');
   try {
     const r = await upload(file, token);
     if (token !== S.token) return;
@@ -134,19 +145,131 @@ async function startLoad(file) {
     await afterAnalyze(token);
   } catch (ex) {
     if (token !== S.token) return;
-    setError(ex.message); showMode('start');
+    setError(ex.message); assistant.setBusy(null); assistant.error(ex.message); showMode('start');
   }
 }
 
 /** 분석 끝 → 항상 층/안 화면 (축척·층 확인 후 [3D 생성]) */
 async function afterAnalyze(token) {
+  assistant.setBusy('도면 분석 중');
   await waitFor(['ready'], token);
   S.info = await api(`/api/files/${S.id}/regions`);
+  assistant.setBusy(null); assistant.endProgress();
+  assistant.setLearnedCount(S.info.learnedCount ?? 0);
   $('unitMm').value = S.info.unitMm ?? 1;
   overview.unitMm = S.info.unitMm ?? 1;
+  // 개요도의 영역 틀은 분석 기록에 맞춰 하나씩 그림
+  S.reveal = new Set(); S.revealLatest = -1;
+  assistant.sayAll(S.info.story);
   buildSetupUi();
   await overview.load(S.id, S.info.overview);
   showMode('setup');
+}
+
+// ---------------- 분석 도우미 ----------------
+assistant.onRegion = i => { if (!S.reveal) return; S.reveal.add(i); S.revealLatest = i; overview.redraw(); };
+assistant.onStoryEnd = () => { if (!S.reveal) return; S.reveal = null; S.revealLatest = -1; overview.redraw(); };
+assistant.onQuestion = q => {
+  if (!q) { viewer.setMarks(null); if (S.hl?.question) highlight(null); return; }
+  viewer.setMarks(q.marks.filter(m => !S.hiddenFloors.has(m.floor)).map(m => ({ z: m.z + 0.04, xy: m.xy })));
+  highlight(q.objects.length ? { ids: q.objects, question: true } : null);
+  // 그 위치로 (보는 방향은 그대로). 너무 작으면 주변 10m 까지
+  const b = q.bounds;
+  if (b) {
+    const pad = Math.max(0, 10 - Math.max(b[2] - b[0], b[3] - b[1])) / 2;
+    viewer.zoomAll([b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad], Math.max(q.maxZ, q.minZ + 1), q.minZ);
+  }
+};
+assistant.onAnswer = async (q, value) => {
+  try {
+    const r = await post(`/api/files/${S.id}/answer`, { kind: q.kind, name: q.name, value });
+    assistant.setLearnedCount(r.learnedCount);
+    S.pending++; assistant.setPending(S.pending);
+  } catch (ex) { assistant.error('답을 저장하지 못했습니다: ' + ex.message); }
+};
+assistant.onApply = () => applyLearned();
+assistant.onManage = () => openLearned();
+
+/** 답 반영: 도면을 다시 읽고 (기억한 답 적용), 층·안 선택을 이어받아 3D 를 다시 만듦 */
+async function applyLearned() {
+  if (!S.id || !S.setup || S.applying) return;
+  S.applying = true; assistant.setApplyEnabled(false);
+  const old = [...S.setup.rows.values()].map(x => ({ b: x.r.bounds, index: x.r.index, inc: x.inc.checked, fl: x.fl.value, ox: x.ox.value, oy: x.oy.value, rot: x.rot.value, pins: x.pins }));
+  const oldChosen = S.lastBuild ? new Map(Object.entries(S.lastBuild.chosen).map(([k, v]) => [+k, v])) : new Map(S.setup.chosen);
+  const token = ++S.token;
+  assistant.sayNow('답을 반영해서 도면을 다시 읽겠습니다. 층·안 선택은 그대로 이어받습니다.', 'ask');
+  setError(''); clearScene(); showMode('busy');
+  try {
+    await post(`/api/files/${S.id}/reanalyze?unit=${S.info.unitMm ?? 1}`);
+    await afterAnalyze(token);
+    S.pending = 0; assistant.setPending(0);
+    // 범위가 90% 이상 겹치는 영역끼리 이어받음
+    const iou = (a, b) => {
+      const ix = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), iy = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+      if (ix <= 0 || iy <= 0) return 0;
+      const i = ix * iy;
+      return i / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i);
+    };
+    const map = new Map(), used = new Set();
+    for (const o of old) {
+      let best = null, bi = 0;
+      for (const x of S.setup.rows.values()) { const v = iou(o.b, x.r.bounds); if (v > bi) { bi = v; best = x; } }
+      if (best && bi >= 0.9 && !used.has(best)) { map.set(o.index, best); used.add(best); }
+    }
+    for (const o of old) {
+      const x = map.get(o.index);
+      if (!x) continue;
+      x.inc.checked = o.inc; x.inc.dispatchEvent(new Event('change'));
+      x.fl.value = o.fl; x.ox.value = o.ox; x.oy.value = o.oy; x.rot.value = o.rot;
+      x.pins = o.pins.filter(p => map.has(p.ref)).map(p => ({ here: p.here, ref: map.get(p.ref).r.index, there: p.there }));
+      updatePinUi(x);
+    }
+    const chosen = new Map();
+    for (const [fl, idx] of oldChosen) { const x = map.get(idx); if (!x) { chosen.clear(); break; } chosen.set(fl, x.r.index); }
+    if (oldChosen.size === 0 || chosen.size !== oldChosen.size) {
+      refreshChoices();
+      assistant.say({ text: '영역이 달라져 층·안 선택을 이어받지 못했습니다. 층·안을 확인하고 [3D 생성] 을 눌러 주세요.', kind: 'ask', region: -1 });
+      return;
+    }
+    S.setup.chosen = chosen;
+    refreshChoices();
+    if (!$('buildButton').disabled) await doBuild();
+  } catch (ex) {
+    if (token !== S.token) return;
+    setError(ex.message); assistant.error(ex.message); showMode('start');
+  } finally {
+    S.applying = false; assistant.setApplyEnabled(true);
+  }
+}
+
+/** 기억한 답 관리 (이 도면): 목록 + 하나씩 / 모두 지우기 */
+async function openLearned() {
+  if (!S.id || !S.info) { assistant.sayNow('도면을 연 뒤에 이 도면에 기억한 답을 볼 수 있습니다.'); return; }
+  const dlg = $('learnedDialog'), rows = dlg.querySelector('.rows');
+  let changed = false;
+  const fill = async () => {
+    const r = await api(`/api/files/${S.id}/learned`);
+    dlg.querySelector('.file').textContent = '— ' + r.file;
+    rows.textContent = '';
+    if (!r.items.length) rows.textContent = '기억한 답이 없습니다.';
+    for (const it of r.items) {
+      const d = document.createElement('div');
+      const k = document.createElement('span'); k.className = 'k'; k.textContent = it.kind === 'layer' ? '레이어' : '블록';
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = it.name; n.title = it.name;
+      const v = document.createElement('span'); v.textContent = '→ ' + it.label;
+      const del = document.createElement('button'); del.className = 'btn small'; del.textContent = '지우기';
+      del.onclick = async () => { const x = await post(`/api/files/${S.id}/answer`, { kind: it.kind, name: it.name, value: null }); assistant.setLearnedCount(x.learnedCount); changed = true; fill(); };
+      d.append(k, n, v, del);
+      rows.appendChild(d);
+    }
+  };
+  dlg.querySelector('.clear').onclick = async () => {
+    if (!confirm('이 도면의 답을 모두 지울까요?')) return;
+    await post(`/api/files/${S.id}/learned/clear`); assistant.setLearnedCount(0); changed = true; fill();
+  };
+  dlg.querySelector('.close').onclick = () => dlg.close();
+  dlg.onclose = () => { if (changed) { S.pending++; assistant.setPending(S.pending); } };
+  try { await fill(); dlg.showModal(); } catch (ex) { assistant.error(ex.message); }
 }
 
 
@@ -243,10 +366,12 @@ function drawFrames(g, toPx) {
   const chosen = new Set(S.setup.chosen.values());
   for (const x of S.setup.rows.values()) {
     const r = x.r, b = r.bounds;
-    const isChosen = chosen.has(r.index);
-    const col = !x.inc.checked ? 'gray' : isChosen ? 'rgb(30,140,50)' : 'rgb(230,120,20)';
+    if (S.reveal && !S.reveal.has(r.index)) continue; // 분석 기록이 아직 이 영역까지 오지 않음
+    const isChosen = chosen.has(r.index), latest = S.reveal && r.index === S.revealLatest;
+    const col = latest ? 'rgb(30,136,229)' : !x.inc.checked ? 'gray' : isChosen ? 'rgb(30,140,50)' : 'rgb(230,120,20)';
     const [px, py] = toPx(b[0], b[3]), [qx, qy] = toPx(b[2], b[1]);
-    g.strokeStyle = col; g.lineWidth = isChosen ? 3 : 2; g.setLineDash([]);
+    if (latest) { g.fillStyle = 'rgba(30,136,229,.12)'; g.fillRect(px, py, qx - px, qy - py); }
+    g.strokeStyle = col; g.lineWidth = latest ? 5 : isChosen ? 3 : 2; g.setLineDash([]);
     g.strokeRect(px, py, qx - px, qy - py);
     const f = x.eff != null ? floorName(x.eff) : '?';
     const t = `#${r.index} (${f})`;
@@ -377,11 +502,14 @@ async function doBuild() {
                         pins: x.pins.map(p => ({ x: p.here.x, y: p.here.y, ref: p.ref, rx: p.there.x, ry: p.there.y })) });
   for (const [k, v] of S.setup.chosen) body.chosen[k] = v;
   setError(''); showMode('busy');
+  assistant.flush(); // 층·안 확인의 기록은 바로 모두 보임
+  assistant.setBusy('3D 생성 중');
   try {
     await post(`/api/files/${S.id}/build`, body);
     await waitFor(['built'], token);
     setStatus('3D 데이터 받는 중…');
     const scene = await api(`/api/files/${S.id}/scene`);
+    const ins = await api(`/api/files/${S.id}/insight`);
     if (token !== S.token) return;
     setStatus('메시 생성 중…');
     await sleep(10);
@@ -390,9 +518,16 @@ async function doBuild() {
     const st = await api(`/api/files/${S.id}/status`);
     setStatus(st.message);
     showMode('view');
+    S.lastBuild = body;
+    assistant.setBusy(null); assistant.endProgress();
+    const story = ins.story.slice();
+    if (S.hiddenObjs.size > 0 && $('hideContained').checked)
+      story.splice(story.length - 1, 0, { text: `같은 요소의 큰 물체 안에 든 물체 ${S.hiddenObjs.size.toLocaleString()}개는 큰 물체에 합쳐 숨겼습니다 (겹친 요소 숨기기).`, kind: 'say', region: -1 });
+    assistant.sayAll(story);
+    assistant.setQuestions(ins.questions, ins.categories);
   } catch (ex) {
     if (token !== S.token) return;
-    setError(ex.message); showMode('setup');
+    setError(ex.message); assistant.setBusy(null); assistant.error(ex.message); showMode('setup');
   }
 }
 
@@ -417,6 +552,7 @@ $('zoomAllButton').addEventListener('click', () => zoomAll());
 
 // ---------------- 3D 표시 ----------------
 function clearScene() {
+  viewer.setMarks(null);
   exportPanel.unhighlight();
   S.hl = null; viewer.clearHighlight();
   for (const p of S.parts.values()) p.mesh?.geometry.dispose();

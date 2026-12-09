@@ -84,6 +84,16 @@ namespace DxfViewer.Wpf
 
         readonly ViewportMouseControl _mouse;
 
+        // 분석 도우미: 개요도 영역 틀을 기록에 맞춰 하나씩 그림 (null = 모두), 질문 강조 (빨간 선), 반영하지 않은 답 수
+        HashSet<int> _ovReveal;
+        int _ovLatest = -1;
+        ModelVisual3D _qMarks;
+        int _pendingAnswers;
+        Dictionary<int, Region> _lastSel;   // 마지막 3D 생성의 층 → 영역 (답 반영 뒤 이어받기)
+        string _drawingHash;                // 지금 도면의 내용 SHA-256 (기억한 답을 도면별로 찾음)
+        (string path, long size, DateTime time) _hashOf; // _drawingHash 를 계산한 파일 (같으면 다시 계산 안 함)
+        bool _applying;
+
         public MainWindow()
         {
             InitializeComponent();
@@ -100,6 +110,7 @@ namespace DxfViewer.Wpf
             CategoryTree.SelectedItemChanged += (s, e) => { _treeSel = (CategoryTree.SelectedItem as TreeViewItem)?.Tag as ElementNode; UpdateSelection(); };
             UpdateTabUi();
             LoadPresets();
+            InitAssistant();
             Loaded += (s, e) =>
             {
                 // 명령줄 인수로 파일 지정 가능: LayoutConverter.exe "C:\a.dxf"
@@ -131,7 +142,10 @@ namespace DxfViewer.Wpf
         }
 
         // unitMm: 도면 1 단위가 몇 mm 인지 (보통 1)
-        async void StartLoad(string path, double unitMm = 1)
+        async void StartLoad(string path, double unitMm = 1) => await LoadAsync(path, unitMm, false);
+
+        /// <summary>도면 읽기 + 영역 검출 → 층·안 확인 화면. keepChat = 분석 도우미 기록을 지우지 않음 (답 반영). 성공하면 true</summary>
+        async Task<bool> LoadAsync(string path, double unitMm, bool keepChat)
         {
             _path = path;
             ErrorText.Text = "";
@@ -140,30 +154,56 @@ namespace DxfViewer.Wpf
             {
                 _rules = RuleSet.LoadFile(System.IO.Path.Combine(AppContext.BaseDirectory, "DxfRules.json"));
             }
-            catch (Exception ex) { ErrorText.Text = "규칙 파일 읽기 실패: " + ex.Message; return; }
+            catch (Exception ex) { ErrorText.Text = "규칙 파일 읽기 실패: " + ex.Message; return false; }
 
             ClearScene();
             ShowMode("busy");
+            if (!keepChat) Assistant.Clear();
+            _pendingAnswers = 0; Assistant.SetPending(0);
+            Assistant.Progress($"“{System.IO.Path.GetFileName(path)}” 를 엽니다");
+            Assistant.EndProgress();
+            Assistant.SetBusy("도면 분석 중");
             var b = new DxfSceneBuilder(_rules);
+            var rules = _rules;
             try
             {
-                await Task.Run(() => b.Analyze(path, s => SetStatus(s), unitMm));
+                await Task.Run(() =>
+                {
+                    // 이 도면에 기억한 답 (질문에 답한 것, 규칙 파일보다 먼저). 도면은 파일 내용으로 찾고 없으면 같은 이름으로
+                    var fi = new System.IO.FileInfo(path);
+                    var key = (path, fi.Length, fi.LastWriteTimeUtc);
+                    if (_drawingHash == null || _hashOf != key)
+                    {
+                        Report("도면 확인 중…");
+                        _drawingHash = LearnedBook.FileHash(path); _hashOf = key;
+                    }
+                    rules.Learned = LearnedStore.Load().For(_drawingHash, System.IO.Path.GetFileName(path));
+                    b.Analyze(path, Report, unitMm);
+                });
             }
             catch (Exception ex)
             {
                 ErrorText.Text = "읽기 오류: " + ex.Message;
+                Assistant.SetBusy(null);
+                Assistant.Error(ErrorText.Text);
                 ShowMode("start");
-                return;
+                return false;
             }
+            Assistant.SetBusy(null);
+            Assistant.SetLearnedCount(_rules.Learned.Count);
             _builder = b;
             SetStatus($"영역 {b.Regions.Count}개 검출 (도형 {b.Drawing.EntityCount:N0}개)");
-            if (b.Regions.Count == 0) { ErrorText.Text = "도형을 찾을 수 없습니다"; ShowMode("start"); return; }
+            if (b.Regions.Count == 0) { ErrorText.Text = "도형을 찾을 수 없습니다"; Assistant.Error(ErrorText.Text); ShowMode("start"); return false; }
 
             UnitBox.Text = b.Drawing.UnitMm.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            // 개요도의 영역 틀은 분석 기록에 맞춰 하나씩 그림
+            _ovReveal = new HashSet<int>(); _ovLatest = -1;
+            Assistant.SayAll(Insight.AnalyzeStory(b));
             BuildSetupUi();
             DrawOverview();
             // 항상 층·안 확인 화면부터 (축척·층 확인 후 [3D 생성])
             ShowMode("setup");
+            return true;
         }
 
         // 도면 축척 변경 → 같은 파일을 새 단위로 다시 읽기
@@ -182,6 +222,9 @@ namespace DxfViewer.Wpf
         }
 
         public void SetStatus(string s) => Dispatcher.BeginInvoke(new Action(() => StatusText.Text = s));
+
+        /// <summary>처리 중 진행 문구 (상태 줄 + 분석 도우미의 회색 줄). 다른 스레드에서 불러도 됨</summary>
+        void Report(string s) => Dispatcher.BeginInvoke(new Action(() => { StatusText.Text = s; Assistant.Progress(s); }));
 
         void ShowMode(string mode)
         {
@@ -218,13 +261,14 @@ namespace DxfViewer.Wpf
 
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
                 row.Children.Add(new TextBlock { Text = "층", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
-                var fb = new TextBox { Width = 50, Text = r.Floor.HasValue ? FloorName(r.Floor.Value) : "" };
+                int? fl0 = r.UserFloor ?? r.Floor; // 답 반영 뒤 다시 읽으면 이전 입력을 이어받음
+                var fb = new TextBox { Width = 50, Text = fl0.HasValue ? FloorName(fl0.Value) : "" };
                 row.Children.Add(fb);
                 row.Children.Add(new TextBlock { Text = "  위치 보정 X", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
-                var ox = new TextBox { Width = 45, Text = "0" };
+                var ox = new TextBox { Width = 45, Text = r.Offset.X.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) };
                 row.Children.Add(ox);
                 row.Children.Add(new TextBlock { Text = " Y", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
-                var oy = new TextBox { Width = 45, Text = "0" };
+                var oy = new TextBox { Width = 45, Text = r.Offset.Y.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) };
                 row.Children.Add(oy);
                 row.Children.Add(new TextBlock { Text = " m", VerticalAlignment = VerticalAlignment.Center });
                 sp.Children.Add(row);
@@ -380,10 +424,12 @@ namespace DxfViewer.Wpf
             OverviewCanvas.Children.Clear();
             foreach (var r in _builder.Regions)
             {
-                bool chosen = _chosen.ContainsValue(r);
-                var col = !r.Include ? Colors.Gray : chosen ? Color.FromRgb(30, 140, 50) : Color.FromRgb(230, 120, 20);
+                if (_ovReveal != null && !_ovReveal.Contains(r.Index)) continue; // 분석 기록이 아직 이 영역까지 오지 않음
+                bool chosen = _chosen.ContainsValue(r), latest = _ovReveal != null && r.Index == _ovLatest;
+                var col = latest ? Color.FromRgb(30, 136, 229) : !r.Include ? Colors.Gray : chosen ? Color.FromRgb(30, 140, 50) : Color.FromRgb(230, 120, 20);
                 var tl = OvToPx(r.Bounds.MinX, r.Bounds.MaxY);
-                var rect = new Rectangle { Stroke = new SolidColorBrush(col), StrokeThickness = chosen ? 3 : 2 };
+                var rect = new Rectangle { Stroke = new SolidColorBrush(col), StrokeThickness = latest ? 5 : chosen ? 3 : 2 };
+                if (latest) rect.Fill = new SolidColorBrush(Color.FromArgb(28, 30, 136, 229));
                 Place(rect, tl, r.Bounds.Width * _ovS, r.Bounds.Height * _ovS);
                 OverviewCanvas.Children.Add(rect);
                 string f = r.EffectiveFloor.HasValue ? FloorName(r.EffectiveFloor.Value) : "?";
@@ -611,31 +657,47 @@ namespace DxfViewer.Wpf
             var sel = new Dictionary<int, Region>(_chosen);
             if (sel.Count == 0 && _builder.Regions.Count == 1) sel[_builder.Regions[0].EffectiveFloor ?? 1] = _builder.Regions[0];
             ShowMode("busy");
+            Assistant.Flush(); // 층·안 확인의 기록은 바로 모두 보임
+            Assistant.SetBusy("3D 생성 중");
             Dictionary<(int, string, string), ScenePart> models = null;
+            List<Question> questions = null; List<StoryLine> story = null;
             var looks = _rules.Categories.ToDictionary(c => c, LookOf); // 면 그림 (출력 종류로 정함)
             try
             {
                 await Task.Run(() =>
                 {
-                    _model = _builder.Build(sel, s => SetStatus(s));
-                    SetStatus("메시 생성 중…");
+                    _model = _builder.Build(sel, Report);
+                    Report("판단이 애매한 것 찾는 중…");
+                    questions = Insight.Questions(_model, _builder);
+                    story = Insight.BuildStory(_model, _builder, questions.Count);
+                    Report("메시 생성 중…");
                     models = WpfSceneBuilder.BuildModels(_model, c => looks.TryGetValue(c, out var l) ? l : null);
                 });
             }
             catch (Exception ex)
             {
                 ErrorText.Text = "생성 오류: " + ex.Message;
+                Assistant.SetBusy(null);
+                Assistant.Error(ErrorText.Text);
                 ShowMode("setup");
                 return;
             }
+            _lastSel = sel;
+            Assistant.SetBusy(null);
+            Assistant.EndProgress();
             ShowScene(models);
             SetStatus(string.Join("  ", _model.Log));
             ShowAlignNotes();
             ShowMode("view");
+            int absorbed = _hiddenObjs.Count;
+            if (absorbed > 0 && HideContainedCheck.IsChecked == true) story.Insert(story.Count - 1, new StoryLine($"같은 요소의 큰 물체 안에 든 물체 {absorbed:N0}개는 큰 물체에 합쳐 숨겼습니다 (겹친 요소 숨기기)."));
+            Assistant.SayAll(story);
+            Assistant.SetQuestions(questions, _rules);
         }
 
         void ClearScene()
         {
+            _qMarks = null;
             _hlCat = null; _hlObjModel = null; _hlTimer?.Stop(); _hlVisuals.Clear();
             _selModel = null; _menuSel = null; _treeSel = null;
             SceneRoot.Children.Clear();
@@ -700,6 +762,7 @@ namespace DxfViewer.Wpf
                 _hlObjVisual = new ModelVisual3D { Content = _hlOn ? _hlObjModel : null };
                 SceneRoot.Children.Add(_hlObjVisual);
             }
+            if (_qMarks != null) SceneRoot.Children.Add(_qMarks); // 분석 도우미 질문의 빨간 선
             if (_selModel != null) SceneRoot.Children.Add(new ModelVisual3D { Content = _selModel }); // 선택 표시 (반투명이라 맨 뒤)
         }
 

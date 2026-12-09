@@ -142,3 +142,40 @@ input.short { width: 60px; }
 /* 도면 축척 (층·안 확인) */
 .unitrow { display: flex; align-items: center; gap: 6px; margin: 2px 0 8px; }
 .unitrow input { width: 56px; }
+
+/* 분석 도우미 (오른쪽 끝). 접으면 세로 띠 */
+#assistant { width: 340px; min-width: 340px; display: flex; flex-direction: column; background: #FAFBFC; border-left: 1px solid #CFD8DC; }
+#assistant.collapsed { width: 26px; min-width: 26px; }
+#assistant .as-open { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+#assistant .as-head { background: #112438; color: #fff; height: 36px; display: flex; align-items: center; padding-left: 12px; flex: none; }
+#assistant .as-head b { font-size: 14px; }
+#assistant .as-busy { margin-left: 8px; font-size: 11px; opacity: .8; flex: 1; }
+#assistant .as-fold { background: none; border: none; color: #fff; font-size: 14px; width: 30px; height: 36px; cursor: pointer; }
+#assistant .as-strip { background: #112438; color: #fff; height: 100%; cursor: pointer; display: flex; justify-content: center; padding-top: 12px; }
+#assistant .as-strip span { writing-mode: vertical-rl; transform: rotate(180deg); font-weight: bold; }
+#assistant .as-list { flex: 1; overflow: auto; min-height: 0; padding: 6px 0 10px; }
+#assistant .as-bubble { border-radius: 8px; padding: 6px 9px; margin: 3px 24px 3px 10px; background: #EEF3F8; line-height: 1.5; white-space: pre-wrap; word-break: break-word; font-size: 12.5px; }
+#assistant .as-bubble.ask { background: #FFF4E0; }
+#assistant .as-bubble.err { background: #FFEBEE; color: #C62828; }
+#assistant .as-bubble.user { background: #1565C0; color: #fff; margin: 3px 10px 3px 60px; width: fit-content; margin-left: auto; }
+#assistant .as-progress { color: #78909C; font-size: 11px; margin: 2px 10px 2px 14px; }
+#assistant .as-card { background: #fff; border: 1px solid #90A4AE; border-radius: 8px; padding: 8px 10px; margin: 6px 10px; }
+#assistant .as-qn { color: #78909C; font-size: 11px; }
+#assistant .as-qt { font-weight: bold; font-size: 13px; margin: 2px 0 4px; word-break: break-all; }
+#assistant .as-qd { color: #555; font-size: 12px; line-height: 1.5; }
+#assistant .as-qh { color: #78909C; font-size: 11px; margin-top: 4px; }
+#assistant .as-qs { color: #2E7D32; font-size: 12px; margin-top: 4px; }
+#assistant .as-opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+#assistant .as-opts .btn.sug { font-weight: bold; background: #E8F5E9; border-color: #2E7D32; }
+#assistant .as-qb { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
+#assistant .as-qb select { flex: 1; min-width: 0; }
+#assistant .as-foot { padding: 6px 10px 8px; border-top: 1px solid #E0E6EA; flex: none; }
+#assistant .as-ptext { color: #C62828; margin-bottom: 4px; }
+#assistant .as-pending { margin-bottom: 6px; }
+#assistant .as-learned { display: flex; justify-content: space-between; font-size: 11px; color: dimgray; }
+#learnedDialog { width: min(560px, 100dvw - 36px); max-height: min(520px, 100dvh - 36px); border: 1px solid #90A4AE; border-radius: 10px; padding: 14px; }
+#learnedDialog .rows { overflow: auto; max-height: 340px; margin: 8px 0; }
+#learnedDialog .rows div { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+#learnedDialog .rows .k { width: 48px; color: dimgray; flex: none; }
+#learnedDialog .rows .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#learnedDialog .buttons { display: flex; justify-content: flex-end; gap: 6px; }

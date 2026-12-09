@@ -90,6 +90,7 @@ ExecStart=$DEST/LayoutConverter.Web --urls http://0.0.0.0:$PORT
 Environment=NOBROWSER=1
 Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1
 Environment=LayoutConverter__TempDir=/var/lib/$NAME/uploads
+Environment=LayoutConverter__LearnedRules=/var/lib/$NAME/LearnedRules.json
 $ICU
 StateDirectory=$NAME
 Restart=on-failure

@@ -33,6 +33,8 @@ export class Viewer {
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.hlGroup = new THREE.Group(); this.scene.add(this.hlGroup);
     this.selGroup = new THREE.Group(); this.scene.add(this.selGroup);   // 선택 표시 (메뉴 대상)
+    this.markGroup = new THREE.Group(); this.scene.add(this.markGroup); // 분석 도우미 질문의 빨간 선 (물체에 가려지지 않게)
+    this.markMaterial = new THREE.LineBasicMaterial({ color: 0xE53935, depthTest: false, transparent: true });
     this.labels = [];             // { el, pos: Vector3 }
     this.onMenuClick = null; this.onBoxSelect = null;
     this.skipPick = null; // (id) => 고르기에서 건너뛸 물체인지
@@ -100,11 +102,11 @@ export class Viewer {
     this.zoomAll(b, top);
   }
 
-  /** 범위 (장면 m) 전체가 보이게 (지금 보는 방향 그대로) */
-  zoomAll(b, top) {
+  /** 범위 (장면 m) 전체가 보이게 (지금 보는 방향 그대로). 높이는 bottom ~ top */
+  zoomAll(b, top, bottom = 0) {
     if (!b) return;
-    const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, cz = top / 2;
-    const r = Math.max(1, Math.hypot(b[2] - b[0], b[3] - b[1], top) / 2);
+    const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, cz = (top + bottom) / 2;
+    const r = Math.max(1, Math.hypot(b[2] - b[0], b[3] - b[1], top - bottom) / 2);
     // 세로·가로 시야 중 좁은 쪽에 맞춤 (fov 는 세로 시야. 3D 화면이 세로로 길면 가로 시야가 더 좁음)
     const half = THREE.MathUtils.degToRad(this.camera.fov / 2);
     const aspect = Math.max(0.05, this.host.clientWidth / Math.max(1, this.host.clientHeight));
@@ -279,6 +281,25 @@ export class Viewer {
         if (sx < r.x0 || sx > r.x1 || sy < r.y0 || sy > r.y1) return false;
       }
     return true;
+  }
+
+  // ---------------- 분석 도우미 질문의 빨간 선 ----------------
+  /** marks = [{ z, xy: [x0, y0, x1, y1, …] }] (장면 m, 2점씩 선 하나). 없으면 지움 */
+  setMarks(marks) {
+    for (const c of this.markGroup.children) c.geometry?.dispose();
+    this.markGroup.clear();
+    for (const m of marks || []) {
+      const n = Math.floor(m.xy.length / 2);
+      if (n < 2) continue;
+      const pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { pos[i * 3] = m.xy[i * 2]; pos[i * 3 + 1] = m.xy[i * 2 + 1]; pos[i * 3 + 2] = m.z; }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const l = new THREE.LineSegments(g, this.markMaterial);
+      l.renderOrder = 2e6;
+      this.markGroup.add(l);
+    }
+    this.render();
   }
 
   // ---------------- 강조 (노란색 점멸) ----------------

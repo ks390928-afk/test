@@ -42,6 +42,10 @@ New-Service -Name $Name -DisplayName "Layout Converter (Web)" `
 
 # 실행 계정: LocalService (권한이 적은 내장 계정). 배포 폴더 읽기 권한을 줌 (S-1-5-19 = LocalService)
 icacls $dir /grant "*S-1-5-19:(OI)(CI)RX" /T /Q | Out-Null
+# 분석 도우미의 기억한 답 (도면별, 모든 사용자 공유): %ProgramData%\LayoutConverter\LearnedRules.json 에 쓸 수 있게
+$data = Join-Path $env:ProgramData "LayoutConverter"
+New-Item -ItemType Directory -Force -Path $data | Out-Null
+icacls $data /grant "*S-1-5-19:(OI)(CI)M" /T /Q | Out-Null
 $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'"
 $r = Invoke-CimMethod -InputObject $svc -MethodName Change -Arguments @{ StartName = "NT AUTHORITY\LocalService"; StartPassword = "" }
 if ($r.ReturnValue -ne 0) { Write-Host "실행 계정을 LocalService 로 바꾸지 못했습니다 (코드 $($r.ReturnValue)). LocalSystem 으로 실행합니다" -ForegroundColor Yellow }

@@ -146,10 +146,19 @@
     <div id="hint">도면 파일 (DXF·DWG) 을 열거나 여기로 끌어다 놓으세요</div>
     <div id="busy" hidden><div class="spinner"></div><div id="busyText">처리 중…</div></div>
   </main>
+
+  <!-- 오른쪽 끝: 분석 도우미 (분석 과정 기록 + 애매한 것 질문). 접으면 세로 띠 -->
+  <aside id="assistant"></aside>
 </div>
 
 <div id="ctxMenu" class="menu" hidden></div>
 <dialog id="manualDialog"><iframe title="사용설명서"></iframe></dialog>
+<dialog id="learnedDialog">
+  <b>기억한 답</b> <span class="file"></span>
+  <p class="note small">질문에 답한 내용입니다 (이 도면만, 서버에 저장되어 모든 사용자 공유). 같은 도면 (내용이 같거나 파일 이름이 같은 것) 을 열면 규칙 파일보다 먼저 적용됩니다. 지운 답은 다음에 도면을 읽을 때부터 적용되지 않습니다.</p>
+  <div class="rows"></div>
+  <div class="buttons"><button class="btn clear">이 도면의 답 모두 지우기</button><button class="btn close">닫기</button></div>
+</dialog>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

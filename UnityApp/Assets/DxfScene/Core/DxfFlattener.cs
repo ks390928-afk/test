@@ -38,6 +38,11 @@ namespace DxfScene.Core
         /// <summary>문자 틀 판정 기록 (CLI ISO=1 에서 출력)</summary>
         public static Action<string> Trace;
 
+        // 기억한 답 "3D 로 만들지 않음" (LearnedRules.Ignore): 인식에서만 뺌 (개요 그림·Draft 에는 남김)
+        bool _noRecog;                      // 지금 처리 중인 도형 (무시할 레이어 / 무시할 블록 안)
+        int _ignoreDepth;                   // 무시할 블록을 분해하는 중 (중첩 깊이)
+        string _candParent;                 // 지금 분해 중인 질문 후보 블록 (안쪽 블록의 Parent)
+
         public DxfFlattener(RuleSet rules) { _rules = rules; }
 
         /// <summary>DXF 파일 읽기 + 평면화. unitMm = 도면 1 단위가 몇 mm 인지 (보통 1. 1/10 로 그린 도면이면 10) — 모든 좌표에 곱해 mm 로 맞춤</summary>
@@ -102,6 +107,8 @@ namespace DxfScene.Core
         {
             var root = unitMm > 0 && unitMm != 1 ? new Affine2 { A = unitMm, E = unitMm } : Affine2.Identity; // 도면 단위 → mm
             foreach (var ly in doc.Layers) if (ly?.Name != null) _layerLt[ly.Name] = ly.LineType?.Name ?? "";
+            _out.Stats.Layers = _layerLt.Count;
+            _out.Stats.BlockDefs = doc.BlockRecords.Count(br => br?.Name != null && !br.Name.StartsWith("*"));
             foreach (var e in doc.ModelSpace.Entities)
             {
                 _out.EntityCount++;
@@ -124,6 +131,7 @@ namespace DxfScene.Core
             if (parentLayer != null && layer == "0") layer = parentLayer;
             if (e.Layer != null && (!e.Layer.IsOn || e.Layer.Flags.HasFlag(LayerFlags.Frozen))) return;
             if (_rules.IsIgnoredLayer(layer)) return;
+            _noRecog = _ignoreDepth > 0 || _rules.IsLearnedIgnore("layer", layer);
 
             switch (e)
             {
@@ -137,6 +145,7 @@ namespace DxfScene.Core
             // 규칙에 안 걸린 치수·통심·중심선 (레이어 이름 / 선종류) 은 인식·Draft 에서 뺌
             _drop = cat == null && _rules.IsDropped(layer, Linetype(e, layer));
             if (_drop) _nDropLayer++;
+            if (_noRecog) _out.Stats.IgnoredShapes++;
 
             switch (e)
             {
@@ -316,6 +325,7 @@ namespace DxfScene.Core
             if (block == null) return;
             string name = block.Name ?? "";
             var local = InsertAffine(ins);
+            bool noRecog = _noRecog; // 안쪽 도형을 처리하면 _noRecog 가 바뀌므로 먼저 기억
 
             // 배열 삽입 (MINSERT) 은 행/열만큼 반복
             int cols = Math.Max(1, (int)ins.ColumnCount), rows = Math.Max(1, (int)ins.RowCount);
@@ -329,15 +339,19 @@ namespace DxfScene.Core
                         xf.C += dx * Math.Cos(rot) - dy * Math.Sin(rot);
                         xf.F += dx * Math.Sin(rot) + dy * Math.Cos(rot);
                     }
-                    ProcessInsertOne(ins, block, name, xf.Then(parent), layer, depth);
+                    ProcessInsertOne(ins, block, name, xf.Then(parent), layer, depth, noRecog);
                 }
         }
 
-        void ProcessInsertOne(Insert ins, BlockRecord block, string name, Affine2 xf, string layer, int depth)
+        void ProcessInsertOne(Insert ins, BlockRecord block, string name, Affine2 xf, string layer, int depth, bool noRecog)
         {
-            // 1) 블록 이름 규칙 → 2) 삽입 레이어 규칙 (물체형만)
-            var cat = _rules.ByBlock(name);
-            if (cat == null)
+            var st = _out.Stats;
+            st.Inserts++;
+            bool ignoreBlock = !noRecog && _rules.IsLearnedIgnore("block", name); // 기억한 답: 이 블록은 3D 로 만들지 않음
+            // 1) 블록 이름 규칙 (기억한 답 포함) → 2) 삽입 레이어 규칙 (물체형만)
+            var cat = ignoreBlock ? null : _rules.ByBlock(name);
+            if (cat != null && _rules.Learned.Get("block", name) == cat.Id) st.LearnedInserts++;
+            if (cat == null && !ignoreBlock)
             {
                 var lc = _rules.ByLayer(layer);
                 if (lc != null && lc.Mode != BuildMode.Wall && lc.Mode != BuildMode.Flat && lc.Mode != BuildMode.Fence) cat = lc;
@@ -346,7 +360,8 @@ namespace DxfScene.Core
             var lb = BlockBounds(block);
             if (cat != null)
             {
-                if (lb.Valid) AddInsertItem(name, layer, lb, xf, cat, block);
+                if (lb.Valid) AddInsertItem(name, layer, lb, xf, cat, block, noRecog);
+                if (!noRecog) { st.InsertsByRule++; st.ByCategory[cat.Id] = (st.ByCategory.TryGetValue(cat.Id, out var nc) ? nc : 0) + 1; }
                 return;
             }
 
@@ -362,23 +377,59 @@ namespace DxfScene.Core
             }
             if (depth < 8 && explode)
             {
-                string saveLt = _blockLt;
+                // 질문 후보: 규칙에 없는 블록 (그릇 블록·이름 없는 블록·무시할 블록 제외)
+                bool container = count > _rules.ExplodeLimit;
+                bool cand = !noRecog && !ignoreBlock && !container && lb.Valid && !name.StartsWith("*");
+                if (cand) NoteBlock(name, layer, lb, xf, count, false);
+                if (ignoreBlock) st.InsertsIgnored++; else if (!noRecog) st.InsertsExploded++;
+                string saveLt = _blockLt, saveParent = _candParent;
                 _blockLt = Linetype(ins, layer); // 블록 안 ByBlock 도형은 삽입의 선종류
+                if (cand) _candParent = name;
+                if (ignoreBlock) _ignoreDepth++;
                 foreach (var child in block.Entities)
                 {
                     try { Process(child, xf, layer, depth + 1); }
                     catch (Exception ex) { if (_out.Warnings.Count < 50) _out.Warnings.Add($"{name}/{child.GetType().Name}: {ex.Message}"); }
                 }
-                _blockLt = saveLt;
+                if (ignoreBlock) _ignoreDepth--;
+                _blockLt = saveLt; _candParent = saveParent;
                 return;
             }
 
             // 4) 너무 큰 블록은 미분류 물체로
-            if (lb.Valid) AddInsertItem(name, layer, lb, xf, _rules.Find("Unknown"), block);
+            if (ignoreBlock || noRecog) { if (lb.Valid) AddBox(Xbox(lb, xf)); if (ignoreBlock) st.InsertsIgnored++; return; }
+            if (lb.Valid)
+            {
+                AddInsertItem(name, layer, lb, xf, _rules.Find("Unknown"), block, false);
+                if (!name.StartsWith("*")) NoteBlock(name, layer, lb, xf, count, true);
+                st.InsertsUnknown++;
+            }
         }
 
-        void AddInsertItem(string name, string layer, Bounds2 lb, Affine2 xf, Category cat, BlockRecord block)
+        /// <summary>질문 후보 블록 기록 (이름별 삽입 수·크기·위치)</summary>
+        void NoteBlock(string name, string layer, Bounds2 lb, Affine2 xf, int count, bool unknown)
         {
+            if (!_out.Blocks.TryGetValue(name, out var b))
+                _out.Blocks[name] = b = new BlockStat
+                {
+                    Name = name, Layer = layer, Entities = count, Unknown = unknown, Parent = _candParent,
+                    Width = lb.Width * Math.Abs(xf.ScaleX), Depth = lb.Height * Math.Abs(xf.ScaleY),
+                };
+            b.Count++;
+            if (b.Rects.Count < BlockStat.MaxRects)
+                b.Rects.Add(new OrientedRect { Center = xf.Apply(lb.Center), Width = lb.Width * Math.Abs(xf.ScaleX), Depth = lb.Height * Math.Abs(xf.ScaleY), Rotation = xf.Rotation });
+        }
+
+        static Bounds2 Xbox(Bounds2 lb, Affine2 xf)
+        {
+            var t = Bounds2.Empty;
+            foreach (var p in new[] { new Vec2(lb.MinX, lb.MinY), new Vec2(lb.MaxX, lb.MinY), new Vec2(lb.MaxX, lb.MaxY), new Vec2(lb.MinX, lb.MaxY) }) t.Add(xf.Apply(p));
+            return t;
+        }
+
+        void AddInsertItem(string name, string layer, Bounds2 lb, Affine2 xf, Category cat, BlockRecord block, bool noRecog)
+        {
+            if (noRecog) { AddBox(Xbox(lb, xf)); return; } // 무시할 레이어·블록 안: 개요 그림에만
             var c = xf.Apply(lb.Center);
             var item = new InsertItem
             {
@@ -626,6 +677,8 @@ namespace DxfScene.Core
 
         void AddShape(List<Vec2> pts, bool closed, bool filled, string layer, string type, Category cat)
         {
+            if (_noRecog) return;
+            if (cat != null && _rules.Learned.Get("layer", layer) == cat.Id) _out.Stats.LearnedShapes++;
             _out.Shapes.Add(new Shape { Pts = pts, Closed = closed, Filled = filled, Layer = layer, Type = type, Cat = cat, Bounds = Bounds2.Of(pts) });
         }
 
@@ -645,7 +698,7 @@ namespace DxfScene.Core
         /// <summary>규칙에 안 걸린 직선 (벽 자동 추정용)</summary>
         void AddLoose(Vec2 a, Vec2 b, string layer)
         {
-            if (_drop || (b - a).Length < 50) return; // 아주 짧은 선은 제외 (벽 추정은 200mm 이상만 사용)
+            if (_drop || _noRecog || (b - a).Length < 50) return; // 아주 짧은 선은 제외 (벽 추정은 200mm 이상만 사용)
             _out.LooseSegs.Add(new Seg { A = a, B = b, Layer = layer });
         }
         void AddLooseSegs(List<Vec2> p, bool closed, string layer)
@@ -657,7 +710,7 @@ namespace DxfScene.Core
         /// <summary>규칙에 안 걸린 닫힌 도형 (형상 판별용)</summary>
         void AddLooseShape(List<Vec2> pts, string layer, string type, bool filled)
         {
-            if (_drop || pts.Count < 3 || pts.Count > 400) return;
+            if (_drop || _noRecog || pts.Count < 3 || pts.Count > 400) return;
             var b = Bounds2.Of(pts);
             if (b.Width < 100 && b.Height < 100) return; // 너무 작은 기호
             _out.LooseShapes.Add(new Shape { Pts = pts, Closed = true, Filled = filled, Layer = layer, Type = type, Bounds = b });
@@ -666,7 +719,7 @@ namespace DxfScene.Core
         /// <summary>문 열림 표시 후보 호 (미분류 / 문 / 벽 / 창 레이어, 반지름 300~3000mm)</summary>
         void AddArc(Vec2 center, double radius, List<Vec2> pts, string layer, Category cat)
         {
-            if (_drop || radius < 300 || radius > 3000 || pts.Count < 3) return;
+            if (_drop || _noRecog || radius < 300 || radius > 3000 || pts.Count < 3) return;
             if (cat != null && cat.Mode != BuildMode.Door && cat.Mode != BuildMode.Wall && cat.Mode != BuildMode.Window) return;
             _out.Arcs.Add(new ArcItem { Center = center, Radius = radius, P0 = pts[0], P1 = pts[pts.Count - 1], Mid = pts[pts.Count / 2], Layer = layer, Cat = cat });
         }
@@ -758,6 +811,8 @@ namespace DxfScene.Core
             if (dLooseShape.Count > 0) _out.LooseShapes = _out.LooseShapes.Where((d, i) => !dLooseShape.Contains(i)).ToList();
             if (dShape.Count > 0) _out.Shapes = _out.Shapes.Where((d, i) => !dShape.Contains(i)).ToList();
             _lines.Clear(); _frames.Clear(); _lineKeys.Clear();
+            var st = _out.Stats;
+            st.DupLines = _nDup; st.XMarks = nx; st.Circles = _nCircle; st.DimLines = _nDropLayer; st.TextFrames = nf;
             Log($"인식·Draft 에서 뺀 도형: 겹친 선 {_nDup:N0}, X 표시 {nx:N0}쌍, 작은·큰 원 {_nCircle:N0}, 치수·통심·중심선 {_nDropLayer:N0}, 문자 틀 {nf:N0}");
         }
 

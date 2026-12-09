@@ -81,6 +81,29 @@ namespace DxfScene.Core
         }
     }
 
+    /// <summary>규칙에 없는 블록 (분해했거나 너무 커서 미분류로 둔 것) — 사용자에게 물어볼 후보</summary>
+    public sealed class BlockStat
+    {
+        public const int MaxRects = 3000;
+        public string Name, Layer;
+        public string Parent;       // 이 블록을 담은 후보 블록 (없으면 null)
+        public int Count;           // 삽입 수 (도면 전체)
+        public double Width, Depth; // 크기 (mm, 첫 삽입 기준)
+        public int Entities;        // 안쪽 도형 수
+        public bool Unknown;        // 너무 커서 분해하지 않음 (미분류 블록)
+        public List<OrientedRect> Rects = new List<OrientedRect>(); // 삽입 위치 (도면 mm, 최대 MaxRects 개)
+    }
+
+    /// <summary>읽기·정리 과정의 개수 (분석 기록 표시용)</summary>
+    public sealed class FlattenStats
+    {
+        public int Layers, BlockDefs;
+        public int Inserts, InsertsByRule, InsertsExploded, InsertsUnknown, InsertsIgnored;
+        public Dictionary<string, int> ByCategory = new Dictionary<string, int>(); // 이름·레이어 규칙으로 알아본 블록 (요소 Id → 수)
+        public int DupLines, XMarks, Circles, DimLines, TextFrames;              // 인식·Draft 에서 뺀 것
+        public int LearnedInserts, LearnedShapes, IgnoredShapes;                // 기억한 답으로 판정한 블록 삽입 / 도형, 무시한 도형
+    }
+
     /// <summary>도면 한 장을 평면화한 결과</summary>
     public class FlatDrawing
     {
@@ -96,6 +119,8 @@ namespace DxfScene.Core
         public int EntityCount;
         public double UnitMm = 1;   // 도면 1 단위 = 몇 mm (읽을 때 좌표에 곱함)
         public List<string> Warnings = new List<string>();
+        public Dictionary<string, BlockStat> Blocks = new Dictionary<string, BlockStat>(StringComparer.OrdinalIgnoreCase); // 질문 후보 블록
+        public FlattenStats Stats = new FlattenStats();
     }
 
     /// <summary>층/안 후보 영역</summary>

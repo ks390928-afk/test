@@ -9,6 +9,7 @@
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="LeftColumn" Width="400"/>
             <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
         <!-- 왼쪽 패널 -->
@@ -156,5 +157,8 @@
             <TextBlock x:Name="HintText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="18" Foreground="#666"
                        Text="도면 파일 (DXF·DWG) 을 열거나 여기로 끌어다 놓으세요"/>
         </Grid>
+
+        <!-- 오른쪽 끝: 분석 도우미 (분석 과정 기록 + 애매한 것 질문). 접으면 세로 띠 -->
+        <local:AssistantPanel x:Name="Assistant" Grid.Column="2"/>
     </Grid>
 </Window>

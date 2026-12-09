@@ -29,6 +29,10 @@ namespace DxfViewer.Web
         public OverviewImage Overview;    // 개요도
         public System.Collections.Generic.List<(int Number, int SceneFloor, DxfScene.Core.Vec2 Origin, DxfScene.Core.Bounds2 Clip)> DraftFloors; // 마지막 Layout 출력의 층·원점 (Draft.json 용)
         public double DraftMinSize = 0.1;
+        public string FileHash;           // 파일 내용 SHA-256 (기억한 답을 도면별로 찾음)
+        public System.Collections.Generic.List<StoryLine> Story;      // 분석 도우미: 읽기·영역 검출 기록
+        public System.Collections.Generic.List<StoryLine> BuildStory; // 분석 도우미: 3D 생성 기록
+        public System.Collections.Generic.List<Question> Questions;   // 분석 도우미: 판단이 애매한 것
         public readonly object Lock = new object();
     }
 
@@ -39,6 +43,7 @@ namespace DxfViewer.Web
         public int SessionIdleMinutes = 120;   // 이 시간 동안 쓰지 않은 도면은 지움
         public int MaxConcurrentJobs = 1;      // 동시에 분석·3D 생성하는 도면 수 (큰 도면은 수 GB 메모리 사용)
         public string TempDir = "";            // 업로드 파일 임시 폴더 (비우면 %TEMP%\LayoutConverterWeb)
+        public string LearnedRules = "";       // 기억한 답 파일 (도면별, 모든 사용자 공유). 비우면 %ProgramData%\LayoutConverter\LearnedRules.json (Linux: ~/.local/share/LayoutConverter)
 
         public static SessionOptions From(IConfiguration c)
         {
@@ -47,6 +52,7 @@ namespace DxfViewer.Web
             o.SessionIdleMinutes = Math.Max(1, c.GetValue("SessionIdleMinutes", o.SessionIdleMinutes));
             o.MaxConcurrentJobs = Math.Max(1, c.GetValue("MaxConcurrentJobs", o.MaxConcurrentJobs));
             o.TempDir = c.GetValue("TempDir", "") ?? "";
+            o.LearnedRules = c.GetValue("LearnedRules", "") ?? "";
             return o;
         }
     }
@@ -65,6 +71,10 @@ namespace DxfViewer.Web
 
         public static string RulesPath => Path.Combine(AppContext.BaseDirectory, "DxfRules.json");
 
+        /// <summary>기억한 답 파일 (도면별, 모든 사용자 공유)</summary>
+        public string LearnedPath { get; }
+        readonly object _learnLock = new object();
+
         public SessionStore(SessionOptions opt)
         {
             _opt = opt ?? new SessionOptions();
@@ -77,6 +87,9 @@ namespace DxfViewer.Web
             foreach (var f in Directory.GetFiles(_dir))
                 try { File.Delete(f); } catch { /* 사용 중이면 그대로 */ }
             _jobs = new SemaphoreSlim(_opt.MaxConcurrentJobs);
+            LearnedPath = !string.IsNullOrWhiteSpace(_opt.LearnedRules) ? _opt.LearnedRules
+                : Path.Combine(Environment.GetFolderPath(OperatingSystem.IsWindows() ? Environment.SpecialFolder.CommonApplicationData : Environment.SpecialFolder.LocalApplicationData),
+                               "LayoutConverter", "LearnedRules.json");
             _timer = new Timer(_ => Trim(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
         }
 
@@ -115,12 +128,16 @@ namespace DxfViewer.Web
                 {
                     s.Message = "규칙 읽는 중…";
                     var rules = RuleSet.LoadFile(RulesPath);
+                    // 이 도면에 기억한 답 (질문에 답한 것, 규칙 파일보다 먼저). 도면은 파일 내용으로 찾고 없으면 같은 이름으로
+                    if (s.FileHash == null) { s.Message = "도면 확인 중…"; s.FileHash = LearnedBook.FileHash(s.FilePath); }
+                    rules.Learned = LoadBook().For(s.FileHash, s.FileName);
                     var b = new DxfSceneBuilder(rules);
                     b.Analyze(s.FilePath, m => s.Message = m, unitMm);
                     if (b.Regions.Count == 0) throw new InvalidDataException("도형을 찾을 수 없습니다");
+                    var story = Insight.AnalyzeStory(b);
                     s.Message = "개요도 그리는 중…";
                     var ov = OverviewImage.Render(b);
-                    lock (s.Lock) { s.Rules = rules; s.Builder = b; s.Overview = ov; }
+                    lock (s.Lock) { s.Rules = rules; s.Builder = b; s.Overview = ov; s.Story = story; s.BuildStory = null; s.Questions = null; }
                     s.Message = $"영역 {b.Regions.Count}개 검출 (도형 {b.Drawing.EntityCount:N0}개)";
                     s.State = "ready";
                 }
@@ -140,15 +157,50 @@ namespace DxfViewer.Web
                 {
                     s.Message = "3D 생성 중…";
                     var model = s.Builder.Build(sel, m => s.Message = m);
+                    s.Message = "판단이 애매한 것 찾는 중…";
+                    var qs = Insight.Questions(model, s.Builder);
+                    var story = Insight.BuildStory(model, s.Builder, qs.Count);
                     s.Message = "화면용 데이터 만드는 중…";
                     var json = SceneWriter.Write(model, s.Rules, s.FileName);
-                    lock (s.Lock) { s.Model = model; s.SceneJson = json; }
+                    lock (s.Lock) { s.Model = model; s.SceneJson = json; s.Questions = qs; s.BuildStory = story; }
                     s.Message = string.Join("  ", model.Log);
                     s.State = "built";
                 }
                 catch (Exception ex) { Fail(s, "생성 오류: " + ex.Message); }
                 finally { _jobs.Release(); }
             });
+        }
+
+        // ---------------- 기억한 답 (도면별) ----------------
+
+        public LearnedBook LoadBook() { lock (_learnLock) return LearnedBook.Load(LearnedPath); }
+
+        /// <summary>이 도면의 기억한 답 (복사본)</summary>
+        public LearnedRules LearnedFor(DrawingSession s) => LoadBook().For(s.FileHash, s.FileName);
+
+        /// <summary>답 하나 기억 (value = null 이면 지움). 이 도면에 기억한 답 수를 돌려줌</summary>
+        public int SetAnswer(DrawingSession s, string kind, string name, string value)
+        {
+            lock (_learnLock)
+            {
+                var book = LearnedBook.Load(LearnedPath);
+                book.Set(s.FileHash, s.FileName, kind, name, value);
+                book.Save(LearnedPath);
+                return book.CountFor(s.FileHash, s.FileName);
+            }
+        }
+
+        /// <summary>이 도면의 답을 모두 지움</summary>
+        public void ClearAnswers(DrawingSession s)
+        {
+            lock (_learnLock)
+            {
+                var book = LearnedBook.Load(LearnedPath);
+                var e = book.Find(s.FileHash, s.FileName);
+                if (e == null) return;
+                book.Drawings.Remove(e);
+                book.Save(LearnedPath);
+            }
         }
 
         /// <summary>다른 도면을 처리 중이면 차례를 기다림 (그동안 화면에 "대기 중" 표시)</summary>

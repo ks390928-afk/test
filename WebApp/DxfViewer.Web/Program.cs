@@ -56,6 +56,7 @@ namespace DxfViewer.Web
                 OnPrepareResponse = ctx => ctx.Context.Response.Headers["Cache-Control"] = "no-cache",
             });
             Api.Map(app, store);
+            Api.MapInsight(app, store);
 
             app.Lifetime.ApplicationStarted.Register(() =>
             {

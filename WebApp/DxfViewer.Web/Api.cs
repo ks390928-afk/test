@@ -22,6 +22,10 @@ namespace DxfViewer.Web
     ///  GET  /api/files/{id}/scene        3D 생성 결과
     ///  POST /api/files/{id}/export       Layout JSON 만들기
     ///  GET  /api/files/{id}/draft/{no}   층 no 의 Draft.json (export 뒤)
+    ///  GET  /api/files/{id}/insight      분석 도우미: 3D 생성 기록 + 질문 (build 뒤)
+    ///  POST /api/files/{id}/answer       질문의 답 기억 (이 도면에, 모든 사용자 공유)
+    ///  GET  /api/files/{id}/learned      이 도면에 기억한 답 목록
+    ///  POST /api/files/{id}/learned/clear 이 도면의 답 모두 지우기
     /// </summary>
     public static class Api
     {
@@ -69,6 +73,8 @@ namespace DxfViewer.Web
                     fileName = s.FileName,
                     entityCount = s.Builder.Drawing.EntityCount,
                     unitMm = s.Builder.Drawing.UnitMm,
+                    learnedCount = s.Rules?.Learned.Count ?? 0,
+                    story = s.Story?.Select(l => new { text = l.Text, kind = l.Kind, region = l.Region }),
                     regions = s.Builder.Regions.Select(r => new
                     {
                         index = r.Index,
@@ -199,6 +205,74 @@ namespace DxfViewer.Web
                 var sw = new StringWriter();
                 DraftExporter.Write(sw, s.Builder.Drawing, s.Model, f.Value, s.DraftMinSize);
                 return Results.Text(sw.ToString(), "application/json", System.Text.Encoding.UTF8);
+            });
+        }
+
+        /// <summary>분석 도우미 API (기록·질문·답)</summary>
+        public static void MapInsight(WebApplication app, SessionStore store)
+        {
+            app.MapGet("/api/files/{id}/insight", (string id) =>
+            {
+                var s = store.Get(id);
+                if (s?.Model == null || s.Questions == null) return NotFound();
+                var objIndex = new Dictionary<SceneObject, int>();
+                for (int i = 0; i < s.Model.Objects.Count; i++) objIndex[s.Model.Objects[i]] = i;
+                double R(double v) => Math.Round(v, 3);
+                return Results.Json(new
+                {
+                    learnedCount = s.Rules.Learned.Count,
+                    story = s.BuildStory.Select(l => new { text = l.Text, kind = l.Kind, region = l.Region }),
+                    questions = s.Questions.Select(q => new
+                    {
+                        kind = q.Kind, name = q.Name, text = q.Text, detail = q.Detail, suggest = q.Suggest, suggestWhy = q.SuggestWhy, count = q.Count,
+                        options = q.Options.Select(o => new { id = o, name = Insight.AnswerName(s.Rules, o) }),
+                        marks = q.Marks.Select(m => new { floor = m.Floor, z = R(m.Z), xy = m.Segs.SelectMany(p => new[] { R(p.X), R(p.Y) }) }),
+                        bounds = q.Bounds.Valid ? new[] { R(q.Bounds.MinX), R(q.Bounds.MinY), R(q.Bounds.MaxX), R(q.Bounds.MaxY) } : null,
+                        minZ = R(q.MinZ), maxZ = R(q.MaxZ),
+                        objects = q.Objects.Where(objIndex.ContainsKey).Select(o => objIndex[o]),
+                    }),
+                    // 버튼에 없는 요소로 답할 때 고를 목록
+                    categories = s.Rules.Categories.Where(c => c.Id != "Unknown" && c.Id != "Label" && c.Id != "Slab" && c.Id != "WallAuto" && c.Id != "EquipmentAuto")
+                                                   .Select(c => new { id = c.Id, name = c.Name }),
+                });
+            });
+
+            // 본문: { kind: "block" | "layer", name, value: 요소 Id / "ignore" / "skip" / null (지움) }
+            app.MapPost("/api/files/{id}/answer", async (string id, HttpRequest req) =>
+            {
+                var s = store.Get(id);
+                if (s?.Builder == null || s.FileHash == null) return NotFound();
+                using var doc = await JsonDocument.ParseAsync(req.Body);
+                var root = doc.RootElement;
+                string kind = root.TryGetProperty("kind", out var k) ? k.GetString() : null;
+                string name = root.TryGetProperty("name", out var n) ? n.GetString() : null;
+                string value = root.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                if ((kind != "block" && kind != "layer") || string.IsNullOrEmpty(name)) return Error("답이 잘못되었습니다");
+                if (value != null && value != LearnedRules.Ignore && value != LearnedRules.Skip && s.Rules.Find(value) == null) return Error("없는 요소입니다: " + value);
+                try { return Results.Json(new { learnedCount = store.SetAnswer(s, kind, name, value) }); }
+                catch (Exception ex) { return Error("답을 저장하지 못했습니다: " + ex.Message); }
+            });
+
+            app.MapGet("/api/files/{id}/learned", (string id) =>
+            {
+                var s = store.Get(id);
+                if (s?.Builder == null || s.FileHash == null) return NotFound();
+                var l = store.LearnedFor(s);
+                var rules = s.Rules;
+                return Results.Json(new
+                {
+                    file = s.FileName,
+                    items = l.Blocks.Select(kv => new { kind = "block", name = kv.Key, value = kv.Value, label = Insight.AnswerName(rules, kv.Value) })
+                            .Concat(l.Layers.Select(kv => new { kind = "layer", name = kv.Key, value = kv.Value, label = Insight.AnswerName(rules, kv.Value) })),
+                });
+            });
+
+            app.MapPost("/api/files/{id}/learned/clear", (string id) =>
+            {
+                var s = store.Get(id);
+                if (s?.Builder == null || s.FileHash == null) return NotFound();
+                try { store.ClearAnswers(s); return Results.Json(new { learnedCount = 0 }); }
+                catch (Exception ex) { return Error("지우지 못했습니다: " + ex.Message); }
             });
         }
 

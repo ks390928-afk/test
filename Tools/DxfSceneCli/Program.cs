@@ -18,6 +18,10 @@ class Program
         if (args.Length < 2) { Console.WriteLine("usage: DxfSceneCli <rules.json> <drawing.dxf|dwg> [out.json] [regions]"); return 1; }
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var rules = RuleSet.LoadFile(args[0]);
+        // LEARNED=파일: 기억한 답 (LearnedRules.json) 적용. STORY=1: 분석 기록·질문 출력
+        var learned = Environment.GetEnvironmentVariable("LEARNED");
+        if (!string.IsNullOrEmpty(learned)) rules.Learned = LearnedBook.Load(learned).For(LearnedBook.FileHash(args[1]), Path.GetFileName(args[1]));
+        bool story = Environment.GetEnvironmentVariable("STORY") != null;
         // ISO=1: 큰 도형의 고립 판정 과정을 출력
         if (Environment.GetEnvironmentVariable("ISO") != null) Recognizer.Trace = s => Console.WriteLine("  " + s);
         if (Environment.GetEnvironmentVariable("ISO") != null) DxfFlattener.Trace = s => Console.WriteLine("  " + s);
@@ -27,6 +31,7 @@ class Program
         // 환경 변수 UNIT = 도면 1 단위가 몇 mm 인지 (기본 1)
         double unit = double.TryParse(Environment.GetEnvironmentVariable("UNIT"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var u) && u > 0 ? u : 1;
         b.Analyze(args[1], s => Console.WriteLine($"[{sw.ElapsedMilliseconds,6}ms] {s}"), unit);
+        if (story) foreach (var l in Insight.AnalyzeStory(b)) Console.WriteLine($"  [기록{(l.Region >= 0 ? " #" + l.Region : "")}] {l.Text}");
         var d = b.Drawing;
         Console.WriteLine($"entities={d.EntityCount} shapes={d.Shapes.Count} inserts={d.Inserts.Count} texts={d.Texts.Count} marks={d.Marks.Count} warnings={d.Warnings.Count}");
         foreach (var w in d.Warnings.Take(5)) Console.WriteLine("  warn: " + w);
@@ -80,6 +85,14 @@ class Program
             b.Regions.First(x => x.Index == int.Parse(h[0])).Pins.Add(new AlignPin { Here = new Vec2(hp[0], hp[1]), RefIndex = int.Parse(t[0]), There = new Vec2(tp[0], tp[1]) });
         }
         var model = b.Build(sel, s => Console.WriteLine($"[{sw.ElapsedMilliseconds,6}ms] {s}"));
+        if (story)
+        {
+            var qs = Insight.Questions(model, b);
+            Console.WriteLine($"[{sw.ElapsedMilliseconds,6}ms] 질문 {qs.Count}개");
+            foreach (var l in Insight.BuildStory(model, b, qs.Count)) Console.WriteLine($"  [기록] {l.Text}");
+            foreach (var q in qs)
+                Console.WriteLine($"  [질문 {q.Kind}] {q.Text} {q.Detail} → 추천 {q.Suggest} ({q.SuggestWhy}) / 선 {q.Marks.Sum(x => x.Segs.Count / 2)} 물체 {q.Objects.Count} 점수 {q.Score:F1}");
+        }
         foreach (var l in model.Log) Console.WriteLine("  " + l);
         foreach (var f in model.Floors) Console.WriteLine($"  floor {f.Floor}: #{f.Region?.Index} rot {f.Rotation} offset ({f.Offset.X:F3}, {f.Offset.Y:F3}) {f.Region?.AlignedBy}");
         foreach (var kv in model.CountByCategory().OrderByDescending(k => k.Value)) Console.WriteLine($"  {kv.Key,-18} {kv.Value}");

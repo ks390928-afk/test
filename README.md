@@ -132,6 +132,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 | `SessionIdleMinutes` | 120 | 이 시간 (분) 동안 쓰지 않은 도면은 지움 (그 뒤 내보내기 하면 "파일을 다시 여세요") |
 | `MaxConcurrentJobs` | 1 | 동시에 분석·3D 생성하는 도면 수. 나머지는 "대기 중" 으로 차례를 기다림 |
 | `TempDir` | (빈칸) | 업로드 파일 임시 폴더. 비우면 서비스 계정의 `%TEMP%\LayoutConverterWeb` (Linux 서비스는 `/var/lib/layoutconverter-web/uploads`) |
+| `LearnedRules` | (빈칸) | 분석 도우미의 질문에 답한 내용 (도면별) 을 저장할 파일. 비우면 Windows 는 `%ProgramData%\LayoutConverter\LearnedRules.json`, 그 밖은 서비스 계정의 LocalApplicationData. Linux 서비스는 `/var/lib/layoutconverter-web/LearnedRules.json` (모든 사용자가 같이 씀) |
 
 - 메모리 기준: 300MB 도면의 분석에 약 3.3GB, 480MB 도면 (K.dxf) 에 약 5.3GB. 큰 도면을 다루면 8GB 이상, 여러 사람이 쓰면 16GB 이상 권장 (`MaxConcurrentJobs` 를 늘리면 그만큼 더 필요).
 - 디스크: 열린 도면 수 × 도면 크기 만큼의 임시 공간.
@@ -295,6 +296,10 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
    - 문의 방향은 벽 방향 그대로, 문 중심선 = 벽 중심선. 벽 끝에 직각으로 닿기만 한 문은 돌리지 않습니다.
 6. 설비 안의 `H : 14m` / `450H` 같은 문자는 높이로, 어느 물체에도 들어가지 않은 `9m x 3m` 같은 크기 문자는 "구역" 으로 바닥에 표시합니다.
 7. 실명·설비명 문자는 라벨로 띄워 표시합니다.
+8. **분석 도우미의 답** (도면별): 3D 생성 뒤 규칙에 없는 블록·레이어 중 영향이 큰 것 (블록: 개수 × 넓이, 레이어: 추정한 물체 수 × 3 + 선 수 × 0.02) 을 최대 10개 묻습니다.
+   답은 `LearnedRules.json` (`{"version":2,"drawings":[{file,hash,updated,blocks:{이름:카테고리 id|"ignore"|"skip"},layers:{…}}]}`) 에 도면 (파일 내용 SHA-256, 없으면 같은 파일 이름) 별로 저장되고,
+   그 도면을 읽을 때 레이어·블록 이름 규칙보다 먼저 적용합니다. `ignore` = 인식에서 뺌 (개요도·Draft 에는 남음), `skip` = 지금대로 (다시 묻지 않음).
+   추천 답은 블록 안 문자 → 가는 모양 → 지금 결과의 다수 → 크기·모양 순, 레이어는 그 선으로 만든 물체의 60 % 이상인 종류로 정합니다. CLI: `STORY=1` (분석 글·질문 출력), `LEARNED=파일` (답 파일 적용).
 
 주요 기본값 (`DxfRules.json` 에서 변경 가능): 벽 4.0m, 문 2.1m, 설비 1.5m, 층고 4.5m, 천장 없음.
 
