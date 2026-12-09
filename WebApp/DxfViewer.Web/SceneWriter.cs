@@ -211,6 +211,8 @@ namespace DxfViewer.Web
             w.WriteString("treeModel", s.TreeModel);
             w.WriteBoolean("useDisplayColor", s.UseDisplayColor);
             w.WriteBoolean("oneLineElements", s.OneLineElements);
+            w.WriteBoolean("useDraft", s.UseDraft);
+            w.WriteNumber("draftMinSize", s.DraftMinSize);
             w.WriteBoolean("optimizeWalls", s.OptimizeWalls);
             w.WriteNumber("wallMergeDistance", s.WallMergeDistance);
             w.WriteNumber("roadWidth", s.RoadWidth);

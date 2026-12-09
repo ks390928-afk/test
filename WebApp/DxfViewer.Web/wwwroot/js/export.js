@@ -12,7 +12,7 @@ const OldStoreKey = 'dxfviewer.layoutExport';   // 이름 바꾸기 전 저장�
 const UsesModel = t => t === 'MACHINE' || t === 'RACK' || t === 'TRUCK' || t === 'BOX' || t === 'DOOR' || t === 'WORKER' || t === 'PILLAR' || t === 'TREE';
 const ScalarKeys = ['floorHeight', 'wallHeight', 'wallThickness', 'floorColor', 'wallColor', 'machineModel', 'machineModelSize',
   'doorModel', 'boxModel', 'boxModelSize', 'rackModel', 'truckModel', 'workerModel', 'pillarModel', 'treeModel', 'useDisplayColor', 'oneLineElements', 'optimizeWalls', 'wallMergeDistance',
-  'splitFloor', 'noFloorType', 'overallPerFloor', 'hideContained', 'containRatio', 'roadWidth'];
+  'splitFloor', 'noFloorType', 'overallPerFloor', 'hideContained', 'containRatio', 'roadWidth', 'useDraft', 'draftMinSize'];
 const LabelWidth = 200;   // 출력 탭: 이름 칸 폭 (들여쓰기만큼 줄여 종류·모델 열을 맞춤)
 const Indent = 16;
 
@@ -185,6 +185,8 @@ export class ExportPanel {
     $('exTreeModel').value = s.treeModel;
     $('exDisplayColor').checked = s.useDisplayColor;
     $('exOneLine').checked = s.oneLineElements;
+    $('exDraft').checked = s.useDraft;
+    $('exDraftMin').value = num(s.draftMinSize);
     $('exSplitFloor').checked = s.splitFloor;
     $('exNoFloorType').value = String(s.noFloorType === 91 ? 91 : 92);
     $('exOptimizeWalls').checked = s.optimizeWalls;
@@ -229,6 +231,9 @@ export class ExportPanel {
     if (!(s.treeModel = $('exTreeModel').value.trim())) return fail('TREE 모델을 입력하세요');
     s.useDisplayColor = $('exDisplayColor').checked;
     s.oneLineElements = $('exOneLine').checked;
+    s.useDraft = $('exDraft').checked;
+    s.draftMinSize = parseFloat($('exDraftMin').value);
+    if (!(s.draftMinSize >= 0.01 && s.draftMinSize <= 1)) return fail('Draft 최소 크기는 0.01~1 (m) 로 입력하세요');
     s.splitFloor = $('exSplitFloor').checked;
     s.noFloorType = parseInt($('exNoFloorType').value, 10);
     s.optimizeWalls = $('exOptimizeWalls').checked;
@@ -569,6 +574,20 @@ export class ExportPanel {
     a.href = url; a.download = r.fileName;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    this.host.setStatus(`저장: ${r.fileName}  (${r.summary})`);
+    // Draft.json: 층마다 서버에서 받아 내려받기 (브라우저가 여러 파일 내려받기를 물으면 허용)
+    const names = [];
+    for (const d of r.drafts || []) {
+      try {
+        const res = await fetch(d.url);
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+        const du = URL.createObjectURL(await res.blob());
+        const da = document.createElement('a');
+        da.href = du; da.download = d.fileName;
+        document.body.appendChild(da); da.click(); da.remove();
+        setTimeout(() => URL.revokeObjectURL(du), 10000);
+        names.push(d.fileName);
+      } catch (ex) { $('exMessage').textContent = `${d.fileName} 실패: ${ex.message}`; }
+    }
+    this.host.setStatus(`저장: ${r.fileName}${names.length ? ' + ' + names.join(', ') : ''}  (${r.summary})`);
   }
 }

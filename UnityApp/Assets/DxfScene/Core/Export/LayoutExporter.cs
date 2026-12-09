@@ -34,6 +34,8 @@ namespace DxfScene.Core.Export
         public int JsonVersion = 102;
         public DateTime SaveDateTime;
         public List<LayoutElement> Elements = new List<LayoutElement>();
+        /// <summary>출력한 층: 번호 (1, 2, …), 장면 층 번호, 그 층 요소의 원점 (장면 m) — Draft.json 을 같은 좌표로 내보낼 때 씀</summary>
+        public List<(int Number, int SceneFloor, Vec2 Origin)> FloorOrigins = new List<(int, int, Vec2)>();
 
         /// <summary>종류별 개수 (Type 번호 → 개수)</summary>
         public Dictionary<int, int> CountByType() =>
@@ -161,6 +163,7 @@ namespace DxfScene.Core.Export
             if (s.SplitFloor) foreach (var o in objs) { var b = BoundsOf(o); if (b.Valid) overall.Add(b); }
             Vec2 FloorCenter(int no) => s.SplitFloor ? (overall.Valid ? overall.Center : new Vec2(0, 0))
                                                      : no > 0 ? floorInfos[no - 1].Rect.Center : new Vec2(0, 0);
+            foreach (var f in floorInfos) doc.FloorOrigins.Add((f.Number, f.SceneFloor, FloorCenter(f.Number)));
             LayoutColor FloorCol(FloorInfo f) => s.UseDisplayColor && f.Cat != null ? HexColor(f.Cat.Color) : s.FloorColor;
 
             // [0] 헤더 (Mx/My = 바닥 크기: 나눠 출력하면 전체 범위, 아니면 가장 큰 층)

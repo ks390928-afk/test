@@ -32,6 +32,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Grid.Resources>
                         <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="0,3,6,3"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
@@ -108,6 +109,13 @@
                     <TextBox Grid.Row="20" Grid.Column="1" Grid.ColumnSpan="1" x:Name="ModelListBox" AcceptsReturn="True" Height="64"
                              VerticalScrollBarVisibility="Auto" FontFamily="Consolas" LostKeyboardFocus="ModelSetting_LostFocus"
                              ToolTip="한 줄에 1개: 이름, X, Y, 높이 (모델 원래 크기 m). 예: M/02/RACK_0, 2, 1, 2.5"/>
+                    <!-- Draft.json: 층마다 그 층의 모든 선 (Layout Json 과 같은 좌표) -->
+                    <DockPanel Grid.Row="21" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,4,0,0">
+                        <TextBox x:Name="DraftMinBox" DockPanel.Dock="Right" Width="60" ToolTip="가로·세로 모두 이보다 작은 (m) 선은 넣지 않음 (0.01~1)"/>
+                        <TextBlock DockPanel.Dock="Right" Text="최소 (m)" Margin="8,0,6,0" VerticalAlignment="Center"/>
+                        <CheckBox x:Name="DraftCheck" VerticalAlignment="Center" Content="Draft.json 도 출력 (층마다 Draft1.json, Draft2.json …)"
+                                  ToolTip="Layout Json 과 같은 폴더에 층마다 그 층의 모든 선 (Dxf2Json 의 Draft.json 형식, Layout Json 과 같은 좌표)"/>
+                    </DockPanel>
                 </Grid>
             </ScrollViewer>
         </Expander>

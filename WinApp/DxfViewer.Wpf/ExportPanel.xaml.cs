@@ -18,6 +18,7 @@ namespace DxfViewer.Wpf
     public interface IExportHost
     {
         SceneModel Model { get; }
+        FlatDrawing Drawing { get; }
         RuleSet Rules { get; }
         string DrawingPath { get; }
         IReadOnlyList<ElementNode> Nodes { get; }
@@ -98,6 +99,8 @@ namespace DxfViewer.Wpf
             BoxSizeBox.Text = string.Join(", ", s.BoxModelSize.Select(Num));
             DisplayColorCheck.IsChecked = s.UseDisplayColor;
             OneLineCheck.IsChecked = s.OneLineElements;
+            DraftCheck.IsChecked = s.UseDraft;
+            DraftMinBox.Text = s.DraftMinSize.ToString(CultureInfo.InvariantCulture);
             SplitFloorCheck.IsChecked = s.SplitFloor;
             NoFloorTypeCombo.SelectedIndex = s.NoFloorType == 91 ? 1 : 0;
             SplitFloor_Changed(null, null);
@@ -508,6 +511,8 @@ namespace DxfViewer.Wpf
             s.BoxModelSize = bv;
             s.UseDisplayColor = DisplayColorCheck.IsChecked == true;
             s.OneLineElements = OneLineCheck.IsChecked == true;
+            s.UseDraft = DraftCheck.IsChecked == true;
+            if (double.TryParse(DraftMinBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var dm) && dm >= 0.01 && dm <= 1) s.DraftMinSize = dm;
             s.SplitFloor = SplitFloorCheck.IsChecked == true;
             s.NoFloorType = NoFloorTypeCombo.SelectedIndex == 1 ? 91 : 92;
             s.OptimizeWalls = OptimizeWallsCheck.IsChecked == true;
@@ -583,13 +588,32 @@ namespace DxfViewer.Wpf
                 InitialDirectory = Path.GetDirectoryName(_host.DrawingPath),
             };
             if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+            MessageText.Text = "";
             try
             {
                 File.WriteAllText(dlg.FileName, LayoutJson.Serialize(doc, s.OneLineElements), new UTF8Encoding(false));
             }
             catch (Exception ex) { MessageText.Text = "저장 실패: " + ex.Message; return; }
-            _host.SetStatus($"저장: {Path.GetFileName(dlg.FileName)}  ({doc.Summary()})");
-            MessageText.Text = "";
+            string drafts = "";
+            if (s.UseDraft)
+            {
+                // 같은 폴더에 층마다 Draft1.json, Draft2.json … (같은 이름이 있으면 덮어씀)
+                try
+                {
+                    var dir = Path.GetDirectoryName(dlg.FileName);
+                    var names = new List<string>();
+                    foreach (var f in doc.FloorOrigins)
+                    {
+                        var dp = Path.Combine(dir, DraftExporter.FileName(f.Number));
+                        using (var w = new StreamWriter(dp, false, new UTF8Encoding(false)))
+                            DraftExporter.Write(w, _host.Drawing, _host.Model, f, s.DraftMinSize);
+                        names.Add(Path.GetFileName(dp));
+                    }
+                    drafts = " + " + string.Join(", ", names);
+                }
+                catch (Exception ex) { MessageText.Text = "Draft 저장 실패: " + ex.Message; }
+            }
+            _host.SetStatus($"저장: {Path.GetFileName(dlg.FileName)}{drafts}  ({doc.Summary()})");
         }
 
         void Reset_Click(object sender, RoutedEventArgs e)

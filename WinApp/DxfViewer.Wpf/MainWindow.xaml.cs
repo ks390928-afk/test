@@ -869,6 +869,7 @@ namespace DxfViewer.Wpf
 
         // ---- IExportHost (출력 탭이 쓰는 것) ----
         public SceneModel Model => _model;
+        public FlatDrawing Drawing => _builder?.Drawing;
         public RuleSet Rules => _rules;
         public string DrawingPath => _path;
         public IReadOnlyList<ElementNode> Nodes => _treeNodes;

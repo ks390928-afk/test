@@ -92,6 +92,8 @@ namespace DxfScene.Core.Export
         public string PillarModel = "A/02/Pillar_6_0";          // 기둥 모델 (원래 크기는 모델 목록, 없으면 0.5 × 0.5 × 5)
         public string TreeModel = "A/02/Tree1_0";               // 나무 모델 (원래 크기는 모델 목록, 없으면 5.5 × 5.5 × 9.3)
         public bool OneLineElements = true;                     // JSON 에서 요소 1개를 1행으로 출력
+        public bool UseDraft = false;                           // Layout Json 과 함께 층마다 Draft1.json, Draft2.json … 출력 (그 층의 모든 선)
+        public double DraftMinSize = 0.1;                       // Draft: 가로·세로 모두 이보다 작은 (m) 선은 제외 (0.01~1)
         public bool UseDisplayColor = true;                     // FLOOR/WALL 색에 3D 표시 색 사용 (false 면 FloorColor/WallColor)
         public bool OptimizeWalls = true;                       // 벽 겹침 정리 (양쪽 선·외곽선·중복 → 중심선 1개)
         public double WallMergeDistance = 0.6;                  // 겹침 정리: 이 거리(m) 이내의 평행선은 같은 벽
@@ -253,6 +255,8 @@ namespace DxfScene.Core.Export
             TreeModel = d.GetStr("treeModel", TreeModel);
             UseDisplayColor = d.GetBool("useDisplayColor", UseDisplayColor);
             OneLineElements = d.GetBool("oneLineElements", OneLineElements);
+            UseDraft = d.GetBool("useDraft", UseDraft);
+            DraftMinSize = Math.Max(0.01, Math.Min(1, d.GetNum("draftMinSize", DraftMinSize)));
             OptimizeWalls = d.GetBool("optimizeWalls", OptimizeWalls);
             WallMergeDistance = d.GetNum("wallMergeDistance", WallMergeDistance);
             RoadWidth = d.GetNum("roadWidth", RoadWidth);
@@ -345,6 +349,8 @@ namespace DxfScene.Core.Export
             Put(b != null && b.WallThickness != WallThickness, "wallThickness", N(WallThickness));
             Put(b != null && b.UseDisplayColor != UseDisplayColor, "useDisplayColor", UseDisplayColor ? "true" : "false");
             Put(b != null && b.OneLineElements != OneLineElements, "oneLineElements", OneLineElements ? "true" : "false");
+            Put(b != null && b.UseDraft != UseDraft, "useDraft", UseDraft ? "true" : "false");
+            Put(b != null && b.DraftMinSize != DraftMinSize, "draftMinSize", N(DraftMinSize));
             Put(b != null && b.OptimizeWalls != OptimizeWalls, "optimizeWalls", OptimizeWalls ? "true" : "false");
             Put(b != null && b.WallMergeDistance != WallMergeDistance, "wallMergeDistance", N(WallMergeDistance));
             Put(b != null && b.RoadWidth != RoadWidth, "roadWidth", N(RoadWidth));

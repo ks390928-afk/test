@@ -56,6 +56,7 @@ namespace DxfScene.Core
         public double SlabThickness = 0.2;   // 바닥판 두께 m
         public double RegionGapRatio = 0.01; // 영역(층/안) 분리 간격 = 전체 크기 × 비율
         public double RegionMinAreaRatio = 0.04; // 가장 큰 영역 대비 최소 면적 비율
+        public bool Draft = true;            // Draft.json 용으로 모든 선을 기록 (false 면 메모리 절약, Draft 출력 불가)
         public int ExplodeLimit = 20000;     // 이 개수 이하 블록은 분해하여 내부 도형 인식
         public double ContainerSize = 5000;  // 이보다 큰 (가로 또는 세로, mm) 블록은 개수와 상관없이 분해 (라인 전체를 담은 "그릇" 블록)
         public int ContainerTotalLimit = 10000000; // 그릇 블록 분해로 늘어나는 도형 수 합계 상한 (넘으면 미분류 블록으로)
@@ -124,6 +125,7 @@ namespace DxfScene.Core
             rs.RegionGapRatio = g.GetNum("regionGapRatio", rs.RegionGapRatio);
             rs.RegionMinAreaRatio = g.GetNum("regionMinAreaRatio", rs.RegionMinAreaRatio);
             rs.ExplodeLimit = (int)g.GetNum("explodeLimit", rs.ExplodeLimit);
+            rs.Draft = g.GetBool("draft", rs.Draft);
             rs.ContainerSize = g.GetNum("containerSize", rs.ContainerSize);
             rs.ContainerTotalLimit = (int)g.GetNum("containerTotalLimit", rs.ContainerTotalLimit);
             rs.FloorLabels = Rx(g.GetStrList("floorLabels"));

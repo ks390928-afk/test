@@ -21,6 +21,7 @@ namespace DxfViewer.Web
     ///  POST /api/files/{id}/build        선택한 영역으로 3D 생성
     ///  GET  /api/files/{id}/scene        3D 생성 결과
     ///  POST /api/files/{id}/export       Layout JSON 만들기
+    ///  GET  /api/files/{id}/draft/{no}   층 no 의 Draft.json (export 뒤)
     /// </summary>
     public static class Api
     {
@@ -175,12 +176,29 @@ namespace DxfViewer.Web
                 var now = DateTime.Now;
                 var layout = LayoutExporter.Build(s.Model, s.FileName, settings, now, floors, hidden);
                 if (!layout.HasFloor()) return Error("FLOOR 가 없습니다. 바닥 등 FLOOR 종류의 요소를 체크하세요");
+                // Draft.json: 층마다 따로 받음 (GET …/draft/{번호}). 이번 출력의 층·원점을 기억
+                s.DraftFloors = layout.FloorOrigins; s.DraftMinSize = settings.DraftMinSize;
                 return Results.Json(new
                 {
                     fileName = LayoutJson.DefaultFileName(s.FileName, now),
                     summary = layout.Summary(),
                     text = LayoutJson.Serialize(layout, settings.OneLineElements),
+                    drafts = settings.UseDraft
+                        ? layout.FloorOrigins.Select(f => new { fileName = DraftExporter.FileName(f.Number), url = $"/api/files/{id}/draft/{f.Number}" }).ToArray()
+                        : Array.Empty<object>(),
                 });
+            });
+
+            // Draft.json (층 번호 = Layout 의 1, 2, …). 마지막 Layout 출력과 같은 좌표
+            app.MapGet("/api/files/{id}/draft/{no:int}", (string id, int no) =>
+            {
+                var s = store.Get(id);
+                if (s?.Model == null || s.Builder?.Drawing == null) return NotFound();
+                var f = s.DraftFloors?.FirstOrDefault(x => x.Number == no);
+                if (f == null || f.Value.Number != no) return Error("먼저 Layout Json 을 출력하세요");
+                var sw = new StringWriter();
+                DraftExporter.Write(sw, s.Builder.Drawing, s.Model, f.Value, s.DraftMinSize);
+                return Results.Text(sw.ToString(), "application/json", System.Text.Encoding.UTF8);
             });
         }
 

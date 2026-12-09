@@ -8,6 +8,8 @@
     "slabThickness": 0.2,
     "regionGapRatio": 0.01,
     "regionMinAreaRatio": 0.04,
+    // Draft.json 출력용으로 모든 선을 기억 (false = 메모리 절약, Draft 출력 불가)
+    "draft": true,
     "explodeLimit": 20000,
     // 이보다 큰 (가로 또는 세로, mm) 블록은 도형 수와 상관없이 분해 (설비 라인 전체를 담은 "그릇" 블록). 0 = 사용 안 함
     "containerSize": 5000,

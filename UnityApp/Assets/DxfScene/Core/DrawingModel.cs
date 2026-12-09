@@ -42,6 +42,15 @@ namespace DxfScene.Core
         public Vec2 A, B;      // 선분 끝점 또는 상자 최소/최대
     }
 
+    /// <summary>Draft.json 용 선 하나 (DXF 엔티티 1개, 블록 분해 후. 월드 좌표 mm, x,y 번갈아)</summary>
+    public sealed class DraftItem
+    {
+        public int Id;          // 엔티티 번호 (읽은 순서, 1부터)
+        public string Type;     // LINE, LWPOLYLINE, POLYLINE, ARC, CIRCLE, ELLIPSE, SPLINE
+        public double[] Xy;
+        public bool Closed;
+    }
+
     /// <summary>선분 (벽 자동 추정용)</summary>
     public struct Seg
     {
@@ -83,6 +92,7 @@ namespace DxfScene.Core
         public List<Seg> LooseSegs = new List<Seg>(); // 규칙에 안 걸린 직선
         public List<Shape> LooseShapes = new List<Shape>(); // 규칙에 안 걸린 닫힌 도형 (폴리라인, 원, 작은 해치) — 형상 판별용
         public List<ArcItem> Arcs = new List<ArcItem>();    // 반지름 300~3000mm 의 호 (미분류 / 문 / 벽 / 창 레이어) — 문 열림 판별용
+        public List<DraftItem> Draft = new List<DraftItem>(); // 모든 선 (Draft.json 출력용, 문자·해치 제외)
         public int EntityCount;
         public double UnitMm = 1;   // 도면 1 단위 = 몇 mm (읽을 때 좌표에 곱함)
         public List<string> Warnings = new List<string>();

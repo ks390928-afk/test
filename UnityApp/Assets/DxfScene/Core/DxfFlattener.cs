@@ -126,6 +126,7 @@ namespace DxfScene.Core
                     {
                         var a = xf.Apply(XY(l.StartPoint)); var b = xf.Apply(XY(l.EndPoint));
                         AddSeg(a, b);
+                        AddDraft("LINE", new List<Vec2> { a, b }, false);
                         if (cat == null) { AddLoose(a, b, layer); return; }
                         pts = new List<Vec2> { a, b }; type = "LINE";
                         break;
@@ -137,6 +138,7 @@ namespace DxfScene.Core
                         pts = BulgePolyline(raw, lw.IsClosed, o);
                         closed = lw.IsClosed || (pts.Count > 2 && (pts[0] - pts[pts.Count - 1]).Length < 1);
                         AddSegs(pts, closed);
+                        AddDraft("LWPOLYLINE", pts, closed);
                         if (cat == null) { AddLooseSegs(pts, closed, layer); if (closed) AddLooseShape(pts, layer, "POLY", false); return; }
                         type = "POLY";
                         break;
@@ -148,6 +150,7 @@ namespace DxfScene.Core
                         pts = BulgePolyline(raw, pl.IsClosed, xf);
                         closed = pl.IsClosed;
                         AddSegs(pts, closed);
+                        AddDraft("POLYLINE", pts, closed);
                         if (cat == null) { AddLooseSegs(pts, closed, layer); if (closed) AddLooseShape(pts, layer, "POLY", false); return; }
                         type = "POLY";
                         break;
@@ -165,6 +168,7 @@ namespace DxfScene.Core
                             pts.Add(o.Apply(new Vec2(arc.Center.X + arc.Radius * Math.Cos(t), arc.Center.Y + arc.Radius * Math.Sin(t))));
                         }
                         AddBox(Bounds2.Of(pts));
+                        if (_rules.Draft) AddDraft("ARC", DraftArc(o, arc.Center.X, arc.Center.Y, arc.Radius, a0, a1, Math.Abs(xf.ScaleX)), false);
                         AddArc(o.Apply(XY(arc.Center)), arc.Radius * xf.ScaleX, pts, layer, cat);
                         if (cat == null) return;
                         type = "ARC";
@@ -181,12 +185,14 @@ namespace DxfScene.Core
                         }
                         closed = true;
                         AddBox(Bounds2.Of(pts));
+                        if (_rules.Draft) AddDraft("CIRCLE", DraftArc(o, c.Center.X, c.Center.Y, c.Radius, 0, Math.PI * 2, Math.Abs(xf.ScaleX)), false);
                         if (cat == null) { AddLooseShape(pts, layer, "CIRCLE", false); return; }
                         type = "CIRCLE";
                         break;
                     }
                 case Ellipse el:
                     {
+                        if (_rules.Draft) AddDraft("ELLIPSE", el.PolygonalVertexes(64).Select(p => xf.Apply(XY(p))).ToList(), el.IsFullEllipse);
                         if (cat == null) { AddBox(Bounds2.Of(el.PolygonalVertexes(8).Select(p => xf.Apply(XY(p))).ToList())); return; }
                         pts = el.PolygonalVertexes(32).Select(p => xf.Apply(XY(p))).ToList();
                         closed = el.IsFullEllipse;
@@ -196,6 +202,8 @@ namespace DxfScene.Core
                     }
                 case Spline sp:
                     {
+                        if (_rules.Draft && sp.TryPolygonalVertexes(64, out var dv) && dv != null && dv.Count >= 2)
+                            AddDraft("SPLINE", dv.Select(p => xf.Apply(XY(p))).ToList(), sp.Flags.HasFlag(SplineFlags.Closed));
                         if (cat == null)
                         {
                             // 제어점 경계 (곡선은 제어점 볼록껍질 안에 있음)
@@ -605,6 +613,31 @@ namespace DxfScene.Core
             if (radius < 300 || radius > 3000 || pts.Count < 3) return;
             if (cat != null && cat.Mode != BuildMode.Door && cat.Mode != BuildMode.Wall && cat.Mode != BuildMode.Window) return;
             _out.Arcs.Add(new ArcItem { Center = center, Radius = radius, P0 = pts[0], P1 = pts[pts.Count - 1], Mid = pts[pts.Count / 2], Layer = layer, Cat = cat });
+        }
+
+        /// <summary>Draft.json 용 선 기록 (규칙 global.draft = false 면 안 함)</summary>
+        void AddDraft(string type, List<Vec2> pts, bool closed)
+        {
+            if (!_rules.Draft || pts == null || pts.Count < 2) return;
+            var xy = new double[pts.Count * 2];
+            for (int i = 0; i < pts.Count; i++) { xy[i * 2] = pts[i].X; xy[i * 2 + 1] = pts[i].Y; }
+            _out.Draft.Add(new DraftItem { Id = _out.Draft.Count + 1, Type = type, Xy = xy, Closed = closed });
+        }
+
+        /// <summary>Draft 용 호 분할: 현의 오차 10mm 이하 (각도 1~30도). o = 엔티티 좌표 → 월드</summary>
+        static List<Vec2> DraftArc(Affine2 o, double cx, double cy, double r, double a0, double a1, double scale)
+        {
+            double rw = Math.Max(1e-9, r * scale);
+            double step = rw > 10 ? 2 * Math.Acos(1 - 10 / rw) : Math.PI / 6;
+            step = Math.Max(Math.PI / 180, Math.Min(Math.PI / 6, step));
+            int n = Math.Max(1, (int)Math.Ceiling((a1 - a0) / step));
+            var pts = new List<Vec2>(n + 1);
+            for (int i = 0; i <= n; i++)
+            {
+                double t = a0 + (a1 - a0) * i / n;
+                pts.Add(o.Apply(new Vec2(cx + r * Math.Cos(t), cy + r * Math.Sin(t))));
+            }
+            return pts;
         }
 
         void AddSeg(Vec2 a, Vec2 b) => _out.Marks.Add(new Mark { IsSegment = true, A = a, B = b });

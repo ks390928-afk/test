@@ -97,6 +97,15 @@ class Program
             var doc = LayoutExporter.Build(model, Path.GetFileName(args[1]), ls, DateTime.Now, null, absorbed);
             File.WriteAllText(lay, LayoutJson.Serialize(doc, Environment.GetEnvironmentVariable("ONELINE") != "0"), new UTF8Encoding(false));
             Console.WriteLine("layout: " + string.Join(" ", doc.CountByType().Select(kv => $"T{kv.Key}={kv.Value}")));
+            // DRAFT=1 (또는 설정 useDraft) 이면 Layout 파일과 같은 폴더에 층마다 Draft1.json, Draft2.json …
+            if (Environment.GetEnvironmentVariable("DRAFT") == "1" || ls.UseDraft)
+                foreach (var f in doc.FloorOrigins)
+                {
+                    var dp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(lay)), DraftExporter.FileName(f.Number));
+                    using var w = new StreamWriter(dp, false, new UTF8Encoding(false));
+                    int n = DraftExporter.Write(w, d, model, f, ls.DraftMinSize);
+                    Console.WriteLine($"draft: {dp} 엔티티 {n}개");
+                }
         }
         return 0;
     }

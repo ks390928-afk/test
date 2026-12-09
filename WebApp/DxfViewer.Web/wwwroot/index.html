@@ -113,6 +113,10 @@
               <label class="check"><input type="checkbox" id="exOptimizeWalls"> WALL 겹침 정리 (벽 양쪽 선·외곽선·중복 선 → 중심선 1개, 모서리 맞춤)</label>
               <span title="이 거리 (m) 이내의 나란한 벽 선은 같은 벽으로 보고 중심선 1개로 합침">합칠 간격 (m) <input id="exMergeDist" class="short"></span>
             </div>
+            <div class="row" title="Layout Json 과 함께 층마다 그 층의 모든 선 (Dxf2Json 의 Draft.json 형식, Layout Json 과 같은 좌표)">
+              <label class="check"><input type="checkbox" id="exDraft"> Draft.json 도 출력 (층마다 Draft1.json, Draft2.json …)</label>
+              <span title="가로·세로 모두 이보다 작은 (m) 선은 넣지 않음 (0.01~1)">최소 (m) <input id="exDraftMin" class="short"></span>
+            </div>
             <label class="block" title="요소 트리의 모델 칸에서 고를 모델. 한 줄에 1개: 이름, X, Y, 높이 (모델 원래 크기 m)">모델 목록 (한 줄에 1개: 이름, X, Y, 높이)
               <textarea id="exModelList" rows="3" placeholder="예: M/02/RACK_0, 2, 1, 2.5"></textarea></label>
           </div>
