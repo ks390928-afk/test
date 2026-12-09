@@ -87,11 +87,13 @@ class Program
         var model = b.Build(sel, s => Console.WriteLine($"[{sw.ElapsedMilliseconds,6}ms] {s}"));
         if (story)
         {
-            var qs = Insight.Questions(model, b);
+            // ASKED="layer:A;block:B" = 이번 작업에서 이미 답했거나 [나중에] 를 누른 것
+            var asked = (Environment.GetEnvironmentVariable("ASKED") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries);
+            var qs = Insight.Questions(model, b, Insight.MaxQuestions, asked);
             Console.WriteLine($"[{sw.ElapsedMilliseconds,6}ms] 질문 {qs.Count}개");
             foreach (var l in Insight.BuildStory(model, b, qs.Count)) Console.WriteLine($"  [기록] {l.Text}");
             foreach (var q in qs)
-                Console.WriteLine($"  [질문 {q.Kind}] {q.Text} {q.Detail} → 추천 {q.Suggest} ({q.SuggestWhy}) / 선 {q.Marks.Sum(x => x.Segs.Count / 2)} 물체 {q.Objects.Count} 점수 {q.Score:F1}");
+                Console.WriteLine($"  [질문 {q.Kind}] {q.Text} {q.Detail} → 추천 {q.Suggest} ({q.SuggestWhy}) / 선 {q.Marks.Sum(x => x.Segs.Count / 2)} 물체 {q.Objects.Count} 점수 {q.Score:F1}{(q.Parts != null ? $" (묶음 {q.Parts.Count})" : "")}");
         }
         foreach (var l in model.Log) Console.WriteLine("  " + l);
         foreach (var f in model.Floors) Console.WriteLine($"  floor {f.Floor}: #{f.Region?.Index} rot {f.Rotation} offset ({f.Offset.X:F3}, {f.Offset.Y:F3}) {f.Region?.AlignedBy}");
@@ -124,7 +126,7 @@ class Program
                 {
                     var dp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(lay)), DraftExporter.FileName(f.Number));
                     using var w = new StreamWriter(dp, false, new UTF8Encoding(false));
-                    int n = DraftExporter.Write(w, d, model, f, ls.DraftMinSize);
+                    int n = DraftExporter.Write(w, doc, d, model, f, ls.DraftMinSize);
                     Console.WriteLine($"draft: {dp} 엔티티 {n}개");
                 }
         }

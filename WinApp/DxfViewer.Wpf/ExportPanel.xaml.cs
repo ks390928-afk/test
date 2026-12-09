@@ -606,7 +606,7 @@ namespace DxfViewer.Wpf
                     {
                         var dp = Path.Combine(dir, DraftExporter.FileName(f.Number));
                         using (var w = new StreamWriter(dp, false, new UTF8Encoding(false)))
-                            DraftExporter.Write(w, _host.Drawing, _host.Model, f, s.DraftMinSize);
+                            DraftExporter.Write(w, doc, _host.Drawing, _host.Model, f, s.DraftMinSize);
                         names.Add(Path.GetFileName(dp));
                     }
                     drafts = " + " + string.Join(", ", names);

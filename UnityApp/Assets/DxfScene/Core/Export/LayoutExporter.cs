@@ -30,7 +30,17 @@ namespace DxfScene.Core.Export
     public class LayoutDocument
     {
         public string Project;
-        public string LayoutEditorVersion = "WebDxf v0.00";
+        public string LayoutEditorVersion = EditorVersion; // 출력한 앱 이름 + 그때의 버전
+
+        /// <summary>"Layout Converter 1.0.23" (Core 를 함께 빌드한 앱의 버전 = Directory.Build.props)</summary>
+        public static string EditorVersion
+        {
+            get
+            {
+                var v = typeof(LayoutDocument).Assembly.GetName().Version;
+                return v != null && (v.Major > 0 || v.Minor > 0 || v.Build > 0) ? $"Layout Converter {v.ToString(3)}" : "Layout Converter";
+            }
+        }
         public int JsonVersion = 102;
         public DateTime SaveDateTime;
         public List<LayoutElement> Elements = new List<LayoutElement>();

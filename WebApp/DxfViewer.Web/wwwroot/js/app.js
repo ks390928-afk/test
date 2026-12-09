@@ -182,11 +182,13 @@ assistant.onQuestion = q => {
 };
 assistant.onAnswer = async (q, value) => {
   try {
-    const r = await post(`/api/files/${S.id}/answer`, { kind: q.kind, name: q.name, value });
+    const r = await post(`/api/files/${S.id}/answer`, { kind: q.kind, names: q.names, value });
     assistant.setLearnedCount(r.learnedCount);
     S.pending++; assistant.setPending(S.pending);
   } catch (ex) { assistant.error('답을 저장하지 못했습니다: ' + ex.message); }
 };
+assistant.onLater = q => post(`/api/files/${S.id}/later`, { kind: q.kind, names: q.names }).catch(() => {});
+assistant.onQuiet = () => post(`/api/files/${S.id}/later`, { quiet: true }).catch(() => {});
 assistant.onApply = () => applyLearned();
 assistant.onManage = () => openLearned();
 
@@ -503,6 +505,7 @@ async function doBuild() {
   for (const [k, v] of S.setup.chosen) body.chosen[k] = v;
   setError(''); showMode('busy');
   assistant.flush(); // 층·안 확인의 기록은 바로 모두 보임
+  assistant.endQuestions(); // 앞 3D 의 질문은 닫음 (새 3D 에서 다시 고름)
   assistant.setBusy('3D 생성 중');
   try {
     await post(`/api/files/${S.id}/build`, body);

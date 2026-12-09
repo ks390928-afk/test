@@ -91,6 +91,9 @@ namespace DxfViewer.Wpf
         int _pendingAnswers;
         Dictionary<int, Region> _lastSel;   // 마지막 3D 생성의 층 → 영역 (답 반영 뒤 이어받기)
         string _drawingHash;                // 지금 도면의 내용 SHA-256 (기억한 답을 도면별로 찾음)
+        readonly HashSet<string> _laterKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // [나중에] 를 누른 질문 (이 도면을 여는 동안 다시 묻지 않음)
+        string _laterPath;                  // _laterKeys 의 도면
+        bool _quiet;                        // [그만 묻기] (이 도면을 여는 동안 묻지 않음)
         (string path, long size, DateTime time) _hashOf; // _drawingHash 를 계산한 파일 (같으면 다시 계산 안 함)
         bool _applying;
 
@@ -160,6 +163,7 @@ namespace DxfViewer.Wpf
             ShowMode("busy");
             if (!keepChat) Assistant.Clear();
             _pendingAnswers = 0; Assistant.SetPending(0);
+            if (_laterPath != path) { _laterKeys.Clear(); _quiet = false; _laterPath = path; } // 다른 도면이면 [나중에]·[그만 묻기] 도 처음부터
             Assistant.Progress($"“{System.IO.Path.GetFileName(path)}” 를 엽니다");
             Assistant.EndProgress();
             Assistant.SetBusy("도면 분석 중");
@@ -658,6 +662,7 @@ namespace DxfViewer.Wpf
             if (sel.Count == 0 && _builder.Regions.Count == 1) sel[_builder.Regions[0].EffectiveFloor ?? 1] = _builder.Regions[0];
             ShowMode("busy");
             Assistant.Flush(); // 층·안 확인의 기록은 바로 모두 보임
+            Assistant.EndQuestions(); // 앞 3D 의 질문은 닫음 (새 3D 에서 다시 고름)
             Assistant.SetBusy("3D 생성 중");
             Dictionary<(int, string, string), ScenePart> models = null;
             List<Question> questions = null; List<StoryLine> story = null;
@@ -668,8 +673,8 @@ namespace DxfViewer.Wpf
                 {
                     _model = _builder.Build(sel, Report);
                     Report("판단이 애매한 것 찾는 중…");
-                    questions = Insight.Questions(_model, _builder);
-                    story = Insight.BuildStory(_model, _builder, questions.Count);
+                    questions = _quiet ? new List<Question>() : Insight.Questions(_model, _builder, Insight.MaxQuestions, AskedKeys());
+                    story = Insight.BuildStory(_model, _builder, _quiet ? -1 : questions.Count);
                     Report("메시 생성 중…");
                     models = WpfSceneBuilder.BuildModels(_model, c => looks.TryGetValue(c, out var l) ? l : null);
                 });

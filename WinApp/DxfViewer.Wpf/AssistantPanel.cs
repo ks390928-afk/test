@@ -20,6 +20,8 @@ namespace DxfViewer.Wpf
     {
         public event Action<Question> QuestionShown;     // 질문을 보임 (null = 질문 끝, 강조 끔)
         public event Action<Question, string> Answered;  // 답: 요소 Id / ignore / skip
+        public event Action<Question> Later;             // [나중에] (이 도면을 여는 동안 다시 묻지 않음)
+        public event Action Quiet;                       // [그만 묻기] (이 도면을 여는 동안 묻지 않음)
         public event Action ApplyRequested;              // [반영해서 다시 만들기]
         public event Action<int> RegionMentioned;        // 기록 줄의 영역 번호 (개요도에 틀을 그림)
         public event Action StoryFinished;               // 쌓인 기록을 모두 보임
@@ -254,6 +256,14 @@ namespace DxfViewer.Wpf
         // 질문
         // ------------------------------------------------------------
 
+        /// <summary>답하지 않은 질문 카드를 닫음 (3D 를 다시 만들 때)</summary>
+        public void EndQuestions()
+        {
+            var q = Current;
+            if (_card != null && q != null) CloseCard($"질문 {_qIndex + 1}: {q.Text} (3D 를 다시 만들어 닫음)");
+            _card = null; _questions = new List<Question>(); _qIndex = -1;
+        }
+
         /// <summary>3D 생성 뒤의 질문 (앞의 기록을 다 보인 뒤 첫 질문)</summary>
         public void SetQuestions(List<Question> qs, RuleSet rules)
         {
@@ -302,13 +312,29 @@ namespace DxfViewer.Wpf
             other.SelectedIndex = 0;
             other.SelectionChanged += (s, e) => { if (other.SelectedItem is ComboBoxItem it && it.Tag is string id) Answer(q, id); };
             var bottom = new DockPanel { Margin = new Thickness(0, 2, 0, 0) };
-            var later = new Button { Content = "나중에", Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(6, 0, 0, 0), ToolTip = "이번에는 답하지 않고 다음 질문으로 (기억하지 않음)" };
+            var later = new Button { Content = "나중에", Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(6, 0, 0, 0), ToolTip = "이번에는 답하지 않고 다음 질문으로 (이 도면을 여는 동안 다시 묻지 않음, 기억하지 않음)" };
             later.Click += (s, e) => Skip(q);
             var look = new Button { Content = "위치 보기", Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(6, 0, 0, 0), ToolTip = "3D 화면을 이 위치로" };
             look.Click += (s, e) => QuestionShown?.Invoke(q);
             DockPanel.SetDock(later, Dock.Right); DockPanel.SetDock(look, Dock.Right);
             bottom.Children.Add(later); bottom.Children.Add(look); bottom.Children.Add(other);
             sp.Children.Add(bottom);
+            // 둘째 줄: [하나씩 묻기] (묶은 질문) … [그만 묻기]
+            if (q.Parts != null)
+                sp.Children.Add(new TextBlock { Text = string.Join(", ", q.Names), Foreground = Gray, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+            var row2 = new DockPanel { Margin = new Thickness(0, 4, 0, 0), LastChildFill = false };
+            var quiet = new Button { Content = "그만 묻기", Padding = new Thickness(8, 2, 8, 2), ToolTip = "남은 질문을 모두 닫고 이 도면을 여는 동안 더 묻지 않음" };
+            quiet.Click += (s, e) => StopAsking(q);
+            DockPanel.SetDock(quiet, Dock.Right);
+            row2.Children.Add(quiet);
+            if (q.Parts != null)
+            {
+                var split = new Button { Content = $"하나씩 묻기 ({q.Parts.Count}개)", Padding = new Thickness(8, 2, 8, 2), ToolTip = "레이어·블록마다 따로 답하기" };
+                split.Click += (s, e) => Split(q);
+                DockPanel.SetDock(split, Dock.Left);
+                row2.Children.Add(split);
+            }
+            sp.Children.Add(row2);
             _card = new Border
             {
                 Background = Brushes.White, BorderBrush = Frozen(Color.FromRgb(0x90, 0xA4, 0xAE)), BorderThickness = new Thickness(1),
@@ -332,7 +358,7 @@ namespace DxfViewer.Wpf
             CloseCard($"질문 {_qIndex + 1}: {q.Text}");
             Add(Bubble(Insight.AnswerName(_rules, value), UserBg, Brushes.White, true));
             Answered?.Invoke(q, value);
-            string what = q.Kind == "layer" ? $"레이어 “{q.Name}” 의 선" : $"블록 “{q.Name}”";
+            string what = Insight.Subject(q);
             string msg = value == LearnedRules.Ignore ? $"기억했습니다. 다음부터 {what} 은 3D 로 만들지 않습니다."
                        : value == LearnedRules.Skip ? $"기억했습니다. {what} 은 지금처럼 판단하고 다시 묻지 않겠습니다."
                        : $"기억했습니다. 다음부터 {what} 은 ‘{Insight.AnswerName(_rules, value)}’ 로 만듭니다.";
@@ -344,7 +370,29 @@ namespace DxfViewer.Wpf
         {
             if (Current != q) return;
             CloseCard($"질문 {_qIndex + 1}: {q.Text} (나중에)");
+            Later?.Invoke(q);
             ShowQuestion(_qIndex + 1);
+        }
+
+        /// <summary>남은 질문을 모두 닫음 (이 도면을 여는 동안 더 묻지 않음)</summary>
+        void StopAsking(Question q)
+        {
+            if (Current != q) return;
+            CloseCard($"질문 {_qIndex + 1}: {q.Text} (그만 묻기)");
+            _questions.RemoveRange(_qIndex, _questions.Count - _qIndex);
+            Quiet?.Invoke();
+            QuestionShown?.Invoke(null);
+            Say("알겠습니다. 이 도면을 여는 동안에는 더 묻지 않겠습니다.");
+        }
+
+        /// <summary>묶은 질문을 원래 질문으로 나눠 하나씩 물음</summary>
+        void Split(Question q)
+        {
+            if (Current != q || q.Parts == null) return;
+            CloseCard($"질문 {_qIndex + 1}: {q.Text} (하나씩 묻기)");
+            _questions.RemoveAt(_qIndex);
+            _questions.InsertRange(_qIndex, q.Parts);
+            ShowQuestion(_qIndex);
         }
 
         // ------------------------------------------------------------

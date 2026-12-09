@@ -17,6 +17,8 @@ export class Assistant {
     this.list = this.q('.as-list');
     this.onQuestion = null;   // (q) => 질문 강조 (null = 끔)
     this.onAnswer = null;     // (q, value) => 답 저장
+    this.onLater = null;      // (q) => [나중에] (이 도면을 여는 동안 다시 묻지 않음)
+    this.onQuiet = null;      // () => [그만 묻기] (이 도면을 여는 동안 묻지 않음)
     this.onApply = null;      // () => 답 반영
     this.onRegion = null;     // (index) => 개요도에 영역 틀
     this.onStoryEnd = null;   // () => 쌓인 기록을 다 보임
@@ -131,6 +133,12 @@ export class Assistant {
 
   // ---------------- 질문 ----------------
   /** 3D 생성 뒤의 질문 (앞의 기록을 다 보인 뒤 첫 질문). cats = 버튼에 없는 요소 목록 [{ id, name }] */
+  /** 답하지 않은 질문 카드를 닫음 (3D 를 다시 만들 때) */
+  endQuestions() {
+    if (this.card && this.current) this.closeCard(`질문 ${this.qi + 1}: ${this.current.text} (3D 를 다시 만들어 닫음)`);
+    this.card = null; this.questions = []; this.qi = -1;
+  }
+
   setQuestions(qs, cats) {
     this.questions = qs || []; this.qi = -1; this.cats = cats || [];
     this.names = new Map(this.cats.map(c => [c.id, c.name]));
@@ -175,9 +183,21 @@ export class Assistant {
     sel.onchange = () => { if (sel.value) this.answer(q, sel.value); };
     const look = document.createElement('button'); look.className = 'btn small'; look.textContent = '위치 보기'; look.title = '3D 화면을 이 위치로';
     look.onclick = () => this.onQuestion?.(q);
-    const later = document.createElement('button'); later.className = 'btn small'; later.textContent = '나중에'; later.title = '이번에는 답하지 않고 다음 질문으로 (기억하지 않음)';
+    const later = document.createElement('button'); later.className = 'btn small'; later.textContent = '나중에'; later.title = '이번에는 답하지 않고 다음 질문으로 (이 도면을 여는 동안 다시 묻지 않음, 기억하지 않음)';
     later.onclick = () => this.skip(q);
+    const quiet = document.createElement('button'); quiet.className = 'btn small'; quiet.textContent = '그만 묻기'; quiet.title = '남은 질문을 모두 닫고 이 도면을 여는 동안 더 묻지 않음';
+    quiet.onclick = () => this.quiet(q);
     bottom.append(sel, look, later);
+    // 둘째 줄: [하나씩 묻기] (묶은 질문) … [그만 묻기]
+    if (q.parts) el('div', 'as-qh', q.names.join(', '));
+    const row2 = el('div', 'as-qb');
+    if (q.parts) {
+      const split = document.createElement('button'); split.className = 'btn small'; split.textContent = `하나씩 묻기 (${q.parts.length}개)`; split.title = '레이어·블록마다 따로 답하기';
+      split.onclick = () => this.split(q);
+      row2.appendChild(split);
+    }
+    quiet.style.marginLeft = 'auto';
+    row2.appendChild(quiet);
     this.card = c;
     this.add(c);
     this.onQuestion?.(q);
@@ -196,7 +216,7 @@ export class Assistant {
     const name = this.names.get(value) ?? value;
     const b = this.bubble(name, 'user'); this.add(b);
     this.onAnswer?.(q, value);
-    const what = q.kind === 'layer' ? `레이어 “${q.name}” 의 선` : `블록 “${q.name}”`;
+    const what = q.subject;
     this.say(value === 'ignore' ? `기억했습니다. 다음부터 ${what} 은 3D 로 만들지 않습니다.`
       : value === 'skip' ? `기억했습니다. ${what} 은 지금처럼 판단하고 다시 묻지 않겠습니다.`
       : `기억했습니다. 다음부터 ${what} 은 ‘${name}’ 로 만듭니다.`);
@@ -206,7 +226,26 @@ export class Assistant {
   skip(q) {
     if (this.current !== q) return;
     this.closeCard(`질문 ${this.qi + 1}: ${q.text} (나중에)`);
+    this.onLater?.(q);
     this.showQuestion(this.qi + 1);
+  }
+
+  /** 남은 질문을 모두 닫음 (이 도면을 여는 동안 더 묻지 않음) */
+  quiet(q) {
+    if (this.current !== q) return;
+    this.closeCard(`질문 ${this.qi + 1}: ${q.text} (그만 묻기)`);
+    this.questions = this.questions.slice(0, this.qi);
+    this.onQuiet?.();
+    this.onQuestion?.(null);
+    this.say('알겠습니다. 이 도면을 여는 동안에는 더 묻지 않겠습니다.');
+  }
+
+  /** 묶은 질문을 원래 질문으로 나눠 하나씩 물음 */
+  split(q) {
+    if (this.current !== q || !q.parts) return;
+    this.closeCard(`질문 ${this.qi + 1}: ${q.text} (하나씩 묻기)`);
+    this.questions.splice(this.qi, 1, ...q.parts);
+    this.showQuestion(this.qi);
   }
 
   // ---------------- 바닥 ----------------

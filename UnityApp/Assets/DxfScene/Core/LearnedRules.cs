@@ -21,6 +21,9 @@ namespace DxfScene.Core
 
         public int Count => Blocks.Count + Layers.Count;
 
+        /// <summary>답한 것의 질문 키 (Insight.Key 형식, "block:이름" / "layer:이름")</summary>
+        public IEnumerable<string> Keys() => Blocks.Keys.Select(k => "block:" + k).Concat(Layers.Keys.Select(k => "layer:" + k));
+
         Dictionary<string, string> Of(string kind) => kind == "layer" ? Layers : Blocks;
 
         /// <summary>kind = "block" / "layer". 없으면 null</summary>

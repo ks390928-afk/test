@@ -41,6 +41,8 @@ namespace DxfViewer.Wpf
             };
             Assistant.QuestionShown += ShowQuestionMarks;
             Assistant.Answered += OnAnswered;
+            Assistant.Later += q => { foreach (var n in q.Names) _laterKeys.Add(Insight.Key(q.Kind, n)); };
+            Assistant.Quiet += () => _quiet = true;
             Assistant.ApplyRequested += async () => await ApplyLearned();
             Assistant.ManageRequested += () =>
             {
@@ -95,6 +97,15 @@ namespace DxfViewer.Wpf
             }
         }
 
+        /// <summary>다시 묻지 않을 질문: 이 도면에 답한 것 (반영 전 포함) + [나중에] 를 누른 것</summary>
+        HashSet<string> AskedKeys()
+        {
+            var keys = new HashSet<string>(_laterKeys, StringComparer.OrdinalIgnoreCase);
+            try { keys.UnionWith(LearnedStore.Load().For(_drawingHash, System.IO.Path.GetFileName(_path)).Keys()); }
+            catch { } // 답 파일을 못 읽으면 [나중에] 만
+            return keys;
+        }
+
         /// <summary>답 저장 (이 도면에). 지금 3D 에는 [반영] 을 눌러야 적용</summary>
         void OnAnswered(Question q, string value)
         {
@@ -102,7 +113,7 @@ namespace DxfViewer.Wpf
             {
                 string name = System.IO.Path.GetFileName(_path);
                 var book = LearnedStore.Load();
-                book.Set(_drawingHash, name, q.Kind, q.Name, value);
+                foreach (var n in q.Names) book.Set(_drawingHash, name, q.Kind, n, value); // 묶은 질문이면 모든 이름에
                 LearnedStore.Save(book);
                 Assistant.SetLearnedCount(book.CountFor(_drawingHash, name));
                 _pendingAnswers++;

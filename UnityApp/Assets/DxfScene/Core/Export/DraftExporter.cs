@@ -10,7 +10,7 @@ namespace DxfScene.Core.Export
     /// Draft.json (D:\Dxf2Json 의 Draft.json 과 같은 형식) 을 층마다 Draft1.json, Draft2.json … 으로 출력.
     ///  - 내용: 그 층 영역 안의 모든 선 (선·폴리라인·호·원·타원·스플라인, 블록 분해 후. 문자·해치 제외)
     ///  - 좌표: Layout Json 과 같음 (층 맞춤 회전·이동 후, 93 중심 = 원점), m, 소수 3자리
-    ///  - 형식: 엔티티 1개 = { "entityId", "entityType", "points": [ { "x", "y", "z" } … ] }, 여러 개면 { "entities": [ … ] }, 들여쓰기 2, 점은 1행씩
+    ///  - 형식: { "Project", "LayoutEditorVersion", "SaveDateTime" (Layout Json 과 같은 값), "entities": [ { "entityId", "entityType", "points": [ { "x", "y", "z" } … ] } … ] }, 들여쓰기 2, 점은 1행씩
     ///  - 가로·세로 모두 최소 크기 (기본 0.1 m) 보다 작은 선은 제외. 0.01 m 이내의 같은 점이 이어지면 하나로
     /// </summary>
     public static class DraftExporter
@@ -26,12 +26,16 @@ namespace DxfScene.Core.Export
         }
 
         /// <summary>층 하나의 Draft.json 쓰기. 쓴 엔티티 수를 돌려줌</summary>
-        public static int Write(TextWriter w, FlatDrawing d, SceneModel model, (int Number, int SceneFloor, Vec2 Origin, Bounds2 Clip) floor, double minSize)
+        /// <param name="doc">같이 출력한 Layout Json (머리의 Project·LayoutEditorVersion·SaveDateTime 을 같게)</param>
+        public static int Write(TextWriter w, LayoutDocument doc, FlatDrawing d, SceneModel model, (int Number, int SceneFloor, Vec2 Origin, Bounds2 Clip) floor, double minSize)
         {
             var list = Entities(d, model, floor, minSize).ToList();
             w.NewLine = "\n";
-            if (list.Count == 1) { WriteEntity(w, list[0], ""); w.WriteLine(); return 1; }
             w.WriteLine("{");
+            // 머리 (Layout Json 과 같은 값)
+            w.WriteLine($"  \"Project\": {LayoutJson.Quote(doc.Project)},");
+            w.WriteLine($"  \"LayoutEditorVersion\": {LayoutJson.Quote(doc.LayoutEditorVersion)},");
+            w.WriteLine($"  \"SaveDateTime\": {LayoutJson.Quote(doc.SaveDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff", CultureInfo.InvariantCulture))},");
             if (list.Count == 0) { w.WriteLine("  \"entities\": []"); w.WriteLine("}"); return 0; }
             w.WriteLine("  \"entities\": [");
             for (int i = 0; i < list.Count; i++)

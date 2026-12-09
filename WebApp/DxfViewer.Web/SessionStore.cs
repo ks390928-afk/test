@@ -29,10 +29,13 @@ namespace DxfViewer.Web
         public OverviewImage Overview;    // 개요도
         public System.Collections.Generic.List<(int Number, int SceneFloor, DxfScene.Core.Vec2 Origin, DxfScene.Core.Bounds2 Clip)> DraftFloors; // 마지막 Layout 출력의 층·원점 (Draft.json 용)
         public double DraftMinSize = 0.1;
+        public DxfScene.Core.Export.LayoutDocument DraftDoc; // 마지막 Layout 출력 (Draft.json 머리를 같게)
         public string FileHash;           // 파일 내용 SHA-256 (기억한 답을 도면별로 찾음)
         public System.Collections.Generic.List<StoryLine> Story;      // 분석 도우미: 읽기·영역 검출 기록
         public System.Collections.Generic.List<StoryLine> BuildStory; // 분석 도우미: 3D 생성 기록
         public System.Collections.Generic.List<Question> Questions;   // 분석 도우미: 판단이 애매한 것
+        public readonly System.Collections.Generic.HashSet<string> LaterKeys = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase); // [나중에] 를 누른 질문 (이 도면을 여는 동안 다시 묻지 않음)
+        public volatile bool Quiet;       // [그만 묻기] (이 도면을 여는 동안 묻지 않음)
         public readonly object Lock = new object();
     }
 
@@ -158,8 +161,12 @@ namespace DxfViewer.Web
                     s.Message = "3D 생성 중…";
                     var model = s.Builder.Build(sel, m => s.Message = m);
                     s.Message = "판단이 애매한 것 찾는 중…";
-                    var qs = Insight.Questions(model, s.Builder);
-                    var story = Insight.BuildStory(model, s.Builder, qs.Count);
+                    // 이미 답한 것 (반영 전 포함)·[나중에] 를 누른 것은 다시 묻지 않음
+                    var asked = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    lock (s.Lock) asked.UnionWith(s.LaterKeys);
+                    try { asked.UnionWith(LearnedFor(s).Keys()); } catch { }
+                    var qs = s.Quiet ? new System.Collections.Generic.List<Question>() : Insight.Questions(model, s.Builder, Insight.MaxQuestions, asked);
+                    var story = Insight.BuildStory(model, s.Builder, s.Quiet ? -1 : qs.Count);
                     s.Message = "화면용 데이터 만드는 중…";
                     var json = SceneWriter.Write(model, s.Rules, s.FileName);
                     lock (s.Lock) { s.Model = model; s.SceneJson = json; s.Questions = qs; s.BuildStory = story; }

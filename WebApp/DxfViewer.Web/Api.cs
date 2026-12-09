@@ -183,7 +183,7 @@ namespace DxfViewer.Web
                 var layout = LayoutExporter.Build(s.Model, s.FileName, settings, now, floors, hidden);
                 if (!layout.HasFloor()) return Error("FLOOR 가 없습니다. 바닥 등 FLOOR 종류의 요소를 체크하세요");
                 // Draft.json: 층마다 따로 받음 (GET …/draft/{번호}). 이번 출력의 층·원점을 기억
-                s.DraftFloors = layout.FloorOrigins; s.DraftMinSize = settings.DraftMinSize;
+                s.DraftFloors = layout.FloorOrigins; s.DraftMinSize = settings.DraftMinSize; s.DraftDoc = layout;
                 return Results.Json(new
                 {
                     fileName = LayoutJson.DefaultFileName(s.FileName, now),
@@ -201,9 +201,9 @@ namespace DxfViewer.Web
                 var s = store.Get(id);
                 if (s?.Model == null || s.Builder?.Drawing == null) return NotFound();
                 var f = s.DraftFloors?.FirstOrDefault(x => x.Number == no);
-                if (f == null || f.Value.Number != no) return Error("먼저 Layout Json 을 출력하세요");
+                if (f == null || f.Value.Number != no || s.DraftDoc == null) return Error("먼저 Layout Json 을 출력하세요");
                 var sw = new StringWriter();
-                DraftExporter.Write(sw, s.Builder.Drawing, s.Model, f.Value, s.DraftMinSize);
+                DraftExporter.Write(sw, s.DraftDoc, s.Builder.Drawing, s.Model, f.Value, s.DraftMinSize);
                 return Results.Text(sw.ToString(), "application/json", System.Text.Encoding.UTF8);
             });
         }
@@ -218,26 +218,43 @@ namespace DxfViewer.Web
                 var objIndex = new Dictionary<SceneObject, int>();
                 for (int i = 0; i < s.Model.Objects.Count; i++) objIndex[s.Model.Objects[i]] = i;
                 double R(double v) => Math.Round(v, 3);
+                // 질문 하나 (묶은 질문이면 parts = 원래 질문들, [하나씩 묻기] 용)
+                object Q(Question q, bool withParts) => new
+                {
+                    kind = q.Kind, name = q.Name, names = q.Names, subject = Insight.Subject(q), text = q.Text, detail = q.Detail, suggest = q.Suggest, suggestWhy = q.SuggestWhy, count = q.Count,
+                    options = q.Options.Select(o => new { id = o, name = Insight.AnswerName(s.Rules, o) }),
+                    marks = q.Marks.Select(m => new { floor = m.Floor, z = R(m.Z), xy = m.Segs.SelectMany(p => new[] { R(p.X), R(p.Y) }) }),
+                    bounds = q.Bounds.Valid ? new[] { R(q.Bounds.MinX), R(q.Bounds.MinY), R(q.Bounds.MaxX), R(q.Bounds.MaxY) } : null,
+                    minZ = R(q.MinZ), maxZ = R(q.MaxZ),
+                    objects = q.Objects.Where(objIndex.ContainsKey).Select(o => objIndex[o]),
+                    parts = withParts && q.Parts != null ? q.Parts.Select(p => Q(p, false)) : null,
+                };
                 return Results.Json(new
                 {
                     learnedCount = s.Rules.Learned.Count,
                     story = s.BuildStory.Select(l => new { text = l.Text, kind = l.Kind, region = l.Region }),
-                    questions = s.Questions.Select(q => new
-                    {
-                        kind = q.Kind, name = q.Name, text = q.Text, detail = q.Detail, suggest = q.Suggest, suggestWhy = q.SuggestWhy, count = q.Count,
-                        options = q.Options.Select(o => new { id = o, name = Insight.AnswerName(s.Rules, o) }),
-                        marks = q.Marks.Select(m => new { floor = m.Floor, z = R(m.Z), xy = m.Segs.SelectMany(p => new[] { R(p.X), R(p.Y) }) }),
-                        bounds = q.Bounds.Valid ? new[] { R(q.Bounds.MinX), R(q.Bounds.MinY), R(q.Bounds.MaxX), R(q.Bounds.MaxY) } : null,
-                        minZ = R(q.MinZ), maxZ = R(q.MaxZ),
-                        objects = q.Objects.Where(objIndex.ContainsKey).Select(o => objIndex[o]),
-                    }),
+                    questions = s.Questions.Select(q => Q(q, true)),
                     // 버튼에 없는 요소로 답할 때 고를 목록
                     categories = s.Rules.Categories.Where(c => c.Id != "Unknown" && c.Id != "Label" && c.Id != "Slab" && c.Id != "WallAuto" && c.Id != "EquipmentAuto")
                                                    .Select(c => new { id = c.Id, name = c.Name }),
                 });
             });
 
-            // 본문: { kind: "block" | "layer", name, value: 요소 Id / "ignore" / "skip" / null (지움) }
+            // [나중에] / [그만 묻기]: 이 도면을 여는 동안 다시 묻지 않음 (기억하지 않음). 본문: { kind, names: [...] } 또는 { quiet: true }
+            app.MapPost("/api/files/{id}/later", async (string id, HttpRequest req) =>
+            {
+                var s = store.Get(id);
+                if (s?.Builder == null) return NotFound();
+                using var doc = await JsonDocument.ParseAsync(req.Body);
+                var root = doc.RootElement;
+                if (root.TryGetProperty("quiet", out var qt) && qt.ValueKind == JsonValueKind.True) { s.Quiet = true; return Results.Json(new { ok = true }); }
+                string kind = root.TryGetProperty("kind", out var k) ? k.GetString() : null;
+                if ((kind != "block" && kind != "layer") || !root.TryGetProperty("names", out var ns) || ns.ValueKind != JsonValueKind.Array) return Error("잘못된 요청입니다");
+                lock (s.Lock) foreach (var n in ns.EnumerateArray()) if (n.ValueKind == JsonValueKind.String) s.LaterKeys.Add(Insight.Key(kind, n.GetString()));
+                return Results.Json(new { ok = true });
+            });
+
+            // 본문: { kind: "block" | "layer", name 또는 names: [...] (묶은 질문), value: 요소 Id / "ignore" / "skip" / null (지움) }
             app.MapPost("/api/files/{id}/answer", async (string id, HttpRequest req) =>
             {
                 var s = store.Get(id);
@@ -245,11 +262,19 @@ namespace DxfViewer.Web
                 using var doc = await JsonDocument.ParseAsync(req.Body);
                 var root = doc.RootElement;
                 string kind = root.TryGetProperty("kind", out var k) ? k.GetString() : null;
-                string name = root.TryGetProperty("name", out var n) ? n.GetString() : null;
+                var names = new List<string>();
+                if (root.TryGetProperty("names", out var ns) && ns.ValueKind == JsonValueKind.Array)
+                    foreach (var x in ns.EnumerateArray()) if (x.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(x.GetString())) names.Add(x.GetString());
+                if (names.Count == 0 && root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(n.GetString())) names.Add(n.GetString());
                 string value = root.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-                if ((kind != "block" && kind != "layer") || string.IsNullOrEmpty(name)) return Error("답이 잘못되었습니다");
+                if ((kind != "block" && kind != "layer") || names.Count == 0) return Error("답이 잘못되었습니다");
                 if (value != null && value != LearnedRules.Ignore && value != LearnedRules.Skip && s.Rules.Find(value) == null) return Error("없는 요소입니다: " + value);
-                try { return Results.Json(new { learnedCount = store.SetAnswer(s, kind, name, value) }); }
+                try
+                {
+                    int count = 0;
+                    foreach (var name in names) count = store.SetAnswer(s, kind, name, value);
+                    return Results.Json(new { learnedCount = count });
+                }
                 catch (Exception ex) { return Error("답을 저장하지 못했습니다: " + ex.Message); }
             });
 
