@@ -162,9 +162,8 @@ namespace DxfViewer.Wpf
             UnitBox.Text = b.Drawing.UnitMm.ToString(System.Globalization.CultureInfo.InvariantCulture);
             BuildSetupUi();
             DrawOverview();
-            // 고를 것이 없으면 (영역 1개 + 층도 인식) 바로 생성
-            if (b.Regions.Count == 1 && b.Regions[0].Floor.HasValue) await DoBuild();
-            else ShowMode("setup");
+            // 항상 층·안 확인 화면부터 (축척·층 확인 후 [3D 생성])
+            ShowMode("setup");
         }
 
         // 도면 축척 변경 → 같은 파일을 새 단위로 다시 읽기

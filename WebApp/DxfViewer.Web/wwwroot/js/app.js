@@ -138,16 +138,14 @@ async function startLoad(file) {
   }
 }
 
-/** 분석 끝 → 층/안 화면 (고를 것이 없으면 바로 생성) */
+/** 분석 끝 → 항상 층/안 화면 (축척·층 확인 후 [3D 생성]) */
 async function afterAnalyze(token) {
   await waitFor(['ready'], token);
   S.info = await api(`/api/files/${S.id}/regions`);
   $('unitMm').value = S.info.unitMm ?? 1;
   buildSetupUi();
   await overview.load(S.id, S.info.overview);
-  const rs = S.info.regions;
-  if (rs.length === 1 && rs[0].floor != null) await doBuild();
-  else showMode('setup');
+  showMode('setup');
 }
 
 
