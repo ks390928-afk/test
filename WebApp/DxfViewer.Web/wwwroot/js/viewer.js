@@ -105,7 +105,10 @@ export class Viewer {
     if (!b) return;
     const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, cz = top / 2;
     const r = Math.max(1, Math.hypot(b[2] - b[0], b[3] - b[1], top) / 2);
-    const dist = r / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.05;
+    // 세로·가로 시야 중 좁은 쪽에 맞춤 (fov 는 세로 시야. 3D 화면이 세로로 길면 가로 시야가 더 좁음)
+    const half = THREE.MathUtils.degToRad(this.camera.fov / 2);
+    const aspect = Math.max(0.05, this.host.clientWidth / Math.max(1, this.host.clientHeight));
+    const dist = r / Math.sin(Math.min(half, Math.atan(Math.tan(half) * aspect))) * 1.05;
     let dir = this.camera.position.clone().sub(this.target);
     if (dir.lengthSq() < 1e-9) dir.set(-0.4, -1, 0.9);
     dir.normalize();
