@@ -404,6 +404,32 @@ namespace DxfViewer.Wpf
                 }
             if (_pickRegion != null && _pickHere.HasValue)
                 PinMark(OvToPx(_pickHere.Value.X, _pickHere.Value.Y), red, $"#{_pickRegion.Index}-{_pickRegion.Pins.Count + 1}");
+            DrawScaleBar();
+        }
+
+        /// <summary>왼쪽 아래 축척 막대 (1·2·5 × 10^n m, 약 120px). 도면 좌표는 이미 "도면 1 단위" 를 곱한 mm</summary>
+        void DrawScaleBar()
+        {
+            double s = _ovS * 1000;                                   // 화면 px / m
+            double raw = 120 / s, p = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+            double m = new[] { 1, 2, 5, 10 }.Select(k => k * p).FirstOrDefault(v => v >= raw * 0.75);
+            if (m <= 0) m = 10 * p;
+            double w = m * s, x = 16, y = OverviewHost.ActualHeight - 22;
+            double unit = _builder.Drawing.UnitMm;
+            string label = (m >= 1 ? $"{m:0} m" : $"{m * 1000:0} mm") + (unit != 1 ? $"   (도면 1 단위 = {unit} mm)" : "");
+            var tb = new TextBlock { Text = label, FontSize = 13, FontWeight = FontWeights.Bold, Foreground = Brushes.Black };
+            tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var bg = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(217, 255, 255, 255)) };
+            Place(bg, new Point(x - 8, y - 26), Math.Max(w, tb.DesiredSize.Width) + 16, 38);
+            OverviewCanvas.Children.Add(bg);
+            var half = new Rectangle { Fill = Brushes.Black };          // 흑백 2칸 막대
+            Place(half, new Point(x, y), w / 2, 6);
+            OverviewCanvas.Children.Add(half);
+            var frame = new Rectangle { Stroke = Brushes.Black, StrokeThickness = 1 };
+            Place(frame, new Point(x, y), w, 6);
+            OverviewCanvas.Children.Add(frame);
+            Canvas.SetLeft(tb, x); Canvas.SetTop(tb, y - 4 - tb.DesiredSize.Height);
+            OverviewCanvas.Children.Add(tb);
         }
 
         void PinMark(Point p, Color col, string label)

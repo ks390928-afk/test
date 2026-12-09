@@ -143,6 +143,7 @@ async function afterAnalyze(token) {
   await waitFor(['ready'], token);
   S.info = await api(`/api/files/${S.id}/regions`);
   $('unitMm').value = S.info.unitMm ?? 1;
+  overview.unitMm = S.info.unitMm ?? 1;
   buildSetupUi();
   await overview.load(S.id, S.info.overview);
   showMode('setup');

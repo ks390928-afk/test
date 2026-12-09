@@ -84,6 +84,27 @@ export class Overview {
       g.drawImage(c.img, x, y, (c.x1 - c.x0) * this.view.s, (c.y1 - c.y0) * this.view.s);
     }
     this.drawExtra?.(g, (x, y) => this.toPx(x, y), this.view.s);
+    this.drawScale(g, H);
+  }
+
+  /** 왼쪽 아래 축척 막대 (1·2·5 × 10^n m, 약 120px). 도면 좌표는 이미 "도면 1 단위" 를 곱한 mm */
+  drawScale(g, H) {
+    const s = this.view.s * 1000;                       // 화면 px / m
+    const raw = 120 / s, p = Math.pow(10, Math.floor(Math.log10(raw)));
+    const m = [1, 2, 5, 10].map(k => k * p).find(v => v >= raw * 0.75) ?? 10 * p;
+    const w = m * s, x = 16, y = H - 22;
+    const label = (m >= 1 ? +m.toFixed(0) + ' m' : +(m * 1000).toFixed(0) + ' mm')
+      + (this.unitMm && this.unitMm !== 1 ? `   (도면 1 단위 = ${this.unitMm} mm)` : '');
+    g.font = 'bold 13px sans-serif';
+    const tw = g.measureText(label).width;
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.fillRect(x - 8, y - 26, Math.max(w, tw) + 16, 38);
+    g.fillStyle = '#222';
+    g.fillRect(x, y, w / 2, 6);                          // 흑백 2칸 막대
+    g.strokeStyle = '#222'; g.lineWidth = 1;
+    g.strokeRect(x + 0.5, y + 0.5, w, 6);
+    g.textBaseline = 'bottom';
+    g.fillText(label, x, y - 4);
   }
 
   /** 확대했을 때 보이는 범위를 서버에서 선명하게 다시 그림 (멈추고 0.25초 뒤) */
