@@ -251,8 +251,9 @@ namespace DxfScene.Core
             if (_rules.ShapeEquipment && _rules.ShapeDense && eqDense != null)
             {
                 var ds = new List<(Vec2 a, Vec2 b)>(); var dIdx = new List<int>();
+                var whole = WholeShapes(loose);
                 for (int i = 0; i < segs.Count; i++) { if (exclude.Contains(i)) continue; ds.Add((segs[i].A, segs[i].B)); dIdx.Add(i); }
-                foreach (var g in ShapeDetector.DenseClusters(ds, _rules.ShapeDenseCell, _rules.ShapeDenseMinLength, _rules.ShapeDenseMinCells, _rules.ShapeDenseMaxSegLength, _rules.ShapeDenseMaxSize))
+                foreach (var g in ShapeDetector.DenseClusters(ds, _rules.ShapeDenseCell, _rules.ShapeDenseMinLength, _rules.ShapeDenseMinCells, _rules.ShapeDenseMaxSegLength, _rules.ShapeDenseMaxSize, whole))
                 {
                     var r0 = g.Rect;
                     if (r0.Depth < 300) continue; // 가는 선 다발 (배관 등) 은 설비로 만들지 않음 (선은 그대로 다른 판별에)
@@ -322,7 +323,9 @@ namespace DxfScene.Core
                     cl.Add((segs[i].A, segs[i].B)); clIdx.Add(i);
                 }
                 var clusters = new List<OrientedRect>();
-                foreach (var g in ShapeDetector.LineClusters(cl))
+                var wholeCl = WholeShapes(loose);
+                foreach (var g0 in ShapeDetector.LineClusters(cl))
+                foreach (var g in SplitCluster(g0, cl, wholeCl))
                 {
                     if (g.Segs.Count < _rules.ShapeEquipMinSegs) continue;
                     var r0 = g.Rect;
@@ -652,6 +655,27 @@ namespace DxfScene.Core
                 double h = cat.UseSizeText ? HeightFromTexts(texts, poly, r.Bounds, S) ?? cat.Height : cat.Height;
                 string layer = g.Segs.GroupBy(k => segLayer[k]).OrderByDescending(x => x.Count()).First().Key; // 가장 많은 레이어
                 AddPrism(cat, poly, floor, elev + cat.Elevation, h, "레이어: " + layer + " (선 덩어리)");
+            }
+        }
+
+        /// <summary>하나의 요소로 그린 닫힌 도형 (닫힌 Polyline·해치 등) 의 범위 (mm): 이것이 감싼 덩어리는 나누지 않음</summary>
+        static List<Bounds2> WholeShapes(List<Shape> loose) => loose.Where(s => s.Closed).Select(s => s.Bounds).ToList();
+
+        /// <summary>이어진 선 덩어리가 denseMaxSize 보다 크면 선이 가장 적은 줄 (통로) 에서 나눔 (닫힌 도형 하나가 감싼 것은 그대로)</summary>
+        IEnumerable<ShapeDetector.Cluster> SplitCluster(ShapeDetector.Cluster g, List<(Vec2 a, Vec2 b)> cl, List<Bounds2> whole)
+        {
+            double max = _rules.ShapeDenseMaxSize;
+            // 원래 설비가 될 크기 (equipmentMaxSide 이하) 만 나눔. 더 큰 것 (건물 선 무리 등) 은 그대로 (뒤에서 제외됨)
+            if (max <= 0 || g.Rect.Width <= max || g.Rect.Width > _rules.ShapeEquipMaxSide) { yield return g; yield break; }
+            var sub = g.Segs.Select(k => cl[k]).ToList();
+            // 선이 지나는 칸은 모두 덩어리 칸 (minLen ≈ 0), 1칸도 허용
+            var parts = ShapeDetector.DenseClusters(sub, _rules.ShapeDenseCell, 1e-6, 1, double.MaxValue, max, whole);
+            if (parts.Count <= 1) { yield return g; yield break; }
+            foreach (var p in parts)
+            {
+                var c = new ShapeDetector.Cluster { Rect = p.Rect, Segs = p.Segs.Select(k => g.Segs[k]).ToList() };
+                foreach (int k in c.Segs) c.Length += (cl[k].b - cl[k].a).Length;
+                yield return c;
             }
         }
 

@@ -372,7 +372,8 @@ namespace DxfScene.Core
         /// <summary>칸 (cell mm) 마다 선 길이 합이 minLen 이상인 칸 = 밀집 칸. 이웃 (8방향) 밀집 칸을 이어 덩어리로.
         /// maxSize (mm) 보다 큰 덩어리는 선이 가장 적은 줄 (통로 등) 에서 잘라 나눔 (나란한 두 라인이 하나로 붙지 않도록).
         /// 선은 중점이 덩어리 칸에 있으면 그 덩어리에 넣음 (maxSeg 보다 긴 선은 제외). 상자 방향 = 선의 주 방향</summary>
-        public static List<Dense> DenseClusters(List<(Vec2 a, Vec2 b)> segs, double cell, double minLen, int minCells, double maxSeg, double maxSize = 20000)
+        public static List<Dense> DenseClusters(List<(Vec2 a, Vec2 b)> segs, double cell, double minLen, int minCells, double maxSeg, double maxSize = 10000,
+                                                List<Bounds2> whole = null)
         {
             long Key(long x, long y) => x * 1000003L + y;
             var len = new Dictionary<long, double>();
@@ -432,6 +433,15 @@ namespace DxfScene.Core
             {
                 long x0 = comp.Min(c => c.x), x1 = comp.Max(c => c.x), y0 = comp.Min(c => c.y), y1 = comp.Max(c => c.y);
                 if ((x1 - x0 + 1 <= maxCells && y1 - y0 + 1 <= maxCells) || depth > 40) { parts.Add(comp); return; }
+                // 닫힌 Polyline 등 도형 하나가 이 덩어리를 감싸면 (덩어리가 그 도형 넓이의 절반 이상) 하나의 요소로 보고 나누지 않음
+                if (whole != null)
+                {
+                    var cb = new Bounds2 { MinX = x0 * cell, MinY = y0 * cell, MaxX = (x1 + 1) * cell, MaxY = (y1 + 1) * cell };
+                    double ca = cb.Width * cb.Height;
+                    foreach (var w in whole)
+                        if (w.MinX <= cb.MinX + cell && w.MinY <= cb.MinY + cell && w.MaxX >= cb.MaxX - cell && w.MaxY >= cb.MaxY - cell
+                            && ca >= w.Width * w.Height * 0.5) { parts.Add(comp); return; }
+                }
                 (bool vert, long at, double score) best = (false, 0, double.MaxValue);
                 foreach (bool vert in new[] { true, false })
                 {
