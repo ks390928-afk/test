@@ -10,7 +10,7 @@
     <AssemblyName>LayoutConverter</AssemblyName>
     <Product>Layout Converter</Product>
     <AssemblyTitle>Layout Converter</AssemblyTitle>
-    <Description>도면 (DXF·DWG 읽기 지원) 을 인식해 Layout JSON 으로 변환</Description>
+    <Description>도면 (DXF·DWG 읽기 지원) 을 인식해 InsighTwin 용 Layout Json 으로 변환</Description>
     <RootNamespace>DxfViewer.Wpf</RootNamespace>
     <!-- Linux 등에서도 빌드 확인 가능하도록 -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
