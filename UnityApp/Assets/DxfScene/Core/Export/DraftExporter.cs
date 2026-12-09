@@ -10,7 +10,7 @@ namespace DxfScene.Core.Export
     /// Draft.json (D:\Dxf2Json 의 Draft.json 과 같은 형식) 을 층마다 Draft1.json, Draft2.json … 으로 출력.
     ///  - 내용: 그 층 영역 안의 모든 선 (선·폴리라인·호·원·타원·스플라인, 블록 분해 후. 문자·해치 제외)
     ///  - 좌표: Layout Json 과 같음 (층 맞춤 회전·이동 후, 93 중심 = 원점), m, 소수 3자리
-    ///  - 형식: 엔티티 1개 = { "entityId", "entityType", "points": [ { "x", "y" } … ] }, 여러 개면 { "entities": [ … ] }, 들여쓰기 2
+    ///  - 형식: 엔티티 1개 = { "entityId", "entityType", "points": [ { "x", "y", "z" } … ] }, 여러 개면 { "entities": [ … ] }, 들여쓰기 2, 점은 1행씩
     ///  - 가로·세로 모두 최소 크기 (기본 0.1 m) 보다 작은 선은 제외. 0.01 m 이내의 같은 점이 이어지면 하나로
     /// </summary>
     public static class DraftExporter
@@ -85,21 +85,16 @@ namespace DxfScene.Core.Export
             }
         }
 
-        // JSON.stringify(…, null, 2) 과 같은 모양 (indent = 이 객체가 놓인 줄의 들여쓰기)
+        // 들여쓰기 2, 점은 1행씩 (indent = 이 객체가 놓인 줄의 들여쓰기)
         static void WriteEntity(TextWriter w, (int Id, string Type, List<Vec2> Pts) e, string indent)
         {
-            string i1 = indent + "  ", i2 = indent + "    ", i3 = indent + "      ";
+            string i1 = indent + "  ", i2 = indent + "    ";
             w.WriteLine("{");
-            w.WriteLine($"{i1}\"entityId\": {e.Id},");
-            w.WriteLine($"{i1}\"entityType\": {LayoutJson.Quote(e.Type)},");
+            w.WriteLine($"{i1}\"entityId\": {e.Id},\"entityType\": {LayoutJson.Quote(e.Type)},");
             w.WriteLine($"{i1}\"points\": [");
+            // 점 1개 = 1행: { "x": 1.234,"y": 5.678,"z": 0 } (z 는 평면이라 0)
             for (int i = 0; i < e.Pts.Count; i++)
-            {
-                w.WriteLine($"{i2}{{");
-                w.WriteLine($"{i3}\"x\": {Num(e.Pts[i].X)},");
-                w.WriteLine($"{i3}\"y\": {Num(e.Pts[i].Y)}");
-                w.WriteLine($"{i2}}}" + (i + 1 < e.Pts.Count ? "," : ""));
-            }
+                w.WriteLine($"{i2}{{ \"x\": {Num(e.Pts[i].X)},\"y\": {Num(e.Pts[i].Y)},\"z\": 0 }}" + (i + 1 < e.Pts.Count ? "," : ""));
             w.WriteLine($"{i1}]");
             w.Write($"{indent}}}");
         }

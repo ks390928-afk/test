@@ -211,7 +211,7 @@ Ubuntu 20.04 이상 / Debian 11 이상 / RHEL·Rocky·Alma 8 이상 (x64) 등 sy
 - Type 22 의 Rz (도) 는 도면의 회전 각도 (반시계 +) 와 반대 방향 (시계 +) 으로 출력합니다.
 - 좌표는 m. 93 + 94 형식이면 모든 층·요소가 전체 범위 (93) 중심을 (0,0) 으로 한 공통 좌표라 1F·2F 의 위치 관계가 그대로 나옵니다 (층 맞춤은 층·안 확인 화면: 자동 또는 회전 지정 + 위치 보정). 91 형식이면 각 FLOOR 중심 기준. 숫자는 소수 3자리. "Json 의 요소 1개를 1행으로 출력" (기본 ON) 이면 `e` 배열의 요소를 1행씩 씁니다.
 - **Draft.json** ("Draft.json 도 출력", 기본 OFF): Layout Json 과 같은 폴더에 층마다 `Draft1.json`, `Draft2.json` … (번호 = Layout 의 Floor 번호). D:\Dxf2Json 의 Draft.json 과 같은 형식
-  (엔티티 1개 = `{"entityId", "entityType", "points": [{"x","y"}…]}`, 여러 개면 `{"entities": [...]}`, 들여쓰기 2, m 소수 3자리).
+  (엔티티 1개 = `{"entityId": n,"entityType": "ARC", "points": [ { "x": 1.234,"y": 5.678,"z": 0 }, … ] }` — entityId·entityType 은 1행, 점은 1개 1행, z 는 0. 여러 개면 `{"entities": [...]}`, 들여쓰기 2, m 소수 3자리).
   내용은 그 층 영역 안의 **모든 선** (LINE·LWPOLYLINE·POLYLINE·ARC·CIRCLE·ELLIPSE·SPLINE, 블록 분해 후. 문자·해치 제외. 곡선은 현의 오차 10mm 이하로 나눔). 좌표는 **Layout Json 과 같음** (층 맞춤 회전·이동 후, 93 중심 = 원점).
   가로·세로 모두 "최소 (m)" (기본 0.1) 보다 작은 선은 뺍니다. entityId = 도면을 읽은 순서의 엔티티 번호. 규칙 `global.draft: false` 면 선을 기록하지 않아 메모리를 아낍니다 (Draft 출력 불가). Web 판은 층마다 따로 내려받습니다. CLI 는 `DRAFT=1` (LAYOUT 과 같은 폴더).
 - 벽·울타리·띠 같은 얇은 요소는 중심선으로, 끝점이 0.25 m 이내로 이어지면 하나의 다중점 WALL 로 합칩니다.
