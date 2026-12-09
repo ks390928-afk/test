@@ -27,7 +27,7 @@ namespace DxfViewer.Web
         public SceneModel Model;
         public byte[] SceneJson;          // 3D 생성 결과 (브라우저로 보낼 JSON, 캐시)
         public OverviewImage Overview;    // 개요도
-        public System.Collections.Generic.List<(int Number, int SceneFloor, DxfScene.Core.Vec2 Origin)> DraftFloors; // 마지막 Layout 출력의 층·원점 (Draft.json 용)
+        public System.Collections.Generic.List<(int Number, int SceneFloor, DxfScene.Core.Vec2 Origin, DxfScene.Core.Bounds2 Clip)> DraftFloors; // 마지막 Layout 출력의 층·원점 (Draft.json 용)
         public double DraftMinSize = 0.1;
         public readonly object Lock = new object();
     }

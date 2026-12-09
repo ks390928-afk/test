@@ -26,7 +26,7 @@ namespace DxfScene.Core.Export
         }
 
         /// <summary>층 하나의 Draft.json 쓰기. 쓴 엔티티 수를 돌려줌</summary>
-        public static int Write(TextWriter w, FlatDrawing d, SceneModel model, (int Number, int SceneFloor, Vec2 Origin) floor, double minSize)
+        public static int Write(TextWriter w, FlatDrawing d, SceneModel model, (int Number, int SceneFloor, Vec2 Origin, Bounds2 Clip) floor, double minSize)
         {
             var list = Entities(d, model, floor, minSize).ToList();
             w.NewLine = "\n";
@@ -49,17 +49,21 @@ namespace DxfScene.Core.Export
         public static string FileName(int floorNumber) => $"Draft{floorNumber}.json";
 
         // 그 층 영역 안의 선 → (번호, 종류, 점 목록 m)
-        static IEnumerable<(int Id, string Type, List<Vec2> Pts)> Entities(FlatDrawing d, SceneModel model, (int Number, int SceneFloor, Vec2 Origin) floor, double minSize)
+        static IEnumerable<(int Id, string Type, List<Vec2> Pts)> Entities(FlatDrawing d, SceneModel model, (int Number, int SceneFloor, Vec2 Origin, Bounds2 Clip) floor, double minSize)
         {
             var sf = model.Floors.FirstOrDefault(x => x.Floor == floor.SceneFloor);
             if (sf?.Region == null || d?.Draft == null) yield break;
             var area = sf.Region.Bounds;
+            // FLOOR 범위 (Layout 좌표) 밖은 잘라냄 → Draft 전체 범위 = FLOOR 범위 (중심 = 원점)
+            var clip = floor.Clip.Valid
+                ? new Bounds2 { MinX = floor.Clip.MinX - floor.Origin.X, MinY = floor.Clip.MinY - floor.Origin.Y, MaxX = floor.Clip.MaxX - floor.Origin.X, MaxY = floor.Clip.MaxY - floor.Origin.Y }
+                : Bounds2.Empty;
+            int nextId = d.Draft.Count > 0 ? d.Draft.Max(x => x.Id) + 1 : 1; // 잘려서 둘 이상으로 나뉜 선의 뒷부분 번호
             foreach (var it in d.Draft)
             {
                 var xy = it.Xy;
                 int n = xy.Length / 2;
                 if (n < 2) continue;
-                // 영역 판정: 선의 외접 사각형 중심
                 double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
                 for (int i = 0; i < n; i++)
                 {
@@ -67,22 +71,60 @@ namespace DxfScene.Core.Export
                     y0 = Math.Min(y0, xy[i * 2 + 1]); y1 = Math.Max(y1, xy[i * 2 + 1]);
                 }
                 if (!area.Contains(new Vec2((x0 + x1) / 2, (y0 + y1) / 2))) continue;
-                // 최소 크기 (가로·세로 모두 작으면 제외) — 회전해도 크기는 같으므로 도면 좌표로 판정
                 if ((x1 - x0) * 0.001 < minSize && (y1 - y0) * 0.001 < minSize) continue;
 
-                // Layout 좌표 (m) 로 바꾸고 같은 점이 이어지면 하나로. 닫힌 선은 처음 점으로 돌아옴
-                var pts = new List<Vec2>(n + 1);
+                var all = new List<Vec2>(n + 1);
                 for (int i = 0; i <= n; i++)
                 {
                     if (i == n && !it.Closed) break;
-                    int k = i % n;
-                    var p = sf.ToScene(new Vec2(xy[k * 2], xy[k * 2 + 1])) - floor.Origin;
-                    if (pts.Count > 0 && (pts[pts.Count - 1] - p).Length <= SameTol) continue;
-                    pts.Add(p);
+                    all.Add(sf.ToScene(new Vec2(xy[(i % n) * 2], xy[(i % n) * 2 + 1])) - floor.Origin);
                 }
-                if (pts.Count < 2) continue;
-                yield return (it.Id, it.Type, pts);
+                var pieces = clip.Valid ? ClipPolyline(all, clip) : new List<List<Vec2>> { all };
+                bool cut = pieces.Count != 1 || pieces[0].Count != all.Count;
+                bool first = true;
+                foreach (var piece in pieces)
+                {
+                    var pts = new List<Vec2>(piece.Count);
+                    foreach (var p in piece)
+                        if (pts.Count == 0 || (pts[pts.Count - 1] - p).Length > SameTol) pts.Add(p);
+                    if (pts.Count < 2) continue;
+                    if (cut)
+                    {
+                        var pb = Bounds2.Of(pts);
+                        if (pb.Width < minSize && pb.Height < minSize) continue;
+                    }
+                    string type = cut && it.Type == "CIRCLE" ? "ARC" : it.Type; // 잘린 원은 호
+                    yield return (first ? it.Id : nextId++, type, pts);
+                    first = false;
+                }
             }
+        }
+
+        /// <summary>꺾은선을 사각형으로 자름 (Liang–Barsky). 안에 든 부분들을 이어진 조각마다 돌려줌</summary>
+        static List<List<Vec2>> ClipPolyline(List<Vec2> pts, Bounds2 r)
+        {
+            var res = new List<List<Vec2>>();
+            List<Vec2> cur = null;
+            for (int i = 0; i + 1 < pts.Count; i++)
+            {
+                var a = pts[i]; var b = pts[i + 1];
+                double t0 = 0, t1 = 1, dx = b.X - a.X, dy = b.Y - a.Y;
+                bool Edge(double p, double q)
+                {
+                    if (Math.Abs(p) < 1e-12) return q >= 0;
+                    double t = q / p;
+                    if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+                    else { if (t < t0) return false; if (t < t1) t1 = t; }
+                    return true;
+                }
+                if (!(Edge(-dx, a.X - r.MinX) && Edge(dx, r.MaxX - a.X) && Edge(-dy, a.Y - r.MinY) && Edge(dy, r.MaxY - a.Y))) { cur = null; continue; }
+                var ca = t0 > 0 ? new Vec2(a.X + dx * t0, a.Y + dy * t0) : a;
+                var cb = t1 < 1 ? new Vec2(a.X + dx * t1, a.Y + dy * t1) : b;
+                if (cur == null || t0 > 0) { cur = new List<Vec2> { ca }; res.Add(cur); }
+                cur.Add(cb);
+                if (t1 < 1) cur = null;
+            }
+            return res;
         }
 
         // 들여쓰기 2, 점은 1행씩 (indent = 이 객체가 놓인 줄의 들여쓰기)
